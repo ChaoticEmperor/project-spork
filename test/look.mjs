@@ -123,7 +123,7 @@ const change = (from, to, pre, post, more = {}) => ({ from, to, pre, post, act: 
 const turn = (v, a, post) => ({ from: v, to: v, turn: a, pre: 2.8, post, act: (t, i, s) => go(i, v, t < 0 ? 0 : a * s) });
 const press = (t, i) => { if (t >= 0 && t < DT * 1.5) i.jump = true; };
 export const SCENES = {
-  'walk0.6': steady('walk', 0.6), 'walk1.35': steady('walk', walk), 'walk1.75': steady('walk', 1.75), 'run2.5': steady('run', 2.5), 'run3.3': steady('run', jog), 'run4.8': { ...steady('run', 4.8), pre: 4.5, post: 3.2 },
+  'walk0.6': { ...steady('walk', 0.6), post: 8 }, 'walk1.35': steady('walk', walk), 'walk1.75': steady('walk', 1.75), 'run2.5': steady('run', 2.5), 'run3.3': steady('run', jog), 'run4.8': { ...steady('run', 4.8), pre: 4.5, post: 3.2 },
   'stand': change(0, 0, 0.8, 2),
   'stand>walk': change(0, walk, 0.6, 3), 'walk>stop': change(walk, 0, 2.6, 2.6), 'stand>run': change(0, jog, 0.6, 3.4), 'walk>run': change(walk, jog, 2.6, 3), 'run>walk': change(jog, walk, 3, 3.2), 'run>stop': change(jog, 0, 3, 3.2),
   'walk90': turn(walk, PI / 2, 3), 'walk180': turn(walk, PI * 0.97, 4), 'run90': turn(jog, PI / 2, 3.4), 'run180': turn(jog, PI * 0.97, 4.5),
