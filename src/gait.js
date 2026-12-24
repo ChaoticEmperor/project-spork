@@ -61,8 +61,10 @@ export class Gait {
       w.contactPairsWith(col, (other) => w.contactPair(col, other, (m) => {
         if (!m.numSolverContacts()) return;
         if (abs(m.normal().y) < 0.6) { L.stub = true; return; }            // the front of a step is not a floor
-        for (let k = 0; k < m.numContacts(); k++) L.force += m.contactImpulse(k) / dt;
-        L.touch = true;
+        for (let k = 0; k < m.numContacts(); k++) {
+          L.force += m.contactImpulse(k) / dt;
+          if (m.contactDist(k) < 0.004) L.touch = true;                     // (the engine also lists soles that hover up to 2 cm above the floor)
+        }
       }));
       L.air = L.touch ? 0 : L.air + dt;
       L.ankle.copy(L.foot.jointPos);
@@ -388,14 +390,18 @@ export class Gait {
 
   // Walking height: the hips ride a shallow arc, lowest while both feet are down, highest over a straight leg.
   #carry(acc, Tsw) {
-    const { now, b } = this;
+    const { now, b, G } = this;
     const len = b.speed * now.step, reach = sqrt(LEG * LEG * 0.984 - (len * 0.42) ** 2) + ANKLE_H + HIP_DROP + 0.015;
     let h = lerp(min(now.h, reach), now.h, sin(PI * frac(this.phase * 2 - (now.duty * 2 - 1) * 0.5)) ** 2);
+    for (const L of this.legs) if (L.state === 'stance' && G.sag) { // a leg that leans far out reaches less high: come down with it, or he hops
+      const hip = v1.copy(L.thigh.jointPos).addScaledVector(b.balance.vel, 0.08).sub(L.ankle), side = hip.dot(b.left), along = max(0, abs(hip.dot(b.fwd)) - 0.12);
+      h = min(h, max(now.h - G.sag, sqrt(max(0.05, (LEG * 0.99) ** 2 - side * side - along * along)) + ANKLE_H + HIP_DROP));
+    }
     for (const L of this.legs) if (L.state === 'swing' && L.aimed && L.s > 0.4) { // …and low enough to reach the next foothold
       const hip = v1.copy(L.thigh.jointPos).addScaledVector(b.balance.vel, (1 - L.s) * Tsw);
       const d = hypot(hip.x - L.target.x, hip.z - L.target.z), down = L.target.y - ANKLE_H - b.groundY;
       const r = sqrt(max(0.05, (LEG * 0.99) ** 2 - d * d)) + HIP_DROP + (L.target.y - b.groundY) + 0.08 * (1 - smooth((L.s - 0.4) / 0.5));
-      h = min(h, max(r, now.h - 0.07 + min(0, down)));
+      h = min(h, max(r, now.h - max(0.07, G.sag * smooth((this.stretch - 0.8) / 0.3)) + min(0, down)));
     }
     this.#followHeight(acc, max(h, 0.5));
   }

@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
 import { GROUPS, SIZE } from './config.js';
-import { clamp, max, abs } from './util.js';
+import { clamp, max, abs, sqrt } from './util.js';
 
 const STEP_UP = 0.42, EASY = 0.24, LOOK = 0.80;  // higher than STEP_UP is a wall, not a step
 const v = new Vector3();
@@ -70,9 +70,11 @@ export class Terrain {
   }
 
   // Does the whole sole have floor under it, or did only the heel or the toes catch an edge?
+  // Measured from the lowest point of the foot: a tipped foot on flat ground is fine, the ankle will level it.
   soleFits(L) {
-    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0).normalize(), { x, y, z } = L.ankle;
-    for (const d of [0, 0.13]) if (y - SIZE.ANKLE_H - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) > 0.07) return false;
+    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q), { x, y, z } = L.ankle, low = y - SIZE.ANKLE_H * sqrt(1 - f.y * f.y) - max(0.05 * f.y, -0.18 * f.y);
+    f.setY(0).normalize();
+    for (const d of [0, 0.13]) if (low - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) > 0.07) return false;
     return true;
   }
 
