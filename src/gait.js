@@ -316,7 +316,8 @@ export class Gait {
       bias.x = clamp(bias.x + G.learn * clamp(1 - abs(b.headingRate), 0, 1) * err.dot(b.left), -0.2, 0.2);
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd);
       if (this.running) { // only while the wish is steady: half-way through speeding up, being "too slow" is no mistake
-        if (abs(b.speed - this.asked) < 0.15) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+        if (b.speed < this.asked - 0.15) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
+        else if (b.speed < this.asked + 0.15 && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
         this.asked = b.speed;
       } else if (v > 0.4) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax);     // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
@@ -524,7 +525,7 @@ export class Gait {
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
-      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd).addScaledVector(b.fwd, -max(0, v4.dot(b.fwd) - G.brakeMost)), this.leap || this.flying ? 0 : G.brake);
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : G.brake);
       p.addScaledVector(b.left, L.side * W * (this.leap ? LEAP.width : 0.5));
       p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // in a turn, land on the outside
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
