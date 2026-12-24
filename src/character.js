@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -41,7 +41,7 @@ export class Character {
     this.time = 0; this.standTime = 0;
     this.heading = heading; this.headingRate = 0;
     this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
-    this.speed = 0; this.vDes = new Vector3();
+    this.speed = 0; this.wish = 0; this.vDes = new Vector3();
     this.crouch = 0; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
@@ -153,14 +153,16 @@ export class Character {
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
 
+    this.wish = 0;
     if (strafe) { // facing one way, moving another
       const d = goal.sub(this.vDes), step = 2.4 * dt;
       this.vDes.addScaledVector(d, min(1, step / max(d.length(), 1e-6)));
       this.speed = this.vDes.length();
     } else {
+      this.wish = wish;
       wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
       wish = min(wish, max(this.speed - 0.01, this.balance.vel.dot(this.fwd) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
-      this.speed += clamp(wish - this.speed, -(fast ? RUN.slowAcc : 4.2) * dt, 2.8 * dt);
+      this.speed += clamp(wish - this.speed, -(fast ? RUN.slowAcc : 4.2) * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       this.vDes.copy(this.fwd).multiplyScalar(this.speed);
     }
     this.gait.pick();

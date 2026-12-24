@@ -37,6 +37,7 @@ export class Gait {
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
+    this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
     this.quick = 1; this.nominal = 1;   // …how much shorter this foot stands than usual (share), and that usual time (s)
     this.short = 0;                     // …how much lower than planned his hips are when he lands (m)
@@ -104,7 +105,7 @@ export class Gait {
     this.aWish.lerp(v1.copy(b.vDes).sub(this.was).multiplyScalar(1 / dt), 0.05).clampLength(0, 4); this.was.copy(b.vDes);
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
-    const c = b.crouch;
+    const c = b.crouch; this.#wantsToGo();
     if (c > 0) {
       now.h = lerp(now.h, 0.66, c); now.lean = lerp(now.lean, 0.62, c);
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
@@ -149,6 +150,12 @@ export class Gait {
     this.quick = lerp(1, clamp(t / this.nominal, G.pushQuick, 1), min(1, a));
   }
 
+  // Setting off from (almost) standing still? Then the first step needs hurry. Not on broken ground or after a shove: there he takes his time.
+  #wantsToGo() {
+    const { b } = this;
+    this.eager = this.running || b.rough > 0 || b.alert > 0 ? 0 : clamp((b.wish - 1) / 0.35, 0, 1) * clamp((1.2 - b.balance.vel.dot(b.fwd)) / 0.4, 0, 1);
+  }
+
   // People run tall, but a tall runner has no leg to spare. A foot that must land far out (in a turn, when braking, after
   // a shove) would hang in the air short of its mark, and he would drop onto it. So come down in time, as far as the next
   // foothold needs. A foot out to the side counts extra: that leg still has to bend and push him round the corner.
@@ -161,6 +168,7 @@ export class Gait {
 
   // ── start and stop ──────────────────────────────────────────────────────────
   startStepping() {
+    this.running = false; this.#wantsToGo();
     const { legs, now, b } = this, { icp, margin } = b.balance;
     // step with the foot on the side we are falling to; if falling straight, the one further behind
     const off = v1.copy(icp).addScaledVector(legs[0].ankle, -0.5).addScaledVector(legs[1].ankle, -0.5);
@@ -273,6 +281,7 @@ export class Gait {
       const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
       if (need > hurry) return min(need, 1 + this.G.legHurry);
     }
+    if (N.state === 'swing' && this.eager > 0) return max(hurry, lerp(1, this.G.goHurry, this.eager));
     if (hurry > 1.02 || v < 0.25) return hurry;
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
     const aside = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side;            // falling to the side? then step out there now
@@ -477,7 +486,7 @@ export class Gait {
     const e = max(1.35, exp(omega * left));
     const want = this.want.copy(end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
     const d = v3.copy(want).sub(S.ankle);
-    want.copy(S.ankle).addScaledVector(b.fwd, clamp(d.dot(b.fwd), G.copBack, G.copFront)).addScaledVector(b.left, clamp(d.dot(b.left), -G.copSide, G.copSide));
+    want.copy(S.ankle).addScaledVector(b.fwd, clamp(d.dot(b.fwd), lerp(G.copBack, G.goBack, this.eager), G.copFront)).addScaledVector(b.left, clamp(d.dot(b.left), -G.copSide, G.copSide));
     if (N.state !== 'swing') {
       // Both feet down: the pressure may sit anywhere between the old toes and the new sole, by far the
       // best moment to steer ξ. Aim for where a steady walk would have it when the old foot lifts.
