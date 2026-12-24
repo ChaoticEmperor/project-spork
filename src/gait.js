@@ -97,7 +97,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
-    if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = this.leap.time / (2 * now.step); }  // come in lower, then stay on the ground longer
+    if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then stay on the ground longer
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = this.leap && !this.leap.armed ? LEAP.yaw : G.yaw; // take off without spinning
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
@@ -272,10 +272,8 @@ export class Gait {
     L.state = 'stance'; L.s = 0; L.air = 0; this.flying = false;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
-    if (this.leap?.armed && this.running) {                              // this is the stance that throws us up
-      const ahead = v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd);      // …and it lasts until the leg is straight behind us
-      this.leap.armed = false; this.leap.time = clamp((ahead + LEAP.behind) / max(1, b.balance.vel.dot(b.fwd)), LEAP.time[0], LEAP.time[1]);
-    }
+    // this is the stance that throws us up (pressed too late to get the foot out in front? then the next one is)
+    if (this.leap?.armed && this.running && v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.least) this.leap.armed = false;
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
     if (this.count > 20) {
@@ -344,7 +342,7 @@ export class Gait {
     for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
     q1.setFromAxisAngle(UP, yawOf(L.foot.q));
     if (this.running) { // the heel leaves the ground well before the toes do
-      const u = L.phase / now.duty, peel = G.heel * smooth((u - 0.5) / 0.5);
+      const u = L.phase / now.duty, P = LEAP.peel, peel = this.leap && !this.leap.armed ? P[2] * smooth((u - P[0]) / P[1]) : G.heel * smooth((u - 0.5) / 0.5);
       if (peel > 0) {
         q1.multiply(q2.setFromAxisAngle(X, peel));
         for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((u - 0.45) / 0.2));

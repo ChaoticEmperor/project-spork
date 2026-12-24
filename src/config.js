@@ -119,8 +119,8 @@ export const RUN = {
 };
 
 // The stride before a running jump: hips lower, foot planted further ahead, a little longer on the ground
-export const LEAP = { sink: 0.10, plant: -0.06, time: [0.17, 0.30], behind: 0.32, width: 0.2, tilt: 8,
-  trail: [-0.45, -0.52, 9], yaw: 8, inertia: 7, fold: 4, lean: 0.1, from: 0.3, till: 0.7, full: 0.985 };
+export const LEAP = { sink: 0.10, plant: -0.08, time: 0.22, least: 0.14, peel: [0.35, 0.5, 0.8], width: 0.2, tilt: 8,
+  trail: [-0.45, -0.52, 9], yaw: 8, inertia: 7, fold: 4, lean: 0.1, from: 0.3, till: 0.7, full: 0.995 };
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
