@@ -127,13 +127,14 @@ More rules that paid off here:
 - **Rough ground:** on stairs, bars and ramps a steady hand on the hips switches on. Untick it in the Tune sheet to see the character cope alone. It falls much more often.
 - **Vaulting** and **getting up** also borrow that hand, like a gym teacher spotting you. The HUD shows how much is in use.
 - The only time a body is moved directly is "Back to start".
-- He still falls. In random play on settings nobody tuned on (joystick moves, shoves, stairs, vaults, jumps), about 95% of runs end without a fall. A hard enough shove will always win.
+- He still falls. In random play on settings nobody tuned on (joystick moves, shoves, stairs, vaults, jumps), about 98% of runs end without a fall. A hard enough shove will always win.
 
 ## Tests and tuner
 
 ```bash
-npm test                                # 28 flat-ground situations, headless
+npm test                                # 29 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
+node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
 node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers
 node test/film.mjs run 4 0.7 20 10 both # draw a film strip (needs Python with cairocffi)
