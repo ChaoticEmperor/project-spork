@@ -1,20 +1,17 @@
 {
-  "name": "ragdoll",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "project-spork",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ragdoll yard: an active ragdoll in Three.js and Rapier. Every motion is physics, no animation clips.",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node web/serve.mjs",
+    "test": "node test/suite.mjs all",
+    "yard": "node test/level.mjs",
+    "compare": "node test/compare.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
-    "@dimforge/rapier3d-simd-compat": "^0.21.0",
-    "esbuild": "^0.28.2",
-    "three": "^0.187.0",
-    "typescript": "^7.1.2"
-  },
-  "type": "module"
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.187.0"
+  }
 }
