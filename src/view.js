@@ -57,16 +57,16 @@ export class View {
     sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 });
     S.add(sun, sun.target);
-    this.dust = []; this.tracers = [];
-    this.#puffPool();
+    this.people = [];
+    this.#puffPool(); this.#xray();
   }
 
   resize(w, h) { this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 50; this.camera.updateProjectionMatrix(); }
 
   // ── the character ───────────────────────────────────────────────────────────
-  addCharacter(rig) {
-    this.rig = rig; this.limbs = new Map();
-    const L = TEAL, Rr = MUSTARD, W = CREAM;
+  addCharacter(ch, { left = TEAL, right = MUSTARD, body = CREAM, dark = INK, badge = CORAL, number = '07' } = {}) {
+    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null }, L = left, Rr = right, W = body, INK = dark;
+    this.people.push(person);
     for (const p of rig.parts) {
       const g = new THREE.Group(), [hx, hy, hz] = p.half, w = hx * 2, h = hy * 2, d = hz * 2;
       const side = p.name.endsWith('L') ? L : p.name.endsWith('R') ? Rr : W, base = p.name.replace(/[LR]$/, '');
@@ -75,8 +75,8 @@ export class View {
       if (base === 'chest') {
         part(g, taper(w * 0.78, d * 0.92, w * 1.0, d * 1.02, h), W);
         part(g, taper(0.10, 0.10, 0.09, 0.09, 0.10), INK, 0, hy + 0.03, 0);
-        this.#badge(g, 0, 0.02, hz * 0.985, '07');
-        this.#badge(g, 0, 0.02, -hz * 0.985, '07', true);
+        this.#badge(g, 0, 0.02, hz * 0.985, number, badge);
+        this.#badge(g, 0, 0.02, -hz * 0.985, number, badge, true);
       }
       if (base === 'head') {
         part(g, taper(w * 0.84, d * 0.86, w * 1.0, d * 1.0, h, 0.005), W);
@@ -89,7 +89,7 @@ export class View {
         part(g, taper(w * 0.72, d * 0.72, w * 1.02, d * 1.05, h * 0.70), side, 0, hy * 0.26, 0);
         part(g, ball(0.049), INK, 0, 0.165, 0);
         part(g, taper(0.055, 0.075, 0.07, 0.085, 0.10), W, 0, -hy * 0.72, 0.004);
-        if (p.name === 'forearmR') this.#gun(g, hy);
+        if (p.name === 'forearmR') person.gun = this.#gun(g, hy);
       }
       if (base === 'thigh') { part(g, taper(w * 0.72, d * 0.74, w * 1.04, d * 1.06, h * 0.96), side); part(g, ball(0.074), INK, 0, -0.215, 0.004); }
       if (base === 'shin') { part(g, taper(w * 0.66, d * 0.66, w * 1.08, d * 1.12, h * 0.90), side, 0, 0.0, 0); part(g, ball(0.046), INK, 0, -0.205, 0); }
@@ -98,13 +98,13 @@ export class View {
         for (let i = 0; i < P.count; i++) if (P.getY(i) > 0 && P.getZ(i) > 0.05) P.setY(i, P.getY(i) - 0.030); else if (P.getY(i) > 0 && P.getZ(i) < -0.05) P.setY(i, P.getY(i) + 0.012);
         shoe.computeVertexNormals(); part(g, shoe, INK, 0, 0.012, 0); part(g, new THREE.BoxGeometry(w * 1.1, 0.018, d * 1.02), side, 0, -hy + 0.009, 0);
       }
-      this.scene.add(g); this.limbs.set(p, g);
+      this.scene.add(g); person.limbs.set(p, g);
     }
-    this.#xray();
+    return person;
   }
 
-  #badge(g, x, y, z, text, back) {
-    const t = canvasTexture(128, 128, (c, w) => { c.fillStyle = CORAL; c.fillRect(0, 0, w, w); c.fillStyle = CREAM; c.font = '700 92px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, w / 2 + 6); });
+  #badge(g, x, y, z, text, color, back) {
+    const t = canvasTexture(128, 128, (c, w) => { c.fillStyle = color; c.fillRect(0, 0, w, w); c.fillStyle = CREAM; c.font = '700 92px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, w / 2 + 6); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
     m.position.set(x, y, z + (back ? -0.004 : 0.004)); if (back) m.rotation.y = Math.PI; m.rotation.x = back ? 0.03 : -0.03; g.add(m);
   }
@@ -115,11 +115,12 @@ export class View {
     m.position.set(x + side * 0.004, y, z); m.rotation.y = side * Math.PI / 2; g.add(m);
   }
   #gun(g, hy) {
-    const G = this.gun = new THREE.Group();
+    const G = new THREE.Group();
     part(G, new THREE.BoxGeometry(0.036, 0.20, 0.050), INK, 0, -hy - 0.055, 0.045);
     part(G, new THREE.BoxGeometry(0.034, 0.055, 0.10), INK, 0, -hy + 0.045, 0.0);
     part(G, new THREE.BoxGeometry(0.040, 0.06, 0.018), CORAL, 0, -hy - 0.02, 0.074);
     G.visible = false; g.add(G);
+    return G;
   }
 
   // ── the yard ────────────────────────────────────────────────────────────────
@@ -152,6 +153,13 @@ export class View {
       const g = new THREE.Group(), r = s.r;
       part(g, new THREE.CylinderGeometry(r, r * 0.92, s.h, 10), CORAL); part(g, new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.10, 10), CREAM, 0, 0.18, 0); part(g, new THREE.CylinderGeometry(r * 0.2, r * 0.9, 0.16, 10), INK, 0, s.h / 2 + 0.07, 0);
       part(g, new THREE.BoxGeometry(0.03, s.len - s.h / 2, 0.03), INK, 0, (s.len + s.h / 2) / 2, 0);
+      S.add(g); this.movers.push([s.body, g]);
+    }
+    for (const s of level.sweepers) {
+      const g = new THREE.Group(), n = 6, w = s.len / n;
+      part(g, new THREE.CylinderGeometry(0.16, 0.2, 0.9, 10), INK, 0, 0.45, 0); part(g, new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10), MUSTARD, 0, 0.82, 0);
+      for (const side of [-1, 1]) for (let i = 0; i < n; i++) part(g, new THREE.BoxGeometry(w, s.thick, s.thick), i % 2 ? MUSTARD : INK, side * (i + 0.5) * w, s.h, 0);
+      flat(new THREE.CircleGeometry(s.len + 0.35, 40), SAND, s.p[0], 0.005, s.p[2]); flat(new THREE.RingGeometry(s.len + 0.25, s.len + 0.35, 48), CREAM, s.p[0], 0.007, s.p[2]);
       S.add(g); this.movers.push([s.body, g]);
     }
     const face = canvasTexture(128, 160, (c, w, h) => { c.fillStyle = CREAM; c.fillRect(0, 0, w, h); [[52, CORAL], [38, CREAM], [24, CORAL], [9, CREAM]].forEach(([r, f]) => { c.fillStyle = f; c.beginPath(); c.arc(w / 2, h / 2, r, 0, 7); c.fill(); }); });
@@ -232,13 +240,15 @@ export class View {
 
   // ── once per frame ──────────────────────────────────────────────────────────
   frame(dt, alpha, ch) {
-    for (const [p, g] of this.limbs) {   // physics → mesh: previous step … current step
-      const t = p.body.translation(), r = p.body.rotation();
-      g.position.copy(p.p).lerp(v.set(t.x, t.y, t.z), alpha);
-      g.quaternion.copy(p.q).slerp(q.set(r.x, r.y, r.z, r.w), alpha);
+    for (const { ch: c, limbs, gun } of this.people) {
+      for (const [p, g] of limbs) {     // physics → mesh: previous step … current step
+        const t = p.body.translation(), r = p.body.rotation();
+        g.position.copy(p.p).lerp(v.set(t.x, t.y, t.z), alpha);
+        g.quaternion.copy(p.q).slerp(q.set(r.x, r.y, r.z, r.w), alpha);
+      }
+      gun.visible = !!c.aim && c.mode !== 'fall';
     }
     for (const [b, m] of this.movers) if (!b.isSleeping()) { const t = b.translation(), r = b.rotation(); m.position.set(t.x, t.y, t.z); m.quaternion.set(r.x, r.y, r.z, r.w); }
-    this.gun.visible = !!ch.aim && ch.mode !== 'fall';
     this.updateXray(ch);
 
     const M = this._m ??= new THREE.Matrix4();
@@ -247,7 +257,7 @@ export class View {
     for (const m of this.tracer) if (m.visible) { m.material.opacity -= dt * 9; if (m.material.opacity <= 0) m.visible = false; }
 
     // camera: follow the hips softly, look a little ahead
-    const P = this.limbs.get(ch.pelvis).position, k = 1 - Math.exp(-dt * 7);
+    const P = this.people[0].limbs.get(ch.pelvis).position, k = 1 - Math.exp(-dt * 7);
     this.zoom += ((ch.aim ? 1 : 0) - this.zoom) * (1 - Math.exp(-dt * 8));
     v.copy(P); v.y = THREE.MathUtils.lerp(P.y, ch.groundY + 0.95, ch.mode === 'fall' ? 0.3 : 0.65) + 0.25; v.addScaledVector(ch.balance.vel, 0.08);
     this.focus.lerp(v, k);

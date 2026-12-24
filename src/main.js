@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PHYSICS, WALK, RUN, ANKLE, SPINE } from './config.js';
 import { Character } from './character.js';
+import { Partner } from './partner.js';
 import { makeLevel, buildLevel, tickLevel } from './level.js';
 import { Shooter } from './shooter.js';
 import { View } from './view.js';
@@ -33,7 +34,9 @@ export async function boot(saved = {}) {
   const canvas = $('game'), view = new View(canvas, small);
   view.addLevel(level);
   let hero = new Character(RAPIER, world, new THREE.Vector3(...level.start).setY(0.002), 0);
-  view.addCharacter(hero.rig);
+  view.addCharacter(hero);
+  const partner = new Partner(RAPIER, world, level.partner, Math.PI), him = partner.body;
+  view.addCharacter(him, { left: '#c9533c', right: '#c9533c', body: '#f0c98f', badge: '#1f6f78', number: '12' });
   const shooter = new Shooter(RAPIER, world, hero);
   const input = new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('b-jump'), crouch: $('b-crouch'), aim: $('b-aim'), fire: $('b-fire'), shove: $('b-shove') });
   const sound = new Sound();
@@ -82,7 +85,8 @@ export async function boot(saved = {}) {
   let shown = '', shownV = '', shownD = -1, shownH = -1, helpShown = 0;
   const readout = () => {
     const v = hero.balance.vel.length(); let s = LABEL[hero.mode];
-    if (hero.mode === 'fall') s = { brace: 'Falling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
+    if (hero.mode === 'fall') s = { brace: 'Falling', roll: 'Rolling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
+    else if (hero.skills.shove.other) s = 'Shoving';
     else if (hero.mode === 'stand' && hero.crouch > 0.5) s = 'Crouching';
     else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : 'Walking';
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
@@ -90,8 +94,8 @@ export async function boot(saved = {}) {
     const t = (v < 0.12 ? 0 : v).toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
     helpShown += (hero.support.level - helpShown) * 0.2; const help = Math.round(helpShown * 100);
     if (help !== shownH) { shownH = help; $('help').textContent = help + '%'; $('helpbar').style.transform = `scaleX(${help / 100})`; }
-    const d = level.stations.filter((s) => s.done).length; if (d !== shownD) { shownD = d; $('done').textContent = d; }
-    $('b-jump').textContent = hero.skills.vault.near ? 'Vault' : 'Jump';
+    const d = level.stations.filter((s) => s.done).length; if (d !== shownD) { shownD = d; $('done').textContent = `${d} of ${level.stations.length} stations`; }
+    $('b-jump').textContent = hero.skills.vault.near ? 'Vault' : 'Jump'; $('b-shove').textContent = hero.skills.shove.canReach(him) ? 'Shove him' : 'Shove me';
     $('b-crouch').setAttribute('aria-pressed', input.crouch); $('b-aim').setAttribute('aria-pressed', input.aim); document.body.classList.toggle('aiming', input.aim);
   };
 
@@ -122,6 +126,7 @@ export async function boot(saved = {}) {
       I.aim = (I.aimPoint ??= new THREE.Vector3()).copy(from).addScaledVector(eye, hit ? Math.max(2, hit.timeOfImpact) : 40);
       if (input.touch) assist(I.aim, from, eye);
     } else I.aim = null;
+    if (input.shove && hero.skills.shove.canReach(him)) { input.shove = false; hero.skills.shove.start(him); }
     if (input.shove) { input.shove = false; const a = Math.random() * 6.283, k = 46; hero.push({ x: Math.sin(a) * k, y: 0, z: Math.cos(a) * k }); view.kick(hero.chest.p, 5, 0.05, 1); sound.thud(0.5); }
   }
   // thumbs are clumsy: pull the aim onto a target that is nearly under the crosshair
@@ -138,7 +143,7 @@ export async function boot(saved = {}) {
     bank += real * set.time;
     let n = 0;
     while (bank >= PHYSICS.dt && n < PHYSICS.maxStepsPerFrame) {
-      hero.tick(); tickLevel(level, PHYSICS.dt, hero.time); world.step();
+      hero.tick(); partner.tick(hero); tickLevel(level, PHYSICS.dt, hero.time); world.step();
       bank -= PHYSICS.dt; n++; tick++;
     }
     if (n === PHYSICS.maxStepsPerFrame) bank = 0;            // too slow for real time: run in slow motion, never spiral
@@ -149,11 +154,14 @@ export async function boot(saved = {}) {
     for (const e of hero.events) {
       if (e.type === 'step') { sound.step(e.v); if (e.v > 2.4) view.kick(e.p.setY(e.p.y - 0.09), 2, 0.035, 0.35); }
       if (e.type === 'land') { sound.thud(Math.min(1, e.v / 4)); view.kick(hero.pelvis.p.clone().setY(hero.groundY), 7, 0.07, 1.1); }
-      if (e.type === 'fall') sound.thud(0.8);
+      if (e.type === 'fall' || e.type === 'roll') sound.thud(0.8);
+      if (e.type === 'shove') { sound.thud(0.55); view.kick(him.chest.p, 5, 0.05, 0.9); }
     }
-    hero.events.length = 0;
-    const P = hero.pelvis.p;
-    level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); const n = level.stations.filter((q) => q.done).length; toast(n === level.stations.length ? 'Yard cleared, all 8 done' : s.name + ' done', n === 8 ? 5000 : 1900); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
+    for (const e of him.events) { if (e.type === 'fall') sound.thud(0.6); if (e.type === 'step') sound.step(e.v * 0.4); }
+    hero.events.length = him.events.length = 0;
+    const P = hero.pelvis.p, h = him.rig.byName.head.p;
+    hero.gaze = P.distanceTo(h) < 4.5 ? h : null;                                   // look at each other when close
+    level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); const n = level.stations.filter((q) => q.done).length; const all = level.stations.length; toast(n === all ? `Yard cleared, all ${all} done` : s.name + ' done', n === all ? 5000 : 1900); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
     view.dot.visible = input.aim && hero.mode !== 'fall' && shooter.ready; view.dot.position.copy(shooter.hit);
     if (tick % 6 < n) hero.skills.vault.look();
     if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);
@@ -161,6 +169,6 @@ export async function boot(saved = {}) {
     view.frame(real, bank / PHYSICS.dt, hero);
   }
   requestAnimationFrame(frame);
-  const game = { hero, view, input, level, world, shooter, set, apply, respawn, snapshot: () => ({ set, done: level.stations.flatMap((s, i) => (s.done ? [i] : [])) }) };
+  const game = { hero, partner, view, input, level, world, shooter, set, apply, respawn, snapshot: () => ({ set, done: level.stations.flatMap((s, i) => (s.done ? [i] : [])) }) };
   return game;
 }

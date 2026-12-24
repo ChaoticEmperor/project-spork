@@ -11,7 +11,7 @@ const _r = new Quaternion(), _w = new Vector3(), _x = new Vector3();
 const _a = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0, w: 1 };
 
 export class Rig {
-  constructor(RAPIER, world, position = new Vector3(), heading = 0) {
+  constructor(RAPIER, world, position = new Vector3(), heading = 0, groups = GROUPS.ragdoll) {
     this.RAPIER = RAPIER;
     this.world = world;
     this.parts = [];
@@ -39,7 +39,7 @@ export class Rig {
         shape.setMass(def.mass)
           .setFriction(isFoot ? 1.1 : 0.6)
           .setFrictionCombineRule(isFoot ? RAPIER.CoefficientCombineRule.Max : RAPIER.CoefficientCombineRule.Average)
-          .setCollisionGroups(GROUPS.ragdoll),
+          .setCollisionGroups(groups),
         body,
       );
 

@@ -72,6 +72,11 @@ export function makeLevel() {
   for (let i = 0; i < 6; i++) props.push({ p: [7.6 + i * 0.55, 1.03 + 0.14, 10.2], s: [0.18, 0.28, 0.18], m: 0.6, color: i % 2 ? 'c' : 'e' });
   solids.push(on(9, 10.2, 3.6, 1.03, 0.4, 'b'));
 
+  // 9 ─ a padded bar that never stops turning: jump it, or get swept off your feet
+  const sweepers = [{ p: [-7.4, 0, 11], len: 2.4, h: 0.34, thick: 0.13, speed: 1.0 }];
+  sign('SWEEP', -3.9, 11, 0.9, -90);
+  station('Sweeper', -10.9, 11, 1.0, 4.4);
+
   // odds and ends around the start: things to bump into
   props.push({ p: [4.2, 0.3, -2.5], s: [0.6, 0.6, 0.6], m: 9, color: 'e' }, { p: [4.9, 0.3, -2.1], s: [0.6, 0.6, 0.6], m: 9, color: 'c' }, { p: [4.5, 0.85, -2.3], s: [0.5, 0.5, 0.5], m: 5, color: 'd' });
   props.push({ p: [-4.4, 0.45, -2.6], r: 0.45, m: 6, color: 'd' });
@@ -80,7 +85,7 @@ export function makeLevel() {
   const X0 = -21, X1 = 15, Z0 = -8, Z1 = 40;
   solids.push(on((X0 + X1) / 2, Z0, X1 - X0 + 0.4, 0.3, 0.4, 'd', { kerb: 1 }), on((X0 + X1) / 2, Z1, X1 - X0 + 0.4, 0.3, 0.4, 'd', { kerb: 1 }), on(X0, (Z0 + Z1) / 2, 0.4, 0.3, Z1 - Z0, 'd', { kerb: 1 }), on(X1, (Z0 + Z1) / 2, 0.4, 0.3, Z1 - Z0, 'd', { kerb: 1 }));
 
-  return { solids, props, swings, targets, signs, stations, bounds: { X0, X1, Z0, Z1 }, start: [0, 0, 0] };
+  return { solids, props, swings, sweepers, targets, signs, stations, bounds: { X0, X1, Z0, Z1 }, start: [0, 0, 0], partner: [-1.6, 0, 2.6] };
 }
 
 // ── physics for all of the above ─────────────────────────────────────────────
@@ -102,6 +107,12 @@ export function buildLevel(RAPIER, world, level) {
     s.collider = world.createCollider(R.ColliderDesc.capsule(s.h / 2 - s.r + 0.15, s.r).setMass(s.m).setFriction(0.4).setCollisionGroups(GROUPS.bag), s.body);
     world.createImpulseJoint(R.JointData.revolute({ x: 0, y: 0, z: 0 }, { x: 0, y: s.len, z: 0 }, { x: 0, y: 0, z: 1 }), s.anchor, s.body, true);
     s.w0 = Math.sqrt(9.81 / s.len);
+  }
+  for (const s of level.sweepers) { // moved by the engine, not by forces: it always wins
+    s.body = world.createRigidBody(R.RigidBodyDesc.kinematicVelocityBased().setTranslation(...s.p));
+    s.body.setAngvel({ x: 0, y: s.speed, z: 0 }, true);
+    world.createCollider(R.ColliderDesc.cuboid(s.len, s.thick / 2, s.thick / 2).setTranslation(0, s.h, 0).setFriction(0.3).setCollisionGroups(GROUPS.bag), s.body);
+    world.createCollider(R.ColliderDesc.cylinder(0.45, 0.16).setTranslation(0, 0.45, 0).setFriction(0.3).setCollisionGroups(GROUPS.bag), s.body);
   }
   for (const t of level.targets) { // a hinged plate: a hit knocks it over, a weak spring brings it back
     const [x, , z] = t.p;

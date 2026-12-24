@@ -17,16 +17,16 @@ import { Balance } from './balance.js';
 import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
 import { Posture } from './posture.js';
-import { Jump, Vault, Fall } from './skills.js';
+import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
 import { clamp, lerp, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
 const v1 = new Vector3();
 
 export class Character {
-  constructor(RAPIER, world, position = new Vector3(), heading = 0) {
+  constructor(RAPIER, world, position = new Vector3(), heading = 0, groups = undefined) {
     this.world = world; this.dt = PHYSICS.dt;
-    this.rig = new Rig(RAPIER, world, position, heading);
+    this.rig = new Rig(RAPIER, world, position, heading, groups);
     this.muscles = new Muscles(this.rig);
     this.balance = new Balance(this.rig);
     this.terrain = new Terrain(RAPIER, world);
@@ -45,12 +45,13 @@ export class Character {
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
     this.over = {};                      // pose overrides from the active skill
+    this.gaze = null;                    // something to look at (world position)
     this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; // what the ground ahead looks like
 
     this.gait = new Gait(this);
     this.posture = new Posture(this);
     this.support = new HipSupport(this); // optional external help, 0 by default
-    this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this) };
+    this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
     this.events = [];                    // 'step' | 'land' | 'jump' | 'fall' | 'up' … for sound and dust
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1); // a little passive damping in every joint
   }
@@ -75,6 +76,7 @@ export class Character {
     else this.skills[this.mode].tick();
     if (this.mode === 'fall') return;
 
+    this.skills.shove.tick();
     this.posture.drive(this.over);
     this.support.apply();
     muscles.solve();

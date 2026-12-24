@@ -262,6 +262,47 @@ export class Vault {
   }
 }
 
+// ── SHOVE ────────────────────────────────────────────────────────────────────
+// Reach for the other one's chest, lean in, push. The push is a force PAIR between two bodies: whatever he
+// gets, we get back, and our legs have to brace against it.
+export class Shove {
+  constructor(body) { this.b = body; this.other = null; this.t = 0; this.force = 420; this.at = new Vector3(); this.f = new Vector3(); }
+
+  // close enough, and in front of us?
+  canReach(other) {
+    const { b } = this;
+    if (!other || other.mode === 'fall' || (b.mode !== 'stand' && b.mode !== 'walk')) return false;
+    const d = v1.copy(other.chest.p).sub(b.chest.p).setY(0), r = d.length();
+    return r < 1.25 && d.dot(b.fwd) > r * 0.55;
+  }
+
+  start(other) { if (!this.other) { this.other = other; this.t = 0; this.hit = false; } }
+
+  tick() {
+    const { b, other } = this, E = b.muscles.effort;
+    E.F.set(0, 0, 0); E.M.set(0, 0, 0);
+    if (!other) return;
+    this.t += dt;
+    if (this.t > 0.75 || b.mode === 'fall' || b.mode === 'jump' || b.mode === 'vault') { this.other = null; return; }
+    const C = other.chest, dir = v4.copy(C.p).sub(b.chest.p).setY(0), gap = dir.length(); dir.normalize();
+    b.over.lean = 0.30; b.over.kp = 160; b.over.kd = 26; b.over.cap = 120;
+    const out = smooth((this.t - 0.08) / 0.16);                              // elbows back, then straight
+    b.over.arms = (A, Q) => {
+      v2.copy(C.p).addScaledVector(dir, lerp(-0.42, 0.05, out)).addScaledVector(b.left, A.side * 0.12); v2.y = C.p.y + 0.04;
+      Q.reach(A, v2, v3.copy(b.left).multiplyScalar(A.side * 0.7).addScaledVector(UP, -0.7), 420, 40); return true;
+    };
+    // palms on his chest: push while the arms straighten
+    if (this.t > 0.12 && this.t < 0.30 && gap < 0.95) {
+      const f = this.f.copy(dir).multiplyScalar(this.force * sin(PI * (this.t - 0.12) / 0.18) * 1.5); f.y = f.length() * 0.12;
+      const p = this.at.copy(C.p).addScaledVector(dir, -0.12); p.y += 0.04;
+      C.body.applyImpulseAtPoint(v1.copy(f).multiplyScalar(dt), p, true);
+      b.chest.body.applyImpulseAtPoint(v1.negate(), p, true);
+      E.F.copy(f).negate(); E.M.copy(v2.copy(p).sub(b.balance.com).cross(E.F));
+      if (!this.hit) { this.hit = true; other.alert = 0.4; b.events.push({ type: 'shove' }); }
+    }
+  }
+}
+
 // ── FALL & GET UP ────────────────────────────────────────────────────────────
 export class Fall {
   constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.still = 0; }
@@ -269,7 +310,7 @@ export class Fall {
   start() {
     const { b } = this;
     if (b.mode === 'fall') return;
-    b.setMode('fall'); this.phase = 'brace'; this.t = 0; this.still = 0;
+    b.setMode('fall'); this.phase = 'brace'; this.t = 0; this.still = 0; this.air = 0; this.flail = this.down = false;
     b.gait.leap = null; b.skills.vault.cancel(); b.events.push({ type: 'fall' });
     this.dir = v1.copy(b.balance.vel).setY(0).normalize().clone();
     this.#limp(1);
@@ -296,13 +337,48 @@ export class Fall {
   tick() {
     const { b } = this;
     this.t += dt;
-    if (this.phase === 'brace') {
-      if (this.t > 0.5) this.#limp(0.45), this.phase = 'limp';
-    } else if (this.phase === 'limp') {
+    if (this.phase === 'brace' || this.phase === 'roll') this.#protect();
+    else if (this.phase === 'limp') {
       const quiet = b.balance.vel.length() < 0.35 && b.chest.w.length() < 1.2;
       this.still = quiet ? this.still + dt : 0;
       if (this.still > 0.45 || this.t > 5) this.#rise();
     } else this.#getUp();
+  }
+
+  // On the way down: flail while there is nothing to hold on to, tuck in and roll when we hit the floor fast,
+  // otherwise just catch the fall with the arms. All of it is soft joint springs; where the body goes is up to physics.
+  #protect() {
+    const { b } = this, { rig } = b, n = rig.byName, vel = b.balance.vel, flat = Math.hypot(vel.x, vel.z);
+    if ((this.feel = (this.feel ?? 0) - 1) <= 0) {
+      this.feel = 4; this.down = false;
+      for (const k of ['pelvis', 'chest', 'forearmL', 'forearmR', 'shinL', 'shinR', 'footL', 'footR', 'head']) rig.world.contactPairsWith(n[k].collider, () => { this.down = true; });
+    }
+    this.air = this.down ? 0 : this.air + dt;
+    if (this.phase === 'roll') {
+      if (this.t > 0.9 || (this.t > 0.3 && flat < 1.0)) { this.phase = 'limp'; this.t = 0; this.#limp(0.45); }
+      return;
+    }
+    if (this.air > 0.18 && vel.y < -1) {
+      this.flail = true;
+      const w = 13 * this.t;
+      for (const s of ['L', 'R']) {
+        const side = s === 'L' ? 1 : -1, a = side > 0 ? 0 : PI;
+        rig.setTone(n['upperArm' + s], 70, 4, v1.set(-1.4 + 1.1 * sin(w + a), 0, side * 0.8)); rig.setTone(n['forearm' + s], 35, 2, -0.7 + 0.4 * sin(w + a + 1));
+        rig.setTone(n['thigh' + s], 90, 6, v1.set(-0.5 + 0.55 * sin(w * 0.8 + a + PI), 0, side * 0.15)); rig.setTone(n['shin' + s], 60, 4, 0.9 + 0.5 * sin(w * 0.8 + a + 0.8));
+      }
+    } else if (this.flail) { this.flail = false; this.#limp(1); }
+    if (this.down && this.t > 0.12 && flat > 2.1 && b.chest.p.y - b.groundY < 1.1) { this.#tuck(); this.phase = 'roll'; this.t = 0; b.events.push({ type: 'roll' }); return; }
+    if (this.t > 0.5 && this.air < 0.1) { this.#limp(0.45); this.phase = 'limp'; this.t = 0; }
+  }
+
+  #tuck() {
+    const { rig } = this.b, n = rig.byName;
+    rig.setTone(n.abdomen, 160, 10, v1.set(0.6, 0, 0)); rig.setTone(n.chest, 160, 10, v1.set(0.5, 0, 0)); rig.setTone(n.head, 40, 3, v1.set(0.6, 0, 0));
+    for (const s of ['L', 'R']) {
+      const side = s === 'L' ? 1 : -1;
+      rig.setTone(n['upperArm' + s], 70, 5, v1.set(-1.1, 0, side * 0.1)); rig.setTone(n['forearm' + s], 45, 3, -1.9);
+      rig.setTone(n['thigh' + s], 130, 9, v1.set(-1.9, 0, side * 0.1)); rig.setTone(n['shin' + s], 90, 6, 2.0); rig.setTone(n['foot' + s], 10, 1, v1.set(0.2, 0, 0));
+    }
   }
 
   // ── getting up ──────────────────────────────────────────────────────────────

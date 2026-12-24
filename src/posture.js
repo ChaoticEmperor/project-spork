@@ -18,7 +18,7 @@ export class Posture {
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
-    this.breath = 0;
+    this.breath = 0; this.turn = 0; this.nod = 0;
   }
 
   // Skills may override parts of the pose for this tick: { lean, roll, yaw, arms: fn(arm) → true if handled }
@@ -54,8 +54,13 @@ export class Posture {
 
     // head: level, looking where we go (or aim)
     const h = T[n.head.i];
-    const look = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * 0.3;
-    euler(h.q, b.heading, look, bank * 0.4); h.w.set(0, b.headingRate, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+    let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * 0.3, turn = 0;
+    if (b.gaze && !b.aim) { // turn the head toward whatever is interesting, as far as a neck goes
+      const d = v1.copy(b.gaze).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
+      if (d.lengthSq() > 0.16 && Math.abs(side) < 1.9) { turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
+    }
+    this.turn += (turn - this.turn) * 0.03; this.nod += (nod - this.nod) * 0.05;
+    euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate, 0); h.kp = 220; h.kd = 28; h.cap = 200;
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {

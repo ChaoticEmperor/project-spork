@@ -45,6 +45,7 @@ export class Muscles {
     this.grad = new Float64Array(6); this.stepv = new Float64Array(6); this.hess = new Float64Array(36);
     this.com = new Vector3();
     this.outside = { F: new Vector3(), M: new Vector3() }; // wrench about the centre of mass from the hip support
+    this.effort = { F: new Vector3(), M: new Vector3() };  // what our own hands are pushing against right now
     this.need = { F: new Vector3(), M: new Vector3() };
     this.got = { F: new Vector3(), M: new Vector3() };
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
@@ -121,7 +122,7 @@ export class Muscles {
     }
 
     // an outside helper (the optional hip support) already carries part of it
-    F.sub(this.outside.F); M.sub(this.outside.M);
+    F.sub(this.outside.F).sub(this.effort.F); M.sub(this.outside.M).sub(this.effort.M);
 
     // 3 ─ share it between contact points
     this._share();

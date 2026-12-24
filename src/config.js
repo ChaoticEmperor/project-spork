@@ -15,7 +15,8 @@ export const PHYSICS = {
 // Collision groups: (membership << 16) | filter
 export const GROUPS = {
   world:   (0x0001 << 16) | 0xffff,
-  ragdoll: (0x0002 << 16) | 0xfffd, // everything except other ragdoll parts
+  ragdoll: (0x0002 << 16) | 0xfffd, // the player: everything except its own parts
+  partner: (0x0020 << 16) | 0xffdf, // a second character: same rule, so the two of them do collide
   prop:    (0x0004 << 16) | 0xffff,
   bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character

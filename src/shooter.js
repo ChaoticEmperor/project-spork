@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { SIZE } from './config.js';
 import { hitTarget } from './level.js';
 
-const HIT = (0xffff << 16) | 0x0015;        // world, props, bags — never the shooter
+const HIT = (0xffff << 16) | 0x0035;        // world, props, bags, the other character — never the shooter
 export class Shooter {
   constructor(RAPIER, world, body) {
     this.world = world; this.b = body; this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });

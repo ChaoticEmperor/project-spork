@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ragdoll yard</title>
-<meta name="claude:search" content="A 3D browser game with a low-poly crash-test character whose every movement is physics: walking, running, sprinting, jumping, crouching, vaulting, falling and getting up, with no keyframe animation. The player steers it through an obstacle yard with steps, walls, beams, stairs, swinging bags, uneven tiles, crates and a shooting range, by touch or keyboard, and can open sliders for muscle stiffness, damping and hip support. An active ragdoll sandbox on a coral painted court.">
+<meta name="claude:search" content="A 3D browser game with a low-poly crash-test character whose every movement is physics: walking, running, sprinting, jumping, crouching, vaulting, falling and getting up, with no keyframe animation. The player steers it through an obstacle yard with steps, walls, beams, stairs, swinging bags, uneven tiles, crates, a turning sweeper bar and a shooting range, by touch or keyboard, and can open sliders for muscle stiffness, damping and hip support. An active ragdoll sandbox on a coral painted court.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
@@ -47,7 +47,7 @@ b,strong{font-weight:600}
 
 <style>
 .hud{position:fixed;z-index:2;opacity:0;transition:opacity .3s}.ready .hud{opacity:1}
-#read{left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:212px;background:var(--cream);border-radius:12px;padding:9px 14px 11px;pointer-events:none}
+#read{left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:226px;background:var(--cream);border-radius:12px;padding:9px 14px 11px;pointer-events:none}
 #state{font:800 34px/1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap}
 #read p{margin:3px 0 0;display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
 #helptrack{display:block;height:5px;margin-top:5px;border-radius:9px;background:#26232b26;overflow:hidden}#helpbar{display:block;height:100%;background:var(--coral);transform-origin:left;transform:scaleX(0)}
@@ -63,7 +63,7 @@ b,strong{font-weight:600}
 #stick{left:max(18px,env(safe-area-inset-left));bottom:max(26px,calc(env(safe-area-inset-bottom) + 14px));width:148px;height:148px;border-radius:50%;background:radial-gradient(circle,transparent 0 40.5px,#fff3dfaa 41px 42.5px,transparent 43px),#26232b44;border:2px solid #fff3dfcc;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:var(--cream);box-shadow:0 3px 0 #26232b44;pointer-events:none}
 #pad{right:max(14px,env(safe-area-inset-right));bottom:max(24px,calc(env(safe-area-inset-bottom) + 12px));display:grid;grid-template-columns:auto auto;gap:10px;justify-items:end;align-items:end}
-#pad button{width:72px;height:72px;border-radius:50%;padding:0;touch-action:none;box-shadow:0 3px 0 #26232b44}
+#pad button{width:72px;height:72px;border-radius:50%;padding:0 6px;line-height:1.1;touch-action:none;box-shadow:0 3px 0 #26232b44}
 #b-jump{width:88px!important;height:88px!important;background:var(--mustard)}
 #b-fire{background:var(--coral);color:var(--ink);display:none}.aiming #b-fire{display:block}.aiming #b-shove{display:none}
 #hint{left:50%;bottom:252px;transform:translateX(-50%);background:var(--cream);border-radius:14px;padding:14px 16px;width:min(320px,88vw);box-shadow:0 5px 0 #26232b33}
@@ -72,7 +72,7 @@ b,strong{font-weight:600}
 </style>
 <div id="read" class="hud">
   <div id="state">Standing</div>
-  <p><span id="speed">0.0 m/s</span><span><span id="done">0</span> of 8 stations</span></p>
+  <p><span id="speed">0.0 m/s</span><span id="done">0 of 9 stations</span></p>
   <p><span>Hip support</span><span id="help">0%</span></p><span id="helptrack"><i id="helpbar"></i></span>
   <ul id="legend"><li><i style="--c:#fff3df"></i>Centre of mass</li><li><i style="--c:#f3b229"></i>Capture point</li><li><i class="ring" style="--c:#26232b"></i>Next foothold</li><li><i class="bar" style="--c:#35b9a9"></i>Push from the floor</li></ul>
 </div>
@@ -86,10 +86,10 @@ b,strong{font-weight:600}
 <div id="toast" class="hud" role="status"></div>
 <div id="stick" class="hud touch"><div id="knob"></div></div>
 <div id="pad" class="hud touch">
-  <button id="b-shove">Shove</button><button id="b-fire">Fire</button><button id="b-aim" aria-pressed="false">Aim</button>
+  <button id="b-shove">Shove me</button><button id="b-fire">Fire</button><button id="b-aim" aria-pressed="false">Aim</button>
   <button id="b-crouch" aria-pressed="false">Crouch</button><button id="b-jump">Jump</button>
 </div>
-<div id="keys" class="hud"><span><b>WASD</b>walk</span><span><b>Shift</b>run, keep holding to sprint</span><span><b>Space</b>jump or vault</span><span><b>C</b>crouch</span><span><b>Right mouse</b>aim, left to fire</span><span><b>G</b>shove</span><span><b>Drag</b>look</span></div>
+<div id="keys" class="hud"><span><b>WASD</b>walk</span><span><b>Shift</b>run, keep holding to sprint</span><span><b>Space</b>jump or vault</span><span><b>C</b>crouch</span><span><b>Right mouse</b>aim, left to fire</span><span><b>G</b>shove him, or get shoved</span><span><b>Drag</b>look</span></div>
 <div id="hint" class="hud touch"><p><b>Left thumb</b> moves: half-way walks, all the way runs, hold it to sprint.</p><p><b>Drag anywhere else</b> to look around.</p><button id="h-ok">Got it</button></div>
 
 <style>

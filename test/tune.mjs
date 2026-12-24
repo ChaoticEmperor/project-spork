@@ -55,9 +55,9 @@ if (!isMainThread) {
       }
       const got = b.pelvis.p.z; sim.world.free();
       let c = 45 * tilt / k + (mode === 'run' ? 0.7e-6 : 2.5e-6) * tq / k;
-      if (vref) { const v = vs / vn; c += (mode === 'run' ? 9 : 6) * Math.abs(1 - Math.min(v / vref, 1.02)) + 0.5 * side / vn; }
+      if (vref) { const v = vs / vn; c += (mode === 'run' ? 18 : 6) * Math.abs(1 - Math.min(v / vref, 1.02)) + 0.5 * side / vn; }
       if (sc.boxes && mode === 'walk') c += 2 * Math.max(0, 1 - got / 7);
-      c = Math.min(c, 6); if (fell !== null) c = 7 + 7 * (1 - fell / T);
+      c = Math.min(c, vref ? 14 : 6); if (fell !== null) c = (vref ? 12 : 7) + 7 * (1 - fell / T);
       parts.push(c); cost += c;
       if (cost > limit) return { cost: cost + 3 * (S.length - si - 1), parts, cut: true };       // cannot make the top half any more
     }
