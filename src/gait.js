@@ -540,7 +540,9 @@ export class Gait {
     // do not tangle the legs (a long step may land slightly across the midline, as people do in a turn)
     if (other.state !== 'swing') {
       const lat = v4.copy(p).sub(other.ankle).dot(b.left) * L.side, apart = abs(v4.dot(b.fwd));
-      const least = lerp(G.crossShort, G.crossLong, smooth((apart - 0.15) / 0.25));
+      let least = lerp(G.crossShort, G.crossLong, smooth((apart - 0.15) / 0.25));
+      // Shoved over the standing foot? Then cross in front of it, as far as he is falling past it: the only way to catch himself at once
+      if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - G.crossFrom) * G.crossGain, 0, G.crossMax);
       if (lat < least) p.addScaledVector(b.left, L.side * (least - lat));
     }
     // do not over-reach

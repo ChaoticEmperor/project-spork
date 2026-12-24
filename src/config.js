@@ -97,7 +97,8 @@ export const WALK = {
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
   footAcc: 75.2, peel: 1.05,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
-  wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 1.2, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
+  crossFrom: 0.08, crossGain: 2.5, crossMax: 0.45,   // shoved: once ξ is this far outside the standing foot (m), the other may cross over it, this much per metre, at most so far (m)
+  wait: 0.6, hurry: 1, hurryFrom: 1.1, rush: 0.5, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
   // relaxed or careful? A person strolls loosely on good ground and walks with care in a turn, after a shove or on stairs.
   // Each of these alone makes him fully careful: turning (rad/s), chest off balance, drifting sideways and being off the wanted speed (m/s)
   calmTurn: 1.12, calmTrouble: 0.28, calmDrift: 0.56, calmLag: 0.49, calmBack: 1.5,
