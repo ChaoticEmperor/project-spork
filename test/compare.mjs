@@ -2,6 +2,7 @@
 //   node test/compare.mjs run|walk <situations e.g. 0,1,4> <seeds> '<json>' '<json>' …      json: {"RUN.airLegs":0.3,"LEAP.tilt":8,"jump.dive":0.3}
 // Prints, per setting: runs without a fall / runs, and for steady-speed situations the speed reached and mean chest tilt error.
 import { makeSim, run, fallen, Vector3 } from './harness.mjs'; import { SITUATIONS, rng } from './situations.mjs'; import * as C from '../src/config.js';
+const S0 = +(process.env.FROM ?? 901);  // first seed
 const [,, mode, idx, seeds, ...sets] = process.argv, list = idx === 'all' ? SITUATIONS[mode].map((_, i) => i) : idx.split(',').map(Number), up = new Vector3();
 const flat = JSON.stringify({ WALK: C.WALK, RUN: C.RUN, LEAP: C.LEAP, SPINE: C.SPINE, ANKLE: C.ANKLE }), restore = () => { const d = JSON.parse(flat); for (const k in d) Object.assign(C[k], d[k]); };
 for (const s of sets.length ? sets : ['{}']) {
@@ -9,7 +10,7 @@ for (const s of sets.length ? sets : ['{}']) {
   let line = '', all = 0, runs = 0;
   for (const si of list) {
     const [T, vref, make] = SITUATIONS[mode][si], n = vref ? Math.min(2, +seeds) : +seeds; let ok = 0, v = 0, tilt = 0, k2 = 0;
-    for (let seed = 901; seed < 901 + n; seed++) {
+    for (let seed = S0; seed < S0 + n; seed++) {
       const sc = make(rng(seed, si)), sim = makeSim({ boxes: sc.boxes ?? [], pos: sc.pos ?? [0, 0.002, 0] }); run(sim, 0.35); const b = sim.brain, t0 = b.time; let f = 0; for (const k in skills) Object.assign(b.skills[k], skills[k]);
       for (let k = 0; k < T * 240; k++) { const t = b.time - t0; sc.act(t, b); b.tick(); sim.world.step(); b.events.length = 0; if (vref && t > 3) { v += b.balance.vel.dot(b.fwd); up.set(0, 1, 0).applyQuaternion(b.chest.q); tilt += Math.abs(up.dot(b.fwd) - Math.sin(b.posture.lean)); k2++; } if (fallen(sim)) { f = 1; break; } }
       ok += !f; sim.world.free();
