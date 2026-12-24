@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, WALK, RUN, LEAP, RUN_FROM, ANKLE, SIZE } from './config.js';
-import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, hypot, PI, UP, X, yawOf, rotationError, twoBone, glide, row } from './util.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, hypot, PI, UP, X, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
 const g = PHYSICS.gravity, dt = PHYSICS.dt;
@@ -98,7 +98,7 @@ export class Gait {
       now.step = lerp(now.step, 0.44, c);
     }
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = max(now.duty, LEAP.duty); }  // come in lower, then stay on the ground longer
-    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = G.yaw; // take off without spinning
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = this.leap && !this.leap.armed ? LEAP.yaw : G.yaw; // take off without spinning
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -170,6 +170,7 @@ export class Gait {
         const O = legs[1 - L.i];
         if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
         if (ph >= now.duty && ph < 0.98) this.#liftOff(L);
+        else if (this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) { this.phase = frac(now.duty + 1e-4 + (L.i ? 0.5 : 0)); this.#liftOff(L); }
         continue;
       }
       const wrapped = ph < now.duty;
@@ -234,6 +235,9 @@ export class Gait {
     this.phase = frac(B.phase - (B.i ? 0.5 : 0)); A.phase = frac(B.phase + 0.5);
   }
 
+  // A push ends when the leg is straight, whatever the clock says. Pushing on would only kick the hips backward.
+  #spent(L) { return L.air > 0 || v1.copy(L.thigh.jointPos).sub(L.ankle).length() > LEG * LEAP.full; }
+
   // Pre-swing: the other foot has landed, so this heel peels off while the toes still push. The ankle
   // travels on a circle around the toes, which gives the leg a running start into the swing.
   #heelOff(L) {
@@ -257,7 +261,7 @@ export class Gait {
       const vault = this.leap.vault; this.leap = null; this.flying = !vault; this.b.events.push({ type: 'jump' });
       if (vault) this.b.skills.vault.fly();
     }
-    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H;
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H; L.off = null;
     L.lift.copy(P.p);
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
@@ -286,7 +290,7 @@ export class Gait {
     const { legs, now, b, G } = this, { rig, muscles } = b;
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
-    const acc = muscles.wantAcc.set(0, 0, 0);
+    const acc = muscles.wantAcc.set(0, 0, 0); muscles.spinHold = 0;
     muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / 0.12) : 0;
 
     if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
@@ -410,7 +414,7 @@ export class Gait {
     const u = clamp(L.phase / now.duty, 0, 1), Ts = now.step, Tf = Ts - Tst, t = u * Tst;
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
     const leap = this.leap && !this.leap.armed;
-    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; }
+    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.#aimSpin(u); }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
@@ -425,6 +429,14 @@ export class Gait {
     acc.x = k * (com.x - want.x); acc.z = k * (com.z - want.z);
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
     this.swapIn = (1 - u) * Tst + Tf; this.landIn = this.swapIn;
+  }
+
+  // The spin we leave the ground with is the spin we keep until we land. So ask the take-off foot for just enough of
+  // it to have the chest upright by then, plus a bit nose down, because the push-off leg folding up tips us back.
+  #aimSpin(u) {
+    const { b } = this, { spinGoal } = b.muscles, up = v1.set(0, 1, 0).applyQuaternion(b.chest.q), k = LEAP.inertia / (2 * this.leap.v / g);
+    spinGoal.copy(b.left).multiplyScalar(k * (LEAP.lean - asin(up.dot(b.fwd))) + LEAP.fold).addScaledVector(b.fwd, k * asin(up.dot(b.left)));
+    b.muscles.spinHold = smooth(u / LEAP.from);
   }
 
   // ── where should the foot come down? ────────────────────────────────────────
@@ -460,6 +472,7 @@ export class Gait {
     if (this.leap?.vault) return this.b.skills.vault.kneeUp(L);
     const { now, G, b } = this, other = this.legs[1 - L.i];
     const flight = this.running && other.state === 'swing';
+    if (this.flying && flight && L.s < other.s) return this.#trail(L);
     let tr = (1 - L.s) * Tsw / max(1, this.rate);
     if (this.running) tr = L.s > other.s || !flight ? (flight ? this.landIn : tr) : this.landIn + now.step;
     const p = this.#foothold(L, tr, Tst);
@@ -494,6 +507,24 @@ export class Gait {
     const T3 = b.muscles.targets[L.foot.i];
     T3.q.setFromAxisAngle(UP, L.liftYaw + turn * smooth(L.s / 0.8)).multiply(q1.setFromAxisAngle(X, pitch));
     T3.w.copy(b.left).multiplyScalar(rate); T3.kp = 900; T3.kd = 60;
+  }
+
+  // A leap flies four times longer than a running step. Left on its usual path the leg that pushed off would stay
+  // behind in the world, end up stretched out level behind us and tip the chest over. So it travels with the hips.
+  #trail(L) { this.hang(L, v6.set(0, LEAP.trail[1], 0).addScaledVector(this.b.fwd, LEAP.trail[0]), LEAP.trail[2], 0.6); L.pitch = 0.6; }
+
+  // Hang a leg in the air: move the ankle toward `rel` (offset from the hip) along a soft path
+  hang(L, rel, rate, pitch = 0) {
+    const { b } = this, P = L.path, hip = L.thigh.jointPos;
+    if (L.state !== 'swing') { L.state = 'swing'; L.s = 0.5; P.p.copy(L.ankle); P.v.set(0, 0, 0); L.pitch = pitch; L.off = v4.copy(L.ankle).sub(hip).clone(); }
+    L.off ??= L.ankle.clone().sub(hip);
+    const old = v3.copy(P.p);
+    L.off.lerp(rel, 1 - exp(-dt * rate));
+    P.p.copy(hip).add(L.off);
+    P.v.copy(P.p).sub(old).multiplyScalar(1 / dt).clampLength(0, 12);
+    this.aimLeg(L);
+    const T = b.muscles.targets[L.foot.i];
+    euler(T.q, b.heading, pitch); T.w.set(0, 0, 0); T.kp = 700; T.kd = 50;
   }
 
   // Upward acceleration that gets the sole over every edge between here and the landing spot in time.
