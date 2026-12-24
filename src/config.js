@@ -132,6 +132,7 @@ export const RUN = {
   airAcc: 25,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
   airLegs: 0.5, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   half: 0.5, brake: 0.076,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  spinHold: 0.55, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
   learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.01,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.02, crossLong: -0.003,

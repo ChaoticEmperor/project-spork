@@ -492,6 +492,11 @@ export class Gait {
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
     const leap = this.leap && !this.leap.armed;
     if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd); }
+    else { // the spin he leaves the ground with stays with him until he lands: leave with just enough to have the chest at its lean by then
+      const { muscles, chest, left, fwd } = b, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia / max(0.08, Tf);
+      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
+      muscles.spinHold = G.spinHold * smooth((u - G.spinFrom) / 0.3);
+    }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
