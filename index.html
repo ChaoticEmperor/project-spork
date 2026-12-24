@@ -109,9 +109,9 @@ input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:
   <header><h2>Tune the body</h2><button id="x-tune">Close</button></header>
   <label for="r-support"><span>Hip support</span><span id="v-support">0%</span><input id="r-support" type="range" min="0" max="1" step="0.05"><small>An outside hand on the hips. At 0% the character balances alone.</small></label>
   <label class="tick" for="r-hand"><input id="r-hand" type="checkbox" checked><span>Steady hand on rough ground</span><small>Lends 75% on stairs, bars and ramps. Switch it off to see it cope alone.</small></label>
-  <label for="r-stiff"><span>Joint stiffness</span><span id="v-stiff">×1</span><input id="r-stiff" type="range" min="0.25" max="6" step="0.05"><small>Low is drunk, high is a robot. Past about ×4 the limbs start to buzz.</small></label>
-  <label for="r-damp"><span>Joint damping</span><span id="v-damp">×1</span><input id="r-damp" type="range" min="0.2" max="2.5" step="0.05"><small>Too little swings, too much drags and then shakes.</small></label>
-  <label for="r-strength"><span>Muscle strength</span><span id="v-strength">100%</span><input id="r-strength" type="range" min="0.1" max="1.5" step="0.05"><small>The torque limit of every joint. Under about 40% the legs give way.</small></label>
+  <label for="r-stiff"><span>Joint stiffness</span><span id="v-stiff">×1</span><input id="r-stiff" type="range" min="0.25" max="6" step="0.05"><small>Low is loose, high is stiff. From about ×4 he shakes and starts to fall.</small></label>
+  <label for="r-damp"><span>Joint damping</span><span id="v-damp">×1</span><input id="r-damp" type="range" min="0.2" max="2.5" step="0.05"><small>Too little and his legs wobble. Below about ×0.3 he falls.</small></label>
+  <label for="r-strength"><span>Muscle strength</span><span id="v-strength">100%</span><input id="r-strength" type="range" min="0.1" max="1.5" step="0.05"><small>How hard every muscle can pull. Under about 40% his legs give way.</small></label>
   <label for="r-time"><span>Time</span><span id="v-time">100%</span><input id="r-time" type="range" min="0.05" max="1" step="0.05"></label>
   <footer><button id="d-tune">Reset sliders</button><button id="d-limp">Go limp</button><button id="d-home">Back to start</button></footer>
 </section>
