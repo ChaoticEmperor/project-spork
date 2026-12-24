@@ -192,7 +192,7 @@ export class Gait {
     const { legs, now, b } = this, S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];
     if (S.state !== 'stance' || N.state === 'swing' || N.state === 'toeoff' && N.u > 0.75 || S.phase > 0.45) return;
     const out = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * S.side;   // how far ξ is outside S
-    if (out < this.G.swap) return;
+    if (out < this.G.swap || abs(v1.copy(b.balance.icp).sub(N.ankle).dot(b.fwd)) > 0.4) return; // (not if the other foot is too far away to stand on)
     N.state = 'stance'; this.phase = frac(now.duty + 1e-4 + (S.i ? 0.5 : 0));
     for (const L of legs) L.phase = frac(this.phase + (L.i ? 0.5 : 0));
     this.#liftOff(S);
@@ -210,6 +210,8 @@ export class Gait {
     if (hurry > 1.02 || v < 0.25) return hurry;
     const S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
+    const aside = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side;            // falling to the side? then step out there now
+    if (aside > 0.08) return 1 + clamp((aside - 0.08) * 6, 0, this.G.hurry);
     if ((this.waited += dt) > 0.45) return 1;
     const { icp, omega } = b.balance, E = exp(omega * now.step);
     const steady = v * now.step * E / (E - 1) * exp(-omega * this.swapIn);  // where ξ is by now in a steady walk
