@@ -635,10 +635,12 @@ export class Gait {
     const F = L.floorPlan, here = v5.copy(P.p).sub(F.o).dot(F.dir), speed = max(P.v.dot(F.dir), 0.9);
     const toes = TOE * max(0, -v6.set(0, 0, 1).applyQuaternion(L.foot.q).y); // pointing down, they hang lower than the ankle tells
     let a = -1e9, last = 9;
-    for (const { d, h } of F.s) {
+    for (let i = 0; i < F.s.length; i++) {
+      const { d, h } = F.s[i], next = F.s[i + 1];
       const front = h > last + 0.05; last = h;                             // the front of a step: clear it, even if he lands right behind it
       if (d + 0.07 < here) continue;                                       // the heel is past it
-      const edge = front || h + ANKLE_H > F.level + 0.02, need = h + ANKLE_H + (front ? 0.04 + toes : edge ? 0.04 : -0.02) - P.p.y, gap = d - 0.21 - here;
+      // the front of a step, or the lip he steps down from. A slope has neither: there the foot may come down at any time
+      const edge = front || h + ANKLE_H > F.level + 0.02 && !!next && next.h < h - 0.05, need = h + ANKLE_H + (front ? 0.04 + toes : edge ? 0.04 : -0.02) - P.p.y, gap = d - 0.21 - here;
       if (gap > 0.012) { const t = gap / speed; a = max(a, 2 * (need - P.v.y * t) / (t * t)); }
       else if (need > 0) a = max(a, edge && need > 0.03 && gap > -0.12 ? 200 : 60);
     }
