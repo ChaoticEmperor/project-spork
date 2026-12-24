@@ -207,9 +207,13 @@ export class Gait {
   #pace() {
     const { legs, now, b } = this;
     if (this.running) return 1;
-    const hurry = 1 + clamp((this.stretch - 0.9) * 3, 0, this.G.hurry), v = b.vDes.dot(b.fwd);
-    if (hurry > 1.02 || v < 0.25) return hurry;
+    const hurry = 1 + clamp((this.stretch - this.G.hurryFrom) * 3, 0, this.G.hurry), v = b.vDes.dot(b.fwd);
     const S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];
+    // Falling past the OUTSIDE of the standing foot while the other one is in the air? Cut this step short: that
+    // foot comes down right here, and the standing leg, which is on the correct side, is free to step out.
+    const out = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * S.side;
+    if (N.state === 'swing' && out > this.G.rushFrom) return 1 + clamp((out - this.G.rushFrom) * 12, 0, this.G.rush);
+    if (hurry > 1.02 || v < 0.25) return hurry;
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
     const aside = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side;            // falling to the side? then step out there now
     if (aside > 0.08) return 1 + clamp((aside - 0.08) * 6, 0, this.G.hurry);
