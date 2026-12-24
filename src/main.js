@@ -37,7 +37,8 @@ export async function boot(saved = {}) {
   const shooter = new Shooter(RAPIER, world, hero);
   const input = new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('b-jump'), crouch: $('b-crouch'), aim: $('b-aim'), fire: $('b-fire'), shove: $('b-shove') });
   const sound = new Sound();
-  const set = { time: 1, xray: false, support: 0, strength: 1, stiff: 1, damp: 1, ...saved.set };
+  const DEFAULTS = { time: 1, support: 0, hand: true, strength: 1, stiff: 1, damp: 1 };
+  const set = { ...DEFAULTS, xray: false, ...saved.set };
   for (const n of saved.done ?? []) { const s = level.stations[n]; if (s) s.done = true; }
 
   const fit = () => view.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
@@ -46,7 +47,7 @@ export async function boot(saved = {}) {
   // ── the tuning sheet ──
   const base = { walk: [WALK.legKp, WALK.legKd], run: [RUN.legKp, RUN.legKd], ankle: ANKLE.stiffness, spine: SPINE.stiffness };
   const apply = () => {
-    hero.support.amount = set.support; hero.muscles.strength = set.strength;
+    hero.support.amount = set.support; hero.support.roughHand = set.hand ? 0.75 : 0; hero.muscles.strength = set.strength; $('r-hand').checked = set.hand;
     const k = set.stiff, d = Math.sqrt(k) * set.damp;      // damping follows √stiffness so the springs stay critically damped
     WALK.legKp = base.walk[0] * k; WALK.legKd = base.walk[1] * d; RUN.legKp = base.run[0] * k; RUN.legKd = base.run[1] * d;
     ANKLE.stiffness = base.ankle * k; SPINE.stiffness = base.spine * k;
@@ -55,11 +56,12 @@ export async function boot(saved = {}) {
     $('t-xray').setAttribute('aria-pressed', set.xray); $('t-slow').setAttribute('aria-pressed', set.time < 0.5);
   };
   for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) $('r-' + id).addEventListener('input', (e) => { set[id] = +e.target.value; apply(); });
+  $('r-hand').addEventListener('change', (e) => { set.hand = e.target.checked; apply(); });
   $('t-xray').onclick = () => { set.xray = !set.xray; apply(); };
   $('t-slow').onclick = () => { set.time = set.time < 0.5 ? 1 : 0.2; apply(); };
   const sheet = $('sheet'), openSheet = (o) => { sheet.hidden = !o; $('t-tune').setAttribute('aria-expanded', o); };
   $('t-tune').onclick = () => openSheet(sheet.hidden); $('x-tune').onclick = () => openSheet(false);
-  $('d-tune').onclick = () => { Object.assign(set, { time: 1, support: 0, strength: 1, stiff: 1, damp: 1 }); apply(); };
+  $('d-tune').onclick = () => { Object.assign(set, DEFAULTS); apply(); };
   $('d-limp').onclick = () => { hero.skills.fall.start(); openSheet(false); };
   $('d-home').onclick = () => { respawn(level.start); openSheet(false); };
   $('t-mute').onclick = () => { sound.mute(!sound.muted); $('t-mute').setAttribute('aria-pressed', sound.muted); };
@@ -77,7 +79,7 @@ export async function boot(saved = {}) {
 
   // ── what the player sees about the state ──
   const LABEL = { stand: 'Standing', jump: 'Jumping', vault: 'Vaulting', fall: 'Falling' };
-  let shown = '', shownV = '', shownD = -1;
+  let shown = '', shownV = '', shownD = -1, shownH = -1, helpShown = 0;
   const readout = () => {
     const v = hero.balance.vel.length(); let s = LABEL[hero.mode];
     if (hero.mode === 'fall') s = { brace: 'Falling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
@@ -86,8 +88,8 @@ export async function boot(saved = {}) {
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
     if (s !== shown) { $('state').textContent = shown = s; }
     const t = (v < 0.12 ? 0 : v).toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
-    const help = Math.round(Math.min(1, hero.support.force.length() / (hero.rig.totalMass * 9.81)) * (hero.support.active ? 100 : 0));
-    $('help').textContent = help + '%'; $('helpbar').style.transform = `scaleX(${help / 100})`;
+    helpShown += (hero.support.level - helpShown) * 0.2; const help = Math.round(helpShown * 100);
+    if (help !== shownH) { shownH = help; $('help').textContent = help + '%'; $('helpbar').style.transform = `scaleX(${help / 100})`; }
     const d = level.stations.filter((s) => s.done).length; if (d !== shownD) { shownD = d; $('done').textContent = d; }
     $('b-jump').textContent = hero.skills.vault.near ? 'Vault' : 'Jump';
     $('b-crouch').setAttribute('aria-pressed', input.crouch); $('b-aim').setAttribute('aria-pressed', input.aim); document.body.classList.toggle('aiming', input.aim);

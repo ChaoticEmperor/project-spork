@@ -102,11 +102,13 @@ b,strong{font-weight:600}
 #sheet label span:last-of-type{font-variant-numeric:tabular-nums}
 #sheet label small{grid-column:1/-1;font-weight:500;font-size:14px}
 input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--coral);touch-action:pan-y}
+#sheet .tick{grid-template-columns:auto 1fr;align-items:center;min-height:44px}#sheet .tick input{width:24px;height:24px;margin:0 2px 0 0;accent-color:var(--coral)}
 #sheet footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#sheet footer button{background:var(--mustard);flex:1 1 130px}
 </style>
 <section id="sheet" hidden aria-label="Tuning">
   <header><h2>Tune the body</h2><button id="x-tune">Close</button></header>
   <label for="r-support"><span>Hip support</span><span id="v-support">0%</span><input id="r-support" type="range" min="0" max="1" step="0.05"><small>An outside hand on the hips. At 0% the character balances alone.</small></label>
+  <label class="tick" for="r-hand"><input id="r-hand" type="checkbox" checked><span>Steady hand on rough ground</span><small>Lends 75% on stairs, bars and ramps. Switch it off to see it cope alone.</small></label>
   <label for="r-stiff"><span>Joint stiffness</span><span id="v-stiff">×1</span><input id="r-stiff" type="range" min="0.25" max="6" step="0.05"><small>Low is drunk, high is a robot. Past about ×4 the limbs start to buzz.</small></label>
   <label for="r-damp"><span>Joint damping</span><span id="v-damp">×1</span><input id="r-damp" type="range" min="0.2" max="2.5" step="0.05"><small>Too little swings, too much drags and then shakes.</small></label>
   <label for="r-strength"><span>Muscle strength</span><span id="v-strength">100%</span><input id="r-strength" type="range" min="0.1" max="1.5" step="0.05"><small>The torque limit of every joint. Under about 40% the legs give way.</small></label>

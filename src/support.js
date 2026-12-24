@@ -45,6 +45,9 @@ export class HipSupport {
     this.push();
   }
 
+  // how much of the character is being carried by this hand right now, 0..1 (shown on screen)
+  get level() { return this.active ? clamp(max(this.now, this.force.length() / (this.b.rig.totalMass * g), this.torque.length() / 400), 0, 1) : 0; }
+
   // torque that turns the pelvis toward an orientation
   steer(target, kp, kd, limit, k = 1) {
     rotationError(target, this.b.pelvis.q, this.torque).multiplyScalar(kp).addScaledVector(this.b.pelvis.w, -kd).multiplyScalar(k).clampLength(0, limit);

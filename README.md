@@ -1,0 +1,137 @@
+# Ragdoll yard
+
+An active ragdoll in Three.js and Rapier. There are no animation clips and no keyframes. Every pose comes from joint torques that are worked out 240 times a second and pushed through a physics engine.
+
+Inspired by MetallCore999's active-ragdoll videos.
+
+## Run it
+
+```bash
+npm install
+npm start            # http://localhost:8080
+```
+
+There is no build step. `index.html` loads Three.js and Rapier from a CDN through an import map, and the game is plain ES modules in `src/`. `npm install` is only needed for the tests and the tuner.
+
+| Action | Keyboard and mouse | Touch |
+|---|---|---|
+| Walk | WASD | left stick, half-way |
+| Run, then sprint | Shift (keep holding) | left stick, all the way (keep holding) |
+| Jump or vault | Space | Jump (reads "Vault" near a wall) |
+| Crouch | C | Crouch |
+| Aim, fire | hold right mouse, left click | Aim, Fire |
+| Shove | G | Shove |
+| X-ray, slow motion | X, T | X-ray, Slow |
+| Back to start | R | Tune → Back to start |
+
+## Where things are
+
+| File | Job |
+|---|---|
+| `config.js` | every number you may want to tune: body parts, limits, gaits |
+| `rig.js` | the box limbs: Rapier bodies, joints, joint limits, passive springs |
+| `muscles.js` | turns "where each limb should be" into joint torques |
+| `balance.js` | centre of mass, capture point, support polygon |
+| `gait.js` | the step clock, footholds, step-catching, walking and running |
+| `posture.js` | spine, head, arm swing, aiming |
+| `skills.js` | jump, vault, fall, get up |
+| `support.js` | the optional hand on the hips |
+| `terrain.js` | short rays that find footholds, edges and walls |
+| `character.js` | runs all of the above in order, once per physics step |
+| `level.js`, `shooter.js`, `input.js`, `view.js`, `sound.js`, `main.js` | the game around it |
+
+Nothing except `view.js` and `main.js` touches rendering, so the same character also runs in Node. That is how the tests work.
+
+## Set it up from scratch
+
+**1. World.** Small fixed steps matter more than anything else for stiff joints.
+
+```js
+await RAPIER.init();
+const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+world.timestep = 1 / 240;
+world.numSolverIterations = 6;
+```
+
+**2. Body parts.** One dynamic body with one cuboid collider per limb. Give the limbs human masses (here 74 kg in total). Put the whole ragdoll in one collision group that ignores itself, or overlapping boxes at the joints will fight each other. Round the edges of the feet a little.
+
+**3. Joints.** Ball joints for spine, neck, shoulders, hips and ankles. Hinges for elbows and knees. Set limits on all of them.
+
+In `@dimforge/rapier3d-compat` 0.21, `createImpulseJoint(JointData.spherical(...))` returns an object without the per-axis motor methods. Wrap the same handle to get them:
+
+```js
+const raw = world.createImpulseJoint(RAPIER.JointData.spherical(a, b), parent, child, true);
+const joint = new RAPIER.SphericalImpulseJoint(raw.rawSet, raw.bodySet, raw.handle);
+```
+
+**4. Loop.** Bank real time, spend it in fixed steps, and never try to catch up more than a few steps.
+
+```js
+bank += Math.min(0.1, frameSeconds);
+let n = 0;
+while (bank >= DT && n < 10) { character.tick(); world.step(); bank -= DT; n++; }
+if (n === 10) bank = 0;          // too slow: play in slow motion instead of spiralling
+```
+
+**5. Sync.** Three.js only ever reads. Each limb is a `THREE.Group` that copies its body's transform, blended between the last two physics steps so motion is smooth at any frame rate.
+
+```js
+const alpha = bank / DT;
+group.position.copy(part.p).lerp(body.translation(), alpha);     // part.p = position one step ago
+group.quaternion.copy(part.q).slerp(bodyRotation, alpha);
+```
+
+## What happens in one physics step
+
+1. **Read** every limb's position, rotation and velocity.
+2. **Sense balance.** The capture point is the spot where a foot would have to be for the body to come to rest: `ξ = x + v·√(h/g)`.
+3. **Decide.** If ξ is inside the feet, the ankles can hold it. If it leaves the feet, take a step toward where ξ is heading. Walking is the same rule used on purpose: place each foot a little short of ξ and you keep falling forward at a steady speed.
+4. **Aim the limbs.** Each limb gets a target angle and a damped spring toward it. The swing foot follows a least-effort path that is planned again every step, so a shove bends it and never snaps it.
+5. **Pull.** The springs ask for accelerations. `muscles.js` works out the push from the floor those need, shares it between the soles that really touch (respecting friction and foot size), then sums torques from the tips of the limbs to the pelvis. Each torque is applied twice, plus on the child and minus on the parent.
+
+Step 5 is why the springs can stay soft. Gravity and floor contact are already accounted for, so the springs only correct errors.
+
+## Tuning without explosions or jitter
+
+Work in this order: stand, step in place, walk, run. Start with hip support at 100% and lower it as each stage works.
+
+| You see | Likely cause | Try |
+|---|---|---|
+| Limbs explode in one frame | stiffness × step² is too big | halve the timestep before you touch solver iterations |
+| Fast buzzing | damping too high for the step | keep `kd · dt` well under 1 |
+| Slow wobble | damping too low | set `kd = 2·√kp`, then adjust by ±30% |
+| A knee or elbow snaps | a target jumped | re-plan from the current target, never from zero, and cap its acceleration |
+| A leg whips when straight | the knee is at its singular point | keep the leg at 98–99% of full length at most |
+| Feet chatter | hard contact on box corners | round the feet, fade each foot's load in and out |
+| Character floats or drifts | torque without its opposite | child gets +τ, parent gets −τ, always |
+| Sags at a fixed angle | gravity is not compensated | add the gravity torque, do not raise stiffness |
+
+More rules that paid off here:
+
+- **Write stiffness per unit of inertia** (`kp` in 1/s²), then multiply by the limb's inertia. One number then suits a heavy thigh and a light forearm.
+- **Put steady stiffness in the solver.** Rapier's joint motors are implicit and stay stable at values that would explode as hand-made torques. Spine, ankles and passive joint damping use them.
+- **Cap everything.** There is a limit on angular acceleration, a torque limit per joint and a friction limit per foot.
+- **Check joint limits before you blame a gain.** An ankle that could not bend far enough cost this character three quarters of its crouch-walking speed.
+- **Change one thing at a time** and run the tests. Balance is chaotic, so judge by success rate over many runs.
+
+## How honest is the physics?
+
+- Standing, walking, running, sprinting, jumping, crouching, aiming and catching a shove use joint torques only.
+- **Rough ground:** on stairs, bars and ramps a steady hand on the hips switches on. Untick it in the Tune sheet to see the character cope alone. It falls much more often.
+- **Vaulting** and **getting up** also borrow that hand, like a gym teacher spotting you. The HUD shows how much is in use.
+- The only time a body is moved directly is "Back to start".
+
+## Tests and tuner
+
+```bash
+npm test                                # 28 flat-ground situations, headless
+npm run yard                            # bots play every station of the yard
+node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers
+node test/film.mjs run 4 0.7 20 10 both # draw a film strip (needs Python with cairocffi)
+```
+
+## Ideas behind it
+
+- Coros, Beaudoin, van de Panne: *Generalized Biped Walking Control* (2010), https://www.cs.ubc.ca/~van/papers/2010-TOG-gbwc
+- Pratt et al.: capture point and step recovery (2006)
+- Raibert: hopping and running machines, foot placement for speed control
