@@ -45,7 +45,7 @@ export class Terrain {
     const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
       const c = at(i);
       for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c) > 0.035) return false;
-      return at(i + 4) - c < 0.035;                              // …and room for the toe tips: jammed against the next stair, a foot never lands
+      return at(i + 4) - c < 0.10;                               // …and room for the toe tips: jammed against the next stair, a foot never lands
     };
     if (H(0) < base + EASY && flat((i) => H(i * D), 0)) return 0;                                  // the usual case
     const row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));

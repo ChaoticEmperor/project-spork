@@ -97,7 +97,7 @@ export const WALK = {
   footAcc: 75.2, peel: 0.681,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
   wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 1.2, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
-  learn: 0.25, gainMax: 0.70,
+  learn: 0.25, gainMax: 0.60,
 };
 
 export const RUN = {
