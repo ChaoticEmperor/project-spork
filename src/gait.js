@@ -1,0 +1,461 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// gait.js — walking and running. There is no animation in here: a clock says which foot should be on
+// the ground, balance.js says where the body is falling, and this file turns the two into
+//   · a wanted push for the legs that stand   (muscles.wantAcc + the soles offered as contacts)
+//   · a wanted path for the leg that swings   (thigh / knee / foot targets)
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3, Quaternion } from 'three';
+import { PHYSICS, WALK, RUN, RUN_FROM, ANKLE, SIZE } from './config.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, hypot, PI, UP, X, yawOf, rotationError, twoBone, glide, row } from './util.js';
+
+const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
+const g = PHYSICS.gravity, dt = PHYSICS.dt;
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), v6 = new Vector3();
+const q1 = new Quaternion(), q2 = new Quaternion();
+
+export class Gait {
+  constructor(body) {
+    this.b = body;
+    const n = body.rig.byName;
+    this.phase = 0;                     // stride clock 0..1 = left step + right step
+    this.hold = 0;                      // clock paused while the weight shifts off the first foot
+    this.running = false;
+    this.G = WALK;                      // active parameter set
+    this.now = row(WALK.table, 0);      // …interpolated for the current speed
+    this.want = new Vector3();          // pressure point the pendulum needs right now
+    this.swapIn = 0;                    // seconds until the other foot takes over
+    this.landIn = 0;                    // seconds until a running foot lands
+    this.stepWidth = 0.24;
+    this.bias = new Vector3();          // learned speed correction, body axes
+    this.sum = new Vector3(); this.count = 0;
+    this.vCmd = new Vector3();
+    this.hSmooth = SIZE.HIP; this.hRate = 0;
+    this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
+    this.legs = ['L', 'R'].map((s, i) => ({
+      i, side: i ? -1 : 1,
+      thigh: n['thigh' + s], shin: n['shin' + s], foot: n['foot' + s],
+      state: 'stance',                  // stance | toeoff | swing
+      phase: 0, s: 0, u: 0, late: 0,    // stride phase, swing progress, heel-off progress, overdue landing time
+      touch: false, air: 0, force: 0, floating: false,
+      ankle: new Vector3(), floor: 0,
+      sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.8 })),
+      toe: new Vector3(), footFwd: new Vector3(), peel: 0,
+      lift: new Vector3(), liftPitch: 0, liftYaw: 0, clear: 0,
+      path: { p: new Vector3(), v: new Vector3(), a: new Vector3() },
+      target: new Vector3(), aimed: false, pitch: 0,
+      ik: { upper: new Quaternion(), angle: 0 }, ik2: { upper: new Quaternion(), angle: 0 },
+    }));
+  }
+
+  // ── what the soles feel, straight from the physics engine ───────────────────
+  sense() {
+    const w = this.b.rig.world;
+    for (const L of this.legs) {
+      const col = L.foot.collider;
+      L.force = 0; L.touch = false;
+      w.contactPairsWith(col, (other) => w.contactPair(col, other, (m) => {
+        for (let k = 0; k < m.numContacts(); k++) L.force += m.contactImpulse(k) / dt;
+        if (m.numSolverContacts() > 0) L.touch = true;
+      }));
+      L.air = L.touch ? 0 : L.air + dt;
+      L.ankle.copy(L.foot.jointPos);
+      this.#laySole(L);
+    }
+  }
+
+  // The sole we WANT to stand on: a flat rectangle under the ankle, a little smaller than the real one.
+  // Pushing on this (not on the raw contact points) presses a tipped foot flat again by itself, and keeps
+  // the pressure off the very edge, where a foot starts to roll.
+  #laySole(L) {
+    const yaw = yawOf(L.foot.q), fx = sin(yaw), fz = cos(yaw);
+    for (const c of L.sole) {
+      const z = c.sz < 0 ? -SOLE.heel : SOLE.toe, x = c.sx * SOLE.half;
+      c.p.set(L.ankle.x + fx * z + fz * x, L.ankle.y - ANKLE_H, L.ankle.z + fz * z - fx * x);
+    }
+  }
+
+  supportPoints() {
+    const pts = [];
+    for (const L of this.legs) if (L.state !== 'swing') for (const c of L.sole) pts.push(c.p);
+    return pts;
+  }
+
+  // ── parameters for the current speed, turn and crouch ───────────────────────
+  pick() {
+    const { b } = this, G = this.G = this.running ? RUN : WALK, T = G.table, v = b.speed, now = this.now;
+    row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
+    const c = b.crouch;
+    if (c > 0) {
+      now.h = lerp(now.h, 0.66, c); now.lean = lerp(now.lean, 0.62, c);
+      now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
+      now.step = lerp(now.step, 0.44, c);
+    }
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = G.yaw;
+    const side = abs(b.vDes.dot(b.left));
+    this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
+    // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
+    this.vCmd.copy(b.vDes).applyAxisAngle(UP, b.headingRate * now.step * 1.5)
+      .addScaledVector(b.fwd, this.bias.z).addScaledVector(b.left, this.bias.x);
+  }
+
+  // ── start and stop ──────────────────────────────────────────────────────────
+  startStepping() {
+    const { legs, now, b } = this, { icp, margin } = b.balance;
+    // step with the foot on the side we are falling to; if falling straight, the one further behind
+    const off = v1.copy(icp).addScaledVector(legs[0].ankle, -0.5).addScaledVector(legs[1].ankle, -0.5);
+    const lat = off.dot(b.left);
+    let i;
+    if (abs(lat) > 0.07) i = lat > 0 ? 0 : 1;
+    else {
+      const dir = b.speed > 0.05 ? v2.copy(b.vDes) : v2.copy(off);
+      i = legs[0].ankle.dot(dir) < legs[1].ankle.dot(dir) ? 0 : 1;
+    }
+    const urgent = margin < 0;
+    this.hold = urgent ? 0 : 0.10;
+    this.running = false; this.pick();
+    this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
+    for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
+    this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
+  }
+
+  plantBoth() { for (const L of this.legs) { L.state = 'stance'; L.s = 0; } }
+
+  footTwist() { return max(...this.legs.map((L) => abs(wrap(yawOf(L.foot.q) - this.b.heading)))); }
+
+  canStop() {
+    const { legs, b } = this;
+    if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running) return false;
+    const d = v1.copy(legs[0].ankle).sub(legs[1].ankle), lat = d.dot(b.left);
+    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(d.dot(b.fwd)) < 0.14;
+  }
+
+  // ── the clock: lift-off, touch-down and gait changes ────────────────────────
+  clock() {
+    const { legs, now, b } = this, T = now.step * 2;
+    this.sum.add(b.balance.vel); this.count++;
+    const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
+    if (this.hold > 0) this.hold -= dt;
+    else if (flight) {
+      // In the air the clock follows the fall: it reaches the landing exactly when the body does.
+      const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
+      const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h, vy = b.pelvis.v.y;
+      this.landIn = max(0.015, (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g);
+      this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
+    } else this.phase = frac(this.phase + dt / T);
+
+    for (const L of legs) {
+      const ph = L.phase = frac(this.phase + (L.i ? 0.5 : 0));
+      if (L.state !== 'swing') {
+        const O = legs[1 - L.i];
+        if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
+        if (ph >= now.duty && ph < 0.98) this.#liftOff(L);
+        continue;
+      }
+      const wrapped = ph < now.duty;
+      if (L.touch && L.force > 20 && (L.s > 0.55 || wrapped)) {        // landed: this foot's stance begins now
+        this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
+        this.#touchDown(L);
+        for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
+        break;
+      } else if (wrapped) {                                            // overdue: hold the clock, keep reaching
+        this.phase = frac(1 - 1e-4 + (L.i ? 0.5 : 0));
+        L.phase = 1 - 1e-4; L.s = 1; L.late += dt;
+      } else L.s = clamp((ph - now.duty) / (1 - now.duty), 0, 1);
+    }
+    this.#changeGait();
+  }
+
+  // Swap between walking and running half-way through a step: one leg is straight under the body and the
+  // other is passing it, which is the one instant both gaits have in common.
+  #changeGait() {
+    const { b } = this;
+    const want = this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < 2.7) : b.speed > RUN_FROM + 0.05;
+    if (want === this.running) return;
+    const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
+    if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
+    this.running = want; this.pick();
+    B.phase = this.now.duty + B.s * (1 - this.now.duty);
+    this.phase = frac(B.phase - (B.i ? 0.5 : 0)); A.phase = frac(B.phase + 0.5);
+  }
+
+  // Pre-swing: the other foot has landed, so this heel peels off while the toes still push. The ankle
+  // travels on a circle around the toes, which gives the leg a running start into the swing.
+  #heelOff(L) {
+    const yaw = yawOf(L.foot.q);
+    L.state = 'toeoff'; L.u = 0; L.liftYaw = yaw;
+    L.footFwd.set(sin(yaw), 0, cos(yaw));
+    L.toe.copy(L.ankle).addScaledVector(L.footFwd, TOE); L.toe.y = L.ankle.y - ANKLE_H;
+    const back = v1.copy(L.thigh.jointPos).sub(L.ankle).dot(this.b.fwd);
+    L.peel = clamp(back / 0.36, 0.05, 1) * this.G.peel;
+  }
+
+  #liftOff(L) {
+    const P = L.path;
+    if (L.state !== 'toeoff') { // straight from a flat foot (first step, running, emergency step)
+      P.p.copy(L.ankle);
+      P.v.copy(L.foot.w).cross(v2.copy(L.ankle).sub(L.foot.p)).add(L.foot.v).clampLength(0, 2.5);
+      L.liftYaw = yawOf(L.foot.q);
+    }
+    P.a.set(0, 0, 0);
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.clear = 0; L.landY = ANKLE_H;
+    L.lift.copy(P.p);
+    v2.set(0, 0, 1).applyQuaternion(L.foot.q);
+    L.liftPitch = -asin(clamp(v2.y, -1, 1));
+  }
+
+  #touchDown(L) {
+    const { b, G, bias } = this;
+    L.state = 'stance'; L.s = 0; L.air = 0;
+    L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
+    b.onStep?.(L);
+    // once per step: learn the steady speed error (in body axes, so it turns with us)
+    if (this.count > 20) {
+      const err = v2.copy(b.vDes).addScaledVector(this.sum, -1 / this.count);
+      bias.x = clamp(bias.x + G.learn * clamp(1 - abs(b.headingRate), 0, 1) * err.dot(b.left), -0.2, 0.2);
+      bias.z = clamp(bias.z + G.learn * err.dot(b.fwd), -G.learnMax, G.learnMax);
+      this.sum.set(0, 0, 0); this.count = 0;
+    }
+  }
+
+  // ── every tick: what should the legs do? ────────────────────────────────────
+  drive() {
+    const { legs, now, b } = this, { rig, muscles } = b;
+    const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
+    const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
+    const acc = muscles.wantAcc.set(0, 0, 0);
+
+    if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
+    else if (this.running) this.#bounce(acc, down[0], Tst);
+    else { this.#rollOver(acc, down); this.#carry(acc, Tsw); }
+
+    // offer the soles that really touch the floor to the muscles
+    muscles.contacts.length = 0;
+    for (const L of legs) {
+      const planted = L.state === 'stance' && L.air < 0.012;
+      L.floating = L.state === 'stance' && !planted; // "standing" on thin air: reach back down, do not push
+      for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = planted;
+      if (planted) this.#plant(L, legs[1 - L.i]);
+      else {
+        rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1);
+        for (const c of L.sole) {
+          if (L.state !== 'toeoff' || c.sz < 0) { c.f.set(0, 0, 0); c.w = 0; continue; }
+          c.p.copy(L.toe).addScaledVector(b.left, c.sx * SOLE.half);       // only the toes still push…
+          c.load = 1 - smooth(L.u); muscles.contacts.push(c);              // …and fade out before lift-off
+        }
+      }
+    }
+    for (const L of legs) {
+      if (L.state === 'toeoff') this.#peel(L);
+      else if (L.state === 'swing') this.#swing(L, Tsw, Tst);
+      else if (L.floating) this.#reachDown(L);
+    }
+  }
+
+  // Standing still on both feet: keep the centre of mass over the middle of the soles.
+  stand(shift = 0, sink = null) {
+    const { legs, b } = this, { muscles, balance } = b, { com, vel } = balance;
+    const mid = v1.copy(legs[0].ankle).add(legs[1].ankle).multiplyScalar(0.5).addScaledVector(b.fwd, 0.045 + shift);
+    const acc = muscles.wantAcc;
+    acc.set(22 * (mid.x - com.x) - 9 * vel.x, 0, 22 * (mid.z - com.z) - 9 * vel.z);
+    this.#followHeight(acc, sink ?? this.now.h);
+    muscles.contacts.length = 0;
+    for (const L of legs) {
+      L.state = 'stance'; L.floating = L.air > 0.012;
+      for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = !L.floating;
+      if (L.floating) { for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } rig0(b, L); this.#reachDown(L); } else this.#plant(L, null);
+    }
+  }
+
+  #plant(L, other) {
+    const { now, b, G } = this, { rig, muscles } = b;
+    const load = this.running || other?.state !== 'toeoff' ? 1 : smooth(0.1 + 0.9 * other.u);
+    for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
+    q1.setFromAxisAngle(UP, yawOf(L.foot.q));
+    if (this.running) { // the heel leaves the ground well before the toes do
+      const u = L.phase / now.duty, peel = G.heel * smooth((u - 0.5) / 0.5);
+      if (peel > 0) {
+        q1.multiply(q2.setFromAxisAngle(X, peel));
+        for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((u - 0.45) / 0.2));
+      }
+    }
+    rig.holdWorld(L.foot, q1, ANKLE.stiffness, ANKLE.damping);            // glue the sole flat with an implicit spring
+    // hip and foot fix where the knee CAN be; this spring picks "pointing forward" out of that circle
+    v1.set(sin(b.heading), 0, cos(b.heading)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
+    twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik);
+    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), 140, 6);
+  }
+
+  // Walking = rolling over a planted foot like an inverted pendulum, once per step.
+  // Work out where ξ should be when the next foot takes over, and which pressure point under the
+  // current foot (`want`) steers it there. What the foot cannot fix, the next foothold will.
+  #rollOver(acc, down) {
+    const { now, legs, G, b } = this, { com, omega, icp } = b.balance;
+    const T = now.step, Tds = (2 * now.duty - 1) * T, E = exp(omega * T), W = this.stepWidth;
+    let S = down[0];                                                      // S = the foot we roll over
+    if (down.length === 2) S = legs[0].phase < legs[1].phase ? legs[0] : legs[1];
+    const N = legs[1 - S.i];                                              // N = the one that steps next
+    const p0 = v1.copy(S.ankle).addScaledVector(b.fwd, G.copFwd); p0.y = b.groundY;
+    const left = this.swapIn = max(0, 0.5 - S.phase) * 2 * T + Tds * 0.5;
+    // ξ at the hand-over, for a steady walk at the wanted velocity
+    const end = v2.copy(p0).addScaledVector(this.vCmd, T + T / (E - 1)).addScaledVector(b.left, N.side * (W - W / (1 + E)));
+    const e = max(1.35, exp(omega * left));
+    const want = this.want.copy(end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
+    const d = v3.copy(want).sub(S.ankle);
+    want.copy(S.ankle).addScaledVector(b.fwd, clamp(d.dot(b.fwd), G.copBack, G.copFront)).addScaledVector(b.left, clamp(d.dot(b.left), -G.copSide, G.copSide));
+    if (N.state !== 'swing') {
+      // Both feet down: the pressure may sit anywhere between the old toes and the new sole, by far the
+      // best moment to steer ξ. Aim for where a steady walk would have it when the old foot lifts.
+      const u = N.state === 'toeoff' ? N.u : 0.3, ed = exp(omega * max(0.09, (1 - u) * Tds));
+      const p = v4.copy(end).sub(p0).multiplyScalar(exp(-omega * (T - Tds * 0.5))).add(p0).addScaledVector(icp, -ed).multiplyScalar(1 / (1 - ed));
+      const old = v5.copy(N.state === 'toeoff' ? N.toe : N.ankle); old.y = b.groundY;
+      if (N.state !== 'toeoff') old.addScaledVector(b.fwd, G.copFwd);
+      const span = v6.copy(p0).sub(old);
+      const k = clamp(p.sub(old).dot(span) / max(1e-4, span.lengthSq()), smooth((u - 0.25) / 0.75), 1);
+      if (k < 1) want.copy(old).addScaledVector(span, k);
+    }
+    want.y = b.groundY;
+    acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6); // pendulum law
+  }
+
+  // Walking height: the hips ride a shallow arc, lowest while both feet are down, highest over a straight leg.
+  #carry(acc, Tsw) {
+    const { now, b } = this;
+    const len = b.speed * now.step, reach = sqrt(LEG * LEG * 0.984 - (len * 0.42) ** 2) + ANKLE_H + HIP_DROP + 0.015;
+    let h = lerp(min(now.h, reach), now.h, sin(PI * frac(this.phase * 2 - (now.duty * 2 - 1) * 0.5)) ** 2);
+    for (const L of this.legs) if (L.state === 'swing' && L.aimed && L.s > 0.4) { // …and low enough to reach the next foothold
+      const hip = v1.copy(L.thigh.jointPos).addScaledVector(b.balance.vel, (1 - L.s) * Tsw);
+      const d = hypot(hip.x - L.target.x, hip.z - L.target.z), down = L.target.y - ANKLE_H - b.groundY;
+      const r = sqrt(max(0.05, (LEG * 0.99) ** 2 - d * d)) + HIP_DROP + (L.target.y - b.groundY) + 0.08 * (1 - smooth((L.s - 0.4) / 0.5));
+      h = min(h, max(r, now.h - 0.07 + min(0, down)));
+    }
+    this.#followHeight(acc, max(h, 0.5));
+  }
+
+  #followHeight(acc, h) {
+    const { b, G } = this;
+    this.hRate += (400 * (h - this.hSmooth) - 40 * this.hRate) * dt; this.hSmooth += this.hRate * dt;
+    const fast = clamp(-b.pelvis.v.y - 0.8, 0, 1) * 16;                   // landing from a jump may push much harder
+    acc.y = clamp(G.heightKp * (this.hSmooth - b.pelvisY) + G.heightKd * (this.hRate - b.pelvis.v.y), -2.5, 6 + fast);
+  }
+
+  // Running = bouncing on one leg at a time. The push is a half-sine whose average carries the body
+  // through the flight that follows; the pressure point under the foot trims the speed.
+  #bounce(acc, L, Tst) {
+    const { now, G, b } = this, { com, vel } = b.balance;
+    const u = clamp(L.phase / now.duty, 0, 1), Ts = now.step, Tf = Ts - Tst, t = u * Tst;
+    let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
+    if (this.leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; }
+    const A = (vEnd - v0) / Tst + g;
+    const aPlan = -g + A * (PI / 2) * sin(PI * u);
+    const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
+    const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (this.leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, this.leap ? 45 : 32);
+    // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
+    const err = v1.copy(this.vCmd).sub(vel);
+    const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
+    const l = clamp(-G.copGain * err.dot(b.left), -SOLE.half, SOLE.half);
+    const want = this.want.copy(L.ankle).addScaledVector(b.fwd, f).addScaledVector(b.left, l);
+    const k = (g + acc.y) / max(0.5, com.y - b.groundY);
+    acc.x = k * (com.x - want.x); acc.z = k * (com.z - want.z);
+    this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
+    this.swapIn = (1 - u) * Tst + Tf; this.landIn = this.swapIn;
+  }
+
+  // ── where should the foot come down? ────────────────────────────────────────
+  #foothold(L, tr, Tst) {
+    const { now, G, b } = this, { com, vel, omega } = b.balance;
+    const other = this.legs[1 - L.i], W = this.stepWidth, p = v3;
+    if (!this.running) {          // under the predicted capture point, offset so the walk keeps its speed and width
+      const xi = b.balance.predict(this.want, this.swapIn, v4), E = exp(omega * now.step);
+      p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
+    } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), G.brake);
+      p.addScaledVector(b.left, L.side * W * 0.5);
+    }
+    p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
+    // do not tangle the legs (a long step may land slightly across the midline, as people do in a turn)
+    if (other.state !== 'swing') {
+      const lat = v4.copy(p).sub(other.ankle).dot(b.left) * L.side, apart = abs(v4.dot(b.fwd));
+      const least = lerp(G.crossShort, G.crossLong, smooth((apart - 0.15) / 0.25));
+      if (lat < least) p.addScaledVector(b.left, L.side * (least - lat));
+    }
+    // do not over-reach
+    const hip = v5.copy(L.thigh.jointPos).addScaledVector(vel, tr);
+    v4.set(p.x - hip.x, 0, p.z - hip.z);
+    const d = v4.length();
+    if (d > G.reach) p.set(hip.x + v4.x * G.reach / d, 0, hip.z + v4.z * G.reach / d);
+    return p;
+  }
+
+  #swing(L, Tsw, Tst) {
+    const { now, G, b } = this, other = this.legs[1 - L.i];
+    const flight = this.running && other.state === 'swing';
+    let tr = (1 - L.s) * Tsw;
+    if (this.running) tr = L.s > other.s || !flight ? (flight ? this.landIn : tr) : this.landIn + now.step;
+    const p = this.#foothold(L, tr, Tst);
+    // a pitched foot touches heel (or toe) first, so its ankle is a little higher when it lands
+    L.landY = ANKLE_H * cos(now.strike) + (now.strike < 0 ? -0.07 : 0.2) * sin(now.strike);
+    p.y = b.terrain.foothold(p, b, L) + L.landY;
+    if (!L.aimed) { L.target.copy(p); L.aimed = true; } else L.target.lerp(p, 1 - exp(-dt * 40));
+
+    // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
+    // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
+    const T = max(tr - 0.01, G.soonest), P = L.path, vf = G.land;
+    // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
+    // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
+    const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
+    glide(P.p, P.v, P.a, L.target, b.vDes.x * vf, T, dt, 'x', A);
+    glide(P.p, P.v, P.a, L.target, b.vDes.z * vf, T, dt, 'z', A);
+    const top = max(L.lift.y, L.target.y) + now.lift, clear = max(top, L.clear), Tup = (0.4 - L.s) * Tsw;
+    if (Tup > 0.04) { v4.y = clear; glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5); }
+    else {
+      v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0);
+      if (L.clear > top && T > 0.12) v4.y = max(v4.y, lerp(L.clear, L.target.y, smooth((L.s - 0.45) / 0.4)));
+      glide(P.p, P.v, P.a, v4, -0.2, T, dt, 'y', A * 1.5);
+    }
+    this.aimLeg(L);
+
+    // foot: from toe-off pitch, through level, to heel-strike; landing pointed where the body will face
+    const pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / 0.5)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
+    const rate = clamp((pitch - (L.pitch ?? pitch)) / dt, -12, 12); L.pitch = pitch;
+    const turn = wrap(b.heading + b.headingRate * (tr + Tst * 0.35) - L.liftYaw);
+    const T3 = b.muscles.targets[L.foot.i];
+    T3.q.setFromAxisAngle(UP, L.liftYaw + turn * smooth(L.s / 0.8)).multiply(q1.setFromAxisAngle(X, pitch));
+    T3.w.copy(b.left).multiplyScalar(rate); T3.kp = 900; T3.kd = 60;
+  }
+
+  #peel(L) {
+    const { now } = this, Tds = max(0.04, (2 * now.duty - 1) * now.step), P = L.path;
+    L.u = clamp((L.phase - 0.5) / (now.duty - 0.5), 0, 1);
+    const th = L.peel * L.u * L.u, dth = 2 * L.peel * L.u / Tds;
+    const s = sin(th), c = cos(th);
+    P.p.copy(L.toe).addScaledVector(L.footFwd, -TOE * c + ANKLE_H * s); P.p.y += TOE * s + ANKLE_H * c;
+    P.v.copy(L.footFwd).multiplyScalar((TOE * s + ANKLE_H * c) * dth); P.v.y = (TOE * c - ANKLE_H * s) * dth;
+    this.aimLeg(L);
+    const T = this.b.muscles.targets[L.foot.i];
+    T.q.setFromAxisAngle(UP, L.liftYaw).multiply(q1.setFromAxisAngle(X, th));
+    T.w.copy(this.b.left).multiplyScalar(dth); T.kp = 900; T.kd = 60;
+    L.pitch = th;
+  }
+
+  #reachDown(L) {
+    const P = L.path, T = this.b.muscles.targets[L.foot.i];
+    P.p.copy(L.ankle); P.p.y -= 0.03 + L.air * 0.6; P.v.set(0, -0.5, 0);
+    this.aimLeg(L);
+    T.q.setFromAxisAngle(UP, yawOf(L.foot.q)); T.w.set(0, 0, 0); T.kp = 900; T.kd = 60;
+  }
+
+  // Thigh and knee targets that put the ankle on its path, including the speed of the path
+  aimLeg(L) {
+    const { G, b } = this, { targets } = b.muscles, P = L.path, hip = L.thigh.jointPos;
+    const hip2 = v1.copy(b.pelvis.w).cross(v5.copy(hip).sub(b.pelvis.p)).add(b.pelvis.v).multiplyScalar(dt).add(hip);
+    const next = v2.copy(P.p).addScaledVector(P.v, dt);
+    twoBone(hip, P.p, b.fwd, THIGH, SHIN, L.ik); twoBone(hip2, next, b.fwd, THIGH, SHIN, L.ik2);
+    const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
+    T1.q.copy(L.ik.upper); rotationError(L.ik2.upper, L.ik.upper, T1.w).multiplyScalar(1 / dt).clampLength(0, 14);
+    T2.angle = L.ik.angle; T2.rate = clamp((L.ik2.angle - L.ik.angle) / dt, -18, 18);
+    T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd; T1.cap = G.capThigh; T2.cap = G.capKnee;
+  }
+}
+
+const rig0 = (b, L) => { b.rig.setTone(L.foot, 0, 0.5); b.rig.setTone(L.thigh, 0, 1); };

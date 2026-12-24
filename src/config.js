@@ -60,3 +60,60 @@ export const PARTS = [
   { name: 'footR',  parent: 'shinR',  mass: 1.2, half: [0.050, 0.040, 0.135], at: [-0.095, 0.040, 0.065], joint: [-0.095, 0.090, 0], type: 'ball',
     limits: [[-0.6, 1.0], [-0.35, 0.35], [-0.5, 0.5]], max: 240 },
 ];
+
+// Lengths the controller needs to know (must match PARTS)
+export const SIZE = {
+  THIGH: 0.43, SHIN: 0.42, ANKLE_H: 0.09,      // ankle height when the foot is flat
+  HIP: 0.985, HIP_DROP: 0.055,                 // pelvis centre when standing / above the hip joints
+  TOE: 0.17, SOLE: { heel: 0.055, toe: 0.165, half: 0.036 }, // toe pivot and usable sole, measured from the ankle
+  UPPER_ARM: 0.28, FORE_ARM: 0.31, SHOULDER: 0.245,
+};
+
+// ── Two gaits, two parameter sets ────────────────────────────────────────────
+// table rows are interpolated by speed:
+//   step  : seconds from one foot-fall to the next      duty : share of the stride a foot spends on the ground
+//   lift  : ankle clearance in the swing (m)            h    : hip-line height over the floor (m)
+//   lean  : forward lean of the chest (rad)             arm  : arm swing gain     elbow : resting elbow bend
+//   strike: foot pitch at touch-down (− = heel first)
+export const RUN_FROM = 2.0; // m/s: walk below, run above
+
+export const WALK = {
+  table: [
+    { v: 0.0, step: 0.42, duty: 0.60, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.25, strike: 0.00 },
+    { v: 0.7, step: 0.50, duty: 0.61, lift: 0.07, h: 0.985, lean: 0.03, arm: 0.8, elbow: 0.25, strike: -0.12 },
+    { v: 1.4, step: 0.51, duty: 0.59, lift: 0.08, h: 0.985, lean: 0.04, arm: 1.0, elbow: 0.35, strike: -0.22 },
+    { v: 2.0, step: 0.45, duty: 0.56, lift: 0.10, h: 0.975, lean: 0.07, arm: 1.0, elbow: 0.60, strike: -0.22 },
+  ],
+  width: [0.24, 0.12],                       // step width when standing still / at the top of the gait
+  legKp: 900, legKd: 60, capThigh: 120, capKnee: 250,   // swing-leg spring (per unit of inertia) and its limits
+  trunkKp: 60, trunkKd: 15, trunkCap: 30,    // posture spring
+  heightKp: 90, heightKd: 18,                // hip-height spring
+  push: 1, tilt: 2, yaw: 1,                  // priorities when the feet cannot deliver everything
+  copBack: -0.02, copFront: 0.13, copSide: 0.032, copFwd: 0.05, // where under the sole the pressure may go
+  land: 0.5, soonest: 0.07, reach: 0.46,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
+  footAcc: 40, peel: 0.75,                   // swing-foot acceleration limit, heel-off angle
+  crossShort: 0.11, crossLong: -0.03,        // how close to the midline a short / long step may land
+  learn: 0.25, learnMax: 0.45,
+};
+
+export const RUN = {
+  table: [
+    { v: 2.2, step: 0.36, duty: 0.40, lift: 0.20, h: 0.930, lean: 0.09, arm: 0.9, elbow: 1.40, strike: -0.05 },
+    { v: 3.4, step: 0.345, duty: 0.34, lift: 0.27, h: 0.925, lean: 0.12, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.285, duty: 0.28, lift: 0.34, h: 0.925, lean: 0.20, arm: 0.9, elbow: 1.60, strike: 0.10 },
+  ],
+  width: [0.11, 0.09],
+  legKp: 900, legKd: 60, capThigh: 350, capKnee: 700,
+  trunkKp: 120, trunkKd: 22, trunkCap: 70,
+  heightKp: 90, heightKd: 14,
+  push: 1, tilt: 2, yaw: 1,
+  copStart: 0.03, copEnd: 0.14, copGain: 0.06, copFwd: 0.05,
+  land: 0.5, soonest: 0.07, reach: 0.62,
+  footAcc: 40, footAccV: 12, airAcc: 4, heel: 0.75,
+  half: 0.5, brake: 0.08,                    // touch-down point: ahead by half the stance travel + k·(speed error)
+  crossShort: 0, crossLong: 0,
+  learn: 0.25, learnMax: 1.6,
+};
+
+export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
+export const ANKLE = { stiffness: 300, damping: 6 };

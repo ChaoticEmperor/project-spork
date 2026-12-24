@@ -7,7 +7,7 @@ import { PARTS, GROUPS } from './config.js';
 
 const AXES = [3, 4, 5]; // RAPIER.JointAxis.AngX / AngY / AngZ
 const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
-const _r = new Quaternion(), _w = new Vector3();
+const _r = new Quaternion(), _w = new Vector3(), _x = new Vector3();
 const _a = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0, w: 1 };
 
 export class Rig {
@@ -113,6 +113,19 @@ export class Rig {
     const w = _w.copy(parent.w).negate().applyQuaternion(rel); // turn against the shin to stay still in the world
     rel.multiply(qWorld);
     const s = rel.w < 0 ? -2 : 2;                              // Rapier measures ball joints as 2·asin(quaternion part)
+    j.configureMotor(3, s * Math.asin(rel.x), w.x, stiffness, damping);
+    j.configureMotor(4, s * Math.asin(rel.y), w.y, stiffness, damping);
+    j.configureMotor(5, s * Math.asin(rel.z), w.z, stiffness, damping);
+  }
+
+  // A ball joint in a planted leg already has its bend decided by the hip and the foot. What is left is the
+  // twist about the hip→ankle line (knee in / knee out): spring + damp only that.
+  holdSwivel(part, qWorld, axisWorld, stiffness, damping) {
+    const parent = this.parts[part.parentIndex], j = part.jointHandle;
+    const inv = _r.copy(parent.q).conjugate();
+    const w = _w.copy(part.w).sub(parent.w).applyQuaternion(inv), a = _x.copy(axisWorld).applyQuaternion(inv);
+    w.addScaledVector(a, -w.dot(a));
+    const rel = inv.multiply(qWorld), s = rel.w < 0 ? -2 : 2;
     j.configureMotor(3, s * Math.asin(rel.x), w.x, stiffness, damping);
     j.configureMotor(4, s * Math.asin(rel.y), w.y, stiffness, damping);
     j.configureMotor(5, s * Math.asin(rel.z), w.z, stiffness, damping);

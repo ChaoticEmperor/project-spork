@@ -1,4 +1,0 @@
-import { makeSim, run, fallen } from './harness.mjs';
-const sim=makeSim(); let last=-1; const T=+process.argv[2]||0.6, step=+process.argv[3]||0.02, spd=+process.argv[4]||0;
-run(sim,T,{onTick:(t,s)=>{ s.brain.input.move.set(0,0,spd); if(t-last>=step){last=t; const b=s.brain,m=s.muscles; console.log(t.toFixed(3),b.mode,'ph',b.phase.toFixed(2),b.legs.map(L=>L.state[1]+(L.touch?'*':' ')+L.nPoints+' '+L.force.toFixed(0)).join(' '),'com',b.balance.com.toArray().map(x=>x.toFixed(3)).join(' '),'v',b.balance.vel.toArray().map(x=>x.toFixed(2)).join(' '),'pel',b.pelvis.p.y.toFixed(3),'mg',b.balance.margin.toFixed(3),'F',m.got.F.toArray().map(x=>x.toFixed(0)).join(' '),'/',m.need.F.toArray().map(x=>x.toFixed(0)).join(' '),'M',m.got.M.toArray().map(x=>x.toFixed(0)).join(' '),'/',m.need.M.toArray().map(x=>x.toFixed(0)).join(' '));}
-}});

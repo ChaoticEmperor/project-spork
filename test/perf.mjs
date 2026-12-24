@@ -1,0 +1,2 @@
+import { makeSim, run } from './harness.mjs'; import { go } from './scen.mjs';
+for (const v of [0,1.2,3.0]) { const s=makeSim(); run(s,2,{onTick:(t)=>go(s.brain.input,v,0)}); let tb=0,tw=0; const N=2400; for(let i=0;i<N;i++){ let a=performance.now(); s.brain.tick(); let b=performance.now(); s.world.step(); tb+=b-a; tw+=performance.now()-b; } console.log('v',v,'brain',(tb/N*1000).toFixed(0)+'us','physics',(tw/N*1000).toFixed(0)+'us','=> ms per sim second',((tb+tw)/N*240).toFixed(1)); }

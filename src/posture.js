@@ -1,0 +1,118 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// posture.js — everything above the hips: spine, head, arms and aiming.
+// All of it is "aim for this orientation"; the muscles decide how hard to pull.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3, Quaternion } from 'three';
+import { SPINE, SIZE } from './config.js';
+import { clamp, lerp, max, sin, cos, atan2, asin, PI, UP, X, Z, euler, basis, twoBone } from './util.js';
+
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
+const q1 = new Quaternion(), q2 = new Quaternion(), rel = new Quaternion();
+const ik = { upper: new Quaternion(), angle: 0 };
+
+export class Posture {
+  constructor(body) {
+    this.b = body;
+    const n = body.rig.byName;
+    this.n = n;
+    this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
+    this.lean = 0; this.bank = 0;
+    this.aimDir = new Vector3(0, 0, 1); this.grip = new Vector3();
+    this.breath = 0;
+  }
+
+  // Skills may override parts of the pose for this tick: { lean, roll, yaw, arms: fn(arm) → true if handled }
+  drive(over) {
+    const { b, n } = this, T = b.muscles.targets, now = b.gait.now, G = b.gait.G;
+    const moving = b.mode === 'walk' ? clamp(b.speed / 1.2, 0, 1) : 0;
+    const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
+    const twist = b.aim ? 0.3 : 1;
+    const yawP = -0.10 * moving * c, yawC = 0.09 * moving * c * twist;     // hips and shoulders counter-rotate
+    this.breath += b.dt * 1.6;
+
+    // lean into speed changes and turns
+    const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
+    let lean = over.lean ?? now.lean + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
+    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
+    this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
+    lean = this.lean; bank = this.bank;
+
+    const kp = over.kp ?? G.trunkKp, kd = over.kd ?? G.trunkKd, cap = over.cap ?? G.trunkCap;
+    const set = (part, yaw, pitch, roll) => {
+      const t = T[part.i];
+      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = cap;
+    };
+    set(n.pelvis, yawP, lean * 0.6, bank);
+    set(n.abdomen, (yawP + yawC) * 0.5, lean * 0.85, bank);
+    set(n.chest, yawC, lean, bank);
+    // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
+    b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
+    b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);
+
+    // head: level, looking where we go (or aim)
+    const h = T[n.head.i];
+    const look = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * 0.3;
+    euler(h.q, b.heading, look, bank * 0.4); h.w.set(0, b.headingRate, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+
+    if (b.aim) this.#takeAim();
+    for (const A of this.arms) {
+      if (over.arms?.(A, this)) continue;
+      if (b.aim) this.#aimArm(A); else this.#swingArm(A);
+    }
+  }
+
+  // Set one arm by shoulder pitch (− = forward/up), sideways spread and elbow bend
+  arm(A, pitch, spread, elbow, kp = 140, kd = 20) {
+    const T = this.b.muscles.targets, t = T[A.upper.i], f = T[A.fore.i], chest = this.n.chest;
+    t.q.copy(chest.q).multiply(q1.setFromAxisAngle(X, pitch)).multiply(q2.setFromAxisAngle(Z, A.side * spread));
+    t.w.copy(chest.w); t.kp = kp; t.kd = kd; t.cap = 400;
+    f.angle = -elbow; f.rate = 0; f.kp = kp; f.kd = kd; f.cap = 500;
+  }
+
+  // Each arm swings with the OPPOSITE thigh, so its rhythm and size come for free from the legs.
+  #swingArm(A) {
+    const { b } = this, now = b.gait.now;
+    v1.set(0, -1, 0).applyQuaternion(b.gait.legs[A.side > 0 ? 1 : 0].thigh.q);
+    const swing = atan2(v1.dot(b.fwd), -v1.y);
+    // stumbling? spread the arms like a tightrope walker
+    const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
+    const pitch = -(now.arm * 0.75 * swing) + (b.gait.running ? 0.25 : 0.02);
+    this.arm(A, lerp(pitch, -0.3, wobble), lerp(0.10, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
+  }
+
+  // Point a hand at a world position (vaulting, bracing, supporting the gun)
+  reach(A, goal, bend, kp = 260, kd = 30) {
+    const T = this.b.muscles.targets, t = T[A.upper.i], f = T[A.fore.i];
+    twoBone(A.upper.jointPos, goal, bend, SIZE.UPPER_ARM, SIZE.FORE_ARM, ik, true);
+    t.q.copy(ik.upper); t.w.copy(this.n.chest.w); t.kp = kp; t.kd = kd; t.cap = 500;
+    f.angle = ik.angle; f.rate = 0; f.kp = kp; f.kd = kd; f.cap = 600;
+  }
+
+  // ── aiming ──────────────────────────────────────────────────────────────────
+  #takeAim() {
+    const { b, n } = this;
+    const eye = v1.copy(n.upperArmR.jointPos).addScaledVector(b.left, 0.12);
+    this.aimDir.copy(b.aim).sub(eye).normalize();
+    this.grip.copy(eye).addScaledVector(this.aimDir, 0.5);
+  }
+
+  // The gun is held in line with the right forearm, so the forearm must point exactly at the target.
+  // That fixes the elbow; the left hand then reaches across to steady the grip.
+  #aimArm(A) {
+    const T = this.b.muscles.targets, d = this.aimDir, { b } = this;
+    if (A.side < 0) {
+      const out = v2.copy(d).multiplyScalar(0.80).addScaledVector(UP, -0.30).addScaledVector(b.left, 0.34).normalize(); // shoulder → elbow
+      const axis = v3.copy(d).cross(out).normalize();                       // hinge axis (points left when the elbow hangs below)
+      if (axis.dot(b.left) < 0) axis.negate();
+      const up = v4.copy(out).negate(), fwd = v5.copy(axis).cross(up);
+      const t = T[A.upper.i], f = T[A.fore.i];
+      basis(axis, up, fwd, t.q); t.w.copy(this.n.chest.w); t.kp = 420; t.kd = 38; t.cap = 600;
+      const bend = Math.acos(clamp(out.dot(d), -1, 1));
+      f.angle = -bend; f.rate = 0; f.kp = 420; f.kd = 38; f.cap = 700;
+    } else {
+      const F = this.n.forearmR; // steady hand: just behind the right fist
+      v2.set(0, -0.13, 0).applyQuaternion(F.q).add(F.p).addScaledVector(b.left, 0.05).addScaledVector(UP, -0.03);
+      this.reach(A, v2, v3.copy(b.left).multiplyScalar(0.8).addScaledVector(UP, -0.6), 300, 32);
+    }
+  }
+}

@@ -1,0 +1,173 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// character.js — ties sense → decide → pull together, once per physics step.
+//
+//   rig.read()      where is every limb?
+//   balance         where am I falling?
+//   gait / skills   what should legs and body do about it?
+//   posture         where should spine, head and arms point?
+//   muscles.solve() which joint torques make that happen?
+//
+// Nothing in this file (or below it) ever sets a position or a velocity.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3, Quaternion } from 'three';
+import { PHYSICS, SIZE } from './config.js';
+import { Rig } from './rig.js';
+import { Muscles } from './muscles.js';
+import { Balance } from './balance.js';
+import { Terrain } from './terrain.js';
+import { Gait } from './gait.js';
+import { Posture } from './posture.js';
+import { Jump, Vault, Fall } from './skills.js';
+import { HipSupport } from './support.js';
+import { clamp, wrap, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
+
+const v1 = new Vector3();
+
+export class Character {
+  constructor(RAPIER, world, position = new Vector3(), heading = 0) {
+    this.world = world; this.dt = PHYSICS.dt;
+    this.rig = new Rig(RAPIER, world, position, heading);
+    this.muscles = new Muscles(this.rig);
+    this.balance = new Balance(this.rig);
+    this.terrain = new Terrain(RAPIER, world);
+    this.pelvis = this.rig.byName.pelvis; this.chest = this.rig.byName.chest;
+
+    // the player's wishes
+    this.input = { move: new Vector3(), heading, strafe: false, crouch: false, jump: false, aim: null };
+
+    this.mode = 'stand';                 // stand | walk | jump | vault | fall
+    this.time = 0; this.standTime = 0;
+    this.heading = heading; this.headingRate = 0;
+    this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
+    this.speed = 0; this.vDes = new Vector3();
+    this.crouch = 0; this.aim = null;
+    this.groundY = position.y; this.pelvisY = SIZE.HIP;
+    this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
+    this.over = {};                      // pose overrides from the active skill
+
+    this.gait = new Gait(this);
+    this.posture = new Posture(this);
+    this.support = new HipSupport(this); // optional external help, 0 by default
+    this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this) };
+    this.events = [];                    // 'step' | 'land' | 'jump' | 'fall' | 'up' … for sound and dust
+    for (const p of this.rig.parts) this.rig.setTone(p, 0, 1); // a little passive damping in every joint
+  }
+
+  tick() {
+    const { rig, balance, muscles, gait } = this;
+    this.time += this.dt;
+    rig.read();
+    balance.groundY = this.groundY;
+    balance.measure();
+    muscles.com.copy(balance.com);
+    gait.sense();
+    this.#watch();
+    this.over = {};
+
+    if (this.mode === 'fall') { this.skills.fall.tick(); this.input.jump = false; return; }
+
+    this.#steer();
+    this.#decide();
+    if (this.mode === 'stand') gait.stand();
+    else if (this.mode === 'walk') gait.drive();
+    else this.skills[this.mode].tick();
+    if (this.mode === 'fall') return;
+
+    this.posture.drive(this.over);
+    this.support.apply();
+    muscles.solve();
+    rig.applyTorques();
+  }
+
+  setMode(mode) { this.mode = mode; if (mode === 'stand') this.standTime = 0; }
+
+  // ── body sense ──────────────────────────────────────────────────────────────
+  #watch() {
+    const { gait, balance, dt } = this;
+    let y = 0, n = 0;
+    for (const L of gait.legs) if (L.state === 'stance' && L.touch) { y += L.ankle.y - SIZE.ANKLE_H; n++; }
+    if (n) this.groundY += (y / n - this.groundY) * (1 - exp(-dt * 12));
+    this.pelvisY = this.pelvis.p.y - this.groundY;
+    balance.updateSupport(gait.supportPoints());
+
+    const up = v1.set(0, 1, 0).applyQuaternion(this.chest.q);
+    const tilt = Math.acos(clamp(up.y, -1, 1)) - abs(this.posture.lean);
+    const drift = abs(balance.vel.dot(this.left) - this.vDes.dot(this.left));
+    const t = clamp(max(0, tilt - 0.12) * 0.9 + max(0, drift - 0.45) * 0.5, 0, 1);
+    this.trouble += (t - this.trouble) * (1 - exp(-dt * (t > this.trouble ? 10 : 3)));
+
+    // past the point of no return → let go
+    if (this.mode !== 'fall') {
+      const low = this.mode === 'vault' || this.mode === 'jump' ? -1 : 0.42;
+      if (up.y < 0.42 || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
+    }
+  }
+
+  // ── steering: turn the player's wish into a speed and heading a body can follow ─
+  #steer() {
+    const { input, dt } = this;
+    this.aim = input.aim;
+    this.crouch += clamp((input.crouch ? 1 : 0) - this.crouch, -3.2 * dt, 3.2 * dt);
+    let wish = input.move.length();
+    if (this.crouch > 0.3) wish = min(wish, 1.15);
+    if (this.aim || input.strafe) wish = min(wish, 0.9);
+    const goal = v1.copy(input.move).setLength(wish || 1e-9);
+
+    const strafe = !!this.aim || input.strafe;
+    if (this.aim) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
+    const e = wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
+
+    // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
+    // and a sharp turn makes the runner slow down first.
+    const v = max(this.speed, this.balance.vel.length() * 0.8);
+    const fastest = min(this.speed < 0.3 ? 2.6 : 2.0, 3.4 / max(v, 0.6));
+    this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
+    this.heading += this.headingRate * dt;
+    this.fwd.set(sin(this.heading), 0, cos(this.heading));
+    this.left.set(cos(this.heading), 0, -sin(this.heading));
+
+    if (strafe) { // facing one way, moving another
+      const d = goal.sub(this.vDes), step = 2.4 * dt;
+      this.vDes.addScaledVector(d, min(1, step / max(d.length(), 1e-6)));
+      this.speed = this.vDes.length();
+    } else {
+      wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
+      this.speed += clamp(wish - this.speed, -4.2 * dt, 2.8 * dt);
+      this.vDes.copy(this.fwd).multiplyScalar(this.speed);
+    }
+    this.gait.pick();
+  }
+
+  // ── which behaviour runs this tick? ─────────────────────────────────────────
+  #decide() {
+    const { gait, balance, input, skills } = this;
+    if (input.jump && (this.mode === 'stand' || this.mode === 'walk')) {
+      if (skills.vault.wants()) skills.vault.start();
+      else if (this.mode === 'stand' || (this.speed < 0.3 && gait.canStop())) skills.jump.start();
+      else skills.jump.leap();
+    }
+    input.jump = false;
+
+    if (this.mode === 'stand') {
+      this.standTime += this.dt;
+      if (this.time < 0.15) return;                       // let the soles settle on the floor first
+      const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = abs(d.dot(this.fwd));
+      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16 || gait.footTwist() > 0.5;
+      if (this.speed > 0.08 || balance.margin < 0.012 || (this.standTime > 0.5 && awkward)) {
+        this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
+      }
+    } else if (this.mode === 'walk') {
+      gait.clock();
+      if (this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
+    }
+  }
+
+  // give the body a shove (tests, explosions, bumping into things)
+  push(impulse, part = 'chest', point = null) {
+    const body = this.rig.byName[part].body;
+    if (point) body.applyImpulseAtPoint(impulse, point, true); else body.applyImpulse(impulse, true);
+  }
+
+  onStep(L) { this.events.push({ type: 'step', side: L.side, p: L.ankle.clone(), v: this.balance.vel.length() }); }
+  remove() { this.rig.remove(); }
+}

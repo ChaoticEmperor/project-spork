@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS } from './config.js';
+import { rotationError } from './util.js';
 
 const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3();
 const qa = new Quaternion(), qb = new Quaternion();
@@ -20,16 +21,6 @@ const X = new Vector3(1, 0, 0);
 const TWIST = 0.07;  // m: twisting grip of each contact patch, relative to its sliding grip
 const MAX_ACC = 500; // rad/s² — no limb is ever asked to snap harder than this
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-
-// Shortest rotation that turns `from` into `to`, as axis × angle (world space).
-export function rotationError(to, from, out) {
-  qa.copy(from).conjugate().premultiply(to);
-  if (qa.w < 0) { qa.x = -qa.x; qa.y = -qa.y; qa.z = -qa.z; qa.w = -qa.w; }
-  const s = Math.sqrt(Math.max(0, 1 - qa.w * qa.w));
-  const angle = 2 * Math.atan2(s, qa.w);
-  const k = s > 1e-6 ? angle / s : 2;
-  return out.set(qa.x * k, qa.y * k, qa.z * k);
-}
 
 export class Muscles {
   constructor(rig) {
@@ -53,6 +44,7 @@ export class Muscles {
     this.dual = new Float64Array(6); this.trial = new Float64Array(6);
     this.grad = new Float64Array(6); this.stepv = new Float64Array(6); this.hess = new Float64Array(36);
     this.com = new Vector3();
+    this.outside = { F: new Vector3(), M: new Vector3() }; // wrench about the centre of mass from the hip support
     this.need = { F: new Vector3(), M: new Vector3() };
     this.got = { F: new Vector3(), M: new Vector3() };
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
@@ -127,6 +119,9 @@ export class Muscles {
       F.add(A.f);
       M.add(A.n).add(t2.copy(p.p).sub(this.com).cross(A.f));
     }
+
+    // an outside helper (the optional hip support) already carries part of it
+    F.sub(this.outside.F); M.sub(this.outside.M);
 
     // 3 ─ share it between contact points
     this._share();
