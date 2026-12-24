@@ -103,11 +103,11 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.13, h: 0.95, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
-    { v: 3.4, step: 0.348, duty: 0.33, lift: 0.15, h: 0.95, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.268, duty: 0.27, lift: 0.27, h: 0.95, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
+    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.13, h: 0.98, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.348, duty: 0.33, lift: 0.15, h: 0.97, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.268, duty: 0.27, lift: 0.27, h: 0.96, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
-  sink: 0.12, reachLeg: 0.835, sideFar: 2.8,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m); extra weight for reaching sideways
+  sink: 0.17, reachLeg: 0.86, sideFar: 6,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1, riseRate: 0.05,                  // how fast he may come down and up again (m/s)
   trail: 0.3, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
@@ -122,6 +122,7 @@ export const RUN = {
   airAcc: 25,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
   airLegs: 0.5, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   half: 0.5, brake: 0.076,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  brakeMost: 0.8,                               // …but one step never brakes for more than this much speed (m/s): further ahead the leg lands stretched and he trips over it
   learnTrim: 0.03,                              // …plus a shift learned step by step (m per m/s too slow)
   lead: 1, ffTurn: 0.01,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.02, crossLong: -0.003,
