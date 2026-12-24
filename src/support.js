@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS } from './config.js';
-import { clamp, max, euler, rotationError } from './util.js';
+import { clamp, min, max, euler, rotationError } from './util.js';
 
 const v1 = new Vector3(), q = new Quaternion(), g = PHYSICS.gravity;
 
@@ -17,6 +17,7 @@ export class HipSupport {
     this.b = body;
     this.amount = 0;                       // 0..1, the player's slider
     this.roughHand = 0.75;                 // …raised to this on stairs, bars and broken ground (0 = never)
+    this.slopeHand = 0.2;                  // …but no more than this on a smooth ramp, where he hardly needs it
     this.now = 0;                          // what is in use this moment
     this.help = 0;                         // 0..1, borrowed by the get-up, fades out by itself
     this.steady = 0;                       // seconds of trunk-righting torque left (after a vault)
@@ -27,7 +28,7 @@ export class HipSupport {
   apply() {
     if (this.spotting) { this.spotting = false; return; }   // a skill has already set this tick's wrench
     const { b } = this;
-    const want = clamp(max(this.amount, this.help, b.rough > 0 ? this.roughHand : 0), 0, 1);
+    const want = clamp(max(this.amount, this.help, b.stepped > 0 ? this.roughHand : b.rough > 0 ? min(this.roughHand, this.slopeHand) : 0), 0, 1);
     const k = this.now += clamp(want - this.now, -1.5 * b.dt, 4 * b.dt);
     this.help = max(0, this.help - b.dt / 0.8);
     if (this.steady > 0) { // just after a vault: soften the drop, keep the hips upright, damp sideways drift

@@ -48,7 +48,7 @@ export class Character {
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
     this.over = {};                      // pose overrides from the active skill
     this.gaze = null;                    // something to look at (world position)
-    this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; // what the ground ahead looks like
+    this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; this.stepped = 0; // what the ground ahead looks like
 
     this.gait = new Gait(this);
     this.posture = new Posture(this);
@@ -126,7 +126,8 @@ export class Character {
     // watch your step: nobody runs up stairs or over bars without slowing down first
     if ((this.look -= 1) <= 0) { this.look = 10; this.terrain.scan(this, 0.8 + this.speed, this.ahead); }
     const { edge, slope } = this.ahead;
-    this.rough = edge > 0 || abs(slope) > 0.08 ? 1.2 : max(0, this.rough - dt);                       // seconds of rough ground left
+    this.rough = edge > 0 || abs(slope) > 0.08 ? 1.2 : max(0, this.rough - dt);                       // seconds of rough ground left…
+    this.stepped = edge > 0 ? 1.2 : max(0, this.stepped - dt);                                       // …and of the kind with steps, bars or kerbs in it
     if (run === null && !this.gait.leap) {
       if (edge > 0) wish = min(wish, lerp(1.2, FLOOR.pace, clamp((edge - 0.06) / 0.1, 0, 1)));
       else if (abs(slope) > 0.1) wish = min(wish, 1.3);
