@@ -146,4 +146,4 @@ export const ANKLE = { stiffness: 300, damping: 6 };
 
 // The named muscles (strands.js): seconds to tense up and to let go, and the joint speed (rad/s) at which they give out.
 // Real muscle needs about 0.02 to 0.04 s to build force. Longer = heavier and more human, but harder to balance.
-export const STRAND = { tense: 0.003, relax: 0.006, fastest: 40, foresight: 0 };
+export const STRAND = { tense: 0.003, relax: 0.006, fastest: 40, foresight: 0.5 };
