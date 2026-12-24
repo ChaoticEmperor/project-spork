@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, WALK, RUN, LEAP, RUN_FROM, ANKLE, SIZE } from './config.js';
-import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, hypot, PI, UP, X, yawOf, rotationError, twoBone, glide, row } from './util.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, acos, atan2, hypot, PI, UP, X, yawOf, rotationError, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
 const g = PHYSICS.gravity, dt = PHYSICS.dt;
@@ -355,10 +355,10 @@ export class Gait {
         T.pivot.set(0, -ANKLE_H, G.toeEdge).applyQuaternion(L.foot.q).add(L.ankle);                     // the edge the foot tips over
         // on time, and in any case before the leg runs out of length
         const d = v1.copy(L.thigh.jointPos).sub(T.pivot), up = d.y, ahead = d.dot(b.fwd), D2 = up * up + ahead * ahead, R2 = G.toeEdge ** 2 + ANKLE_H ** 2, R = sqrt(R2);
-        const need = PI - Math.atan2(ANKLE_H, G.toeEdge) - Math.atan2(up, ahead) - Math.acos(clamp((R2 + D2 - G.legMax ** 2) / (2 * R * sqrt(D2)), -1, 1));
-        L.peel = clamp(max(G.heel * smooth((u - G.heelFrom) / (1 - G.heelFrom)), need), 0, 1.1); L.why = need;
+        const need = PI - atan2(ANKLE_H, G.toeEdge) - atan2(up, ahead) - acos(clamp((R2 + D2 - G.legMax ** 2) / (2 * R * sqrt(D2)), -1, 1));
+        L.peel = clamp(max(G.heel * smooth((u - G.heelFrom) / (1 - G.heelFrom)), need), 0, 1.1);
         q1.multiply(q2.setFromAxisAngle(X, L.peel));
-        T.q.copy(q1); T.w.copy(b.left).multiplyScalar(clamp((L.peel - was) / dt, -12, 12)); T.kp = G.heelKp; T.kd = G.heelKd; T.cap = 400; T.tip = off * G.tip;
+        T.q.copy(q1); T.w.copy(b.left).multiplyScalar(clamp((L.peel - was) / dt, -12, 12)); T.kp = G.heelKp; T.kd = G.heelKd; T.cap = 400; T.tip = off;
         for (const c of L.sole) {
           if (c.sz < 0) c.load = max(0.001, 1 - off);
           else c.p.set(c.sx * SOLE.half, -ANKLE_H, lerp(SOLE.toe, G.toeEdge, off)).applyQuaternion(L.foot.q).add(L.ankle);
@@ -459,7 +459,7 @@ export class Gait {
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), G.brake);
       p.addScaledVector(b.left, L.side * W * 0.5);
-      p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.fwd, -G.ffGo * this.aWish.dot(b.fwd)).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // turning or changing speed: land on the outside, or ahead, by just that much
+      p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // in a turn, land on the outside
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
@@ -493,7 +493,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - (this.running ? G.early : 0.01), G.soonest), P = L.path, vf = G.land;
+    const T = max(tr - 0.01, G.soonest), P = L.path, vf = G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;

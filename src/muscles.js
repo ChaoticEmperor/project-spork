@@ -54,7 +54,6 @@ export class Muscles {
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
     this.weights = { Fh: 1, Fv: 1, Mtilt: 2, Myaw: 1 };
     this.legShare = 0;            // in the air: how much of the leftover spin the legs take instead of the trunk
-    this.minBend = 0.03;
     this.legInertia = 0;          // 0..1: how much of a standing leg's own inertia the plan includes
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
@@ -186,7 +185,7 @@ export class Muscles {
           t1.copy(F.jointPos).sub(G.pivot); e.copy(D.ang).cross(t1).add(t2.copy(F.w).cross(t3.copy(F.w).cross(t1)));
           t1.copy(F.p).sub(G.pivot); D.lin.copy(D.ang).cross(t1).add(t2.copy(F.w).cross(t3.copy(F.w).cross(t1)));
         }
-        const bend = Math.max(this.minBend, n.dot(t2.copy(r1).cross(r2))), k = this.legInertia; t3.copy(a).add(c1).add(c2).sub(e);
+        const bend = Math.max(0.03, n.dot(t2.copy(r1).cross(r2))), k = this.legInertia; t3.copy(a).add(c1).add(c2).sub(e);
         const x1 = clamp(-t3.dot(r2) / bend, -300, 300), x2 = clamp(t3.dot(r1) / bend, -300, 300);
         A.ang.copy(n).multiplyScalar(x1 * k); C.ang.copy(n).multiplyScalar(x2 * k);
         // centres of thigh and shin, measured from the hip and from the ankle

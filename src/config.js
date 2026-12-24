@@ -111,11 +111,21 @@ export const RUN = {
   heightKp: 78.4, heightKd: 21.4,
   push: 1, tilt: 2.286, yaw: 1.04,
   copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.14,
-  land: 0.603, soonest: 0.05, reach: 0.658,
-  footAcc: 52.4, footAccV: 4.356, airAcc: 25, airLegs: 0.5, heel: 0.8,
-  half: 0.5, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
+  land: 0.603, landDown: 0.8, soonest: 0.05, reach: 0.658,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
+  footAcc: 52.4, footAccV: 4.356,
+  airAcc: 25,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
+  airLegs: 0.5, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
+  half: 0.5, brake: 0.076,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  learnTrim: 0.03,                              // …plus a shift learned step by step (m per m/s too slow)
+  lead: 1, ffTurn: 0.05,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.02, crossLong: -0.003,
-  legInertia: 1, heelFrom: 0.5, heelTime: 0.2, toeEdge: 0.19, legMax: 0.845, heelKp: 900, heelKd: 60, tip: 1, lead: 1, ffGo: 0, ffTurn: 0.05, learnTrim: 0.03, landDown: 0.8, early: 0.01, airFade: 0.12, walkBelow: 2.1, riseBy: 0.2, sideAcc: 2.4, slowAcc: 3, runAbove: 1.3, slip: 0.12, ahead: 1.5,
+  heel: 0.8, heelFrom: 0.5, heelTime: 0.2,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
+  heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
+  legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
+  legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
+  sideAcc: 2.4, slowAcc: 3, ahead: 1.5,         // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  slip: 0.12,                                   // the heading waits while the body still slides sideways by more than this share of its speed
+  walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50,
 };
 
