@@ -61,14 +61,14 @@ export class Input {
     press(ui.fire, () => { this.fire = true; }, () => { this.fire = false; }); press(ui.shove, () => { this.shove = true; });
   }
 
-  // → wanted speed (m/s) and direction in camera space. Full tilt runs; keep running and it becomes a sprint.
+  // → wanted speed (m/s) and direction in camera space. Stick: up to 0.6 of the way he walks, beyond that he runs, and held at the rim it becomes a sprint.
   read(dt) {
     const K = this.keys, S = this.stick;
     let x = (K.has('KeyD') || K.has('ArrowRight')) - (K.has('KeyA') || K.has('ArrowLeft')), y = (K.has('KeyS') || K.has('ArrowDown')) - (K.has('KeyW') || K.has('ArrowUp'));
     let speed = 0;
     if (x || y) { const l = Math.hypot(x, y); x /= l; y /= l; speed = K.has('ShiftLeft') || K.has('ShiftRight') ? 3.3 : 1.35; }
-    else if (S.on) { const l = Math.hypot(S.x, S.y); if (l > 0.12) { x = S.x / l; y = S.y / l; speed = l < 0.80 ? 0.4 + l * 1.25 : 3.3; } }
-    this.pushTime = speed > 3 ? this.pushTime + dt : 0;
+    else if (S.on) { const l = Math.hypot(S.x, S.y); if (l > 0.12) { x = S.x / l; y = S.y / l; speed = l < 0.62 ? 0.4 + l * 1.6 : 2.6 + Math.min(1, (l - 0.62) / 0.3) * 0.7; } }
+    this.pushTime = speed > 3.29 ? this.pushTime + dt : 0;
     if (this.pushTime > 1.4) speed = 4.8;
     return { x, y, speed };
   }

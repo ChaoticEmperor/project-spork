@@ -117,7 +117,8 @@ export async function boot(saved = {}) {
     if (m.speed > 0.05 && !input.aim) {
       I.heading = Math.atan2(I.move.x, I.move.z);
       // touch: let the camera drift behind a moving character
-      if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * dt * 1.1;
+      // Only as far as the stick also points ahead. Straight sideways the camera stays, or he runs in circles
+      if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * Math.max(0, -m.y) * dt * 1.6;
     }
     I.crouch = input.crouch; if (input.jump) I.jump = true; input.jump = false;
     if (input.aim) {
