@@ -498,7 +498,8 @@ export class Gait {
     this.aimLeg(L);
 
     // foot: from toe-off pitch, through level, to heel-strike; landing pointed where the body will face
-    const pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / 0.5)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
+    const level = b.ahead.edge > 0 && !this.running ? 0.25 : 0.5;           // near steps and bars the toes come up sooner
+    const pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / level)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
     const rate = clamp((pitch - (L.pitch ?? pitch)) / dt, -12, 12); L.pitch = pitch;
     const turn = wrap(b.heading + b.headingRate * (tr + Tst * 0.35) - L.liftYaw);
     const T3 = b.muscles.targets[L.foot.i];
@@ -511,10 +512,12 @@ export class Gait {
     const { terrain } = this.b;
     if ((L.look = (L.look ?? 0) - 1) <= 0 || !L.floorPlan) { L.look = 5; terrain.profile(L, P.p, L.target, this.b.groundY); }
     const F = L.floorPlan, here = v5.copy(P.p).sub(F.o).dot(F.dir), speed = max(P.v.dot(F.dir), 0.9);
-    let a = -1e9;
+    const toes = TOE * max(0, -v6.set(0, 0, 1).applyQuaternion(L.foot.q).y); // pointing down, they hang lower than the ankle tells
+    let a = -1e9, last = 9;
     for (const { d, h } of F.s) {
+      const front = h > last + 0.05; last = h;                             // the front of a step: clear it, even if he lands right behind it
       if (d + 0.07 < here) continue;                                       // the heel is past it
-      const edge = h + ANKLE_H > F.level + 0.02, need = h + ANKLE_H + (edge ? 0.04 : -0.02) - P.p.y, gap = d - 0.21 - here;
+      const edge = front || h + ANKLE_H > F.level + 0.02, need = h + ANKLE_H + (front ? 0.04 + toes : edge ? 0.04 : -0.02) - P.p.y, gap = d - 0.21 - here;
       if (gap > 0.012) { const t = gap / speed; a = max(a, 2 * (need - P.v.y * t) / (t * t)); }
       else if (need > 0) a = max(a, edge && need > 0.03 && gap > -0.12 ? 200 : 60);
     }

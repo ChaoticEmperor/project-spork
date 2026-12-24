@@ -45,10 +45,10 @@ export class Terrain {
     const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
       const c = at(i);
       for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c) > 0.035) return false;
-      return true;
+      return at(i + 4) - c < 0.035;                              // …and room for the toe tips: jammed against the next stair, a foot never lands
     };
     if (H(0) < base + EASY && flat((i) => H(i * D), 0)) return 0;                                  // the usual case
-    const row = []; for (let i = -N; i <= N + 3; i++) row.push(H(i * D));
+    const row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
     for (const most of [EASY, STEP_UP])                                                            // one stair at a time if possible
       for (let n = 1; n < 2 * N; n++) { const i = n & 1 ? -(n + 1) / 2 : n / 2; if (i > 5 || i < 1 - N) continue; if (at(i) < base + most && at(i) > base - 0.45 && flat(at, i)) return i * D; }
