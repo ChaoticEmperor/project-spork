@@ -144,9 +144,17 @@ export const RUN = {
   legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.4, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
+  pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow, the most (m/s²), and how fast it may change (m/s³)
+  pushTill: 3.2,                                // no extra push above this speed (m/s): a sprint builds up gently, or he rocks himself over
+  pushBack: 0.6,                                // how much further back the foot lands: 1 = all that the push needs, 0 = as in a steady run
+  pushReach: 0.5, pushQuick: 0.6,               // a foot stands until it is this far behind the body (m), but at least this share of its usual time
+  pushFly: 0.09, pushSwing: 0.36,               // time in the air per step (s). A leg needs at least this long to swing through (s), or it does not get there
+  pushToes: [0.2, 0.7],                         // the toes come up in this part of the swing, sooner than in a steady run: hanging toes caught the floor and threw him on his nose
+  pushSink: 0.03,                               // hips lower by this much per m/s² of push (m), so the leg can reach back
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
-  walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
+  walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50, steady: 0.15,
 };
 
