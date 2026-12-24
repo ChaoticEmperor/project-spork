@@ -97,7 +97,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
-    if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = max(now.duty, LEAP.duty); }  // come in lower, then stay on the ground longer
+    if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = this.leap.time / (2 * now.step); }  // come in lower, then stay on the ground longer
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = this.leap && !this.leap.armed ? LEAP.yaw : G.yaw; // take off without spinning
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
@@ -169,8 +169,7 @@ export class Gait {
       if (L.state !== 'swing') {
         const O = legs[1 - L.i];
         if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
-        if (ph >= now.duty && ph < 0.98) this.#liftOff(L);
-        else if (this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) { this.phase = frac(now.duty + 1e-4 + (L.i ? 0.5 : 0)); this.#liftOff(L); }
+        if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
       const wrapped = ph < now.duty;
@@ -259,6 +258,7 @@ export class Gait {
     P.a.set(0, 0, 0);
     if (this.leap && !this.leap.armed) { // the strong stride is over
       const vault = this.leap.vault; this.leap = null; this.flying = !vault; this.b.events.push({ type: 'jump' });
+      this.pick(); this.phase = frac(this.now.duty + 1e-4 + (L.i ? 0.5 : 0));          // its length was special: back to the normal clock
       if (vault) this.b.skills.vault.fly();
     }
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H; L.off = null;
@@ -272,7 +272,10 @@ export class Gait {
     L.state = 'stance'; L.s = 0; L.air = 0; this.flying = false;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
-    if (this.leap?.armed && this.running) this.leap.armed = false;       // this is the stance that throws us up
+    if (this.leap?.armed && this.running) {                              // this is the stance that throws us up
+      const ahead = v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd);      // …and it lasts until the leg is straight behind us
+      this.leap.armed = false; this.leap.time = clamp((ahead + LEAP.behind) / max(1, b.balance.vel.dot(b.fwd)), LEAP.time[0], LEAP.time[1]);
+    }
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
     if (this.count > 20) {
@@ -436,7 +439,7 @@ export class Gait {
   #aimSpin(u) {
     const { b } = this, { spinGoal } = b.muscles, up = v1.set(0, 1, 0).applyQuaternion(b.chest.q), k = LEAP.inertia / (2 * this.leap.v / g);
     spinGoal.copy(b.left).multiplyScalar(k * (LEAP.lean - asin(up.dot(b.fwd))) + LEAP.fold).addScaledVector(b.fwd, k * asin(up.dot(b.left)));
-    b.muscles.spinHold = smooth(u / LEAP.from);
+    b.muscles.spinHold = smooth((u - LEAP.from) / (LEAP.till - LEAP.from));
   }
 
   // ── where should the foot come down? ────────────────────────────────────────
@@ -447,8 +450,9 @@ export class Gait {
       const xi = b.balance.predict(this.want, this.swapIn, v4), E = exp(omega * now.step);
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
-      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), G.brake);
-      p.addScaledVector(b.left, L.side * W * 0.5);
+      // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : G.brake);
+      p.addScaledVector(b.left, L.side * W * (this.leap ? LEAP.width : 0.5));
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle

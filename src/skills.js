@@ -17,7 +17,7 @@ const fallTime = (y, vy, land) => (vy + sqrt(max(0, vy * vy + 2 * g * (y - land)
 // Standing: sink, push with both legs, tuck, reach for the floor, absorb.
 // Moving: one stronger stride ("leap") — the next push simply carries a higher take-off speed.
 export class Jump {
-  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.3; this.vault = null; }
+  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.2; this.vault = null; }
 
   start(up = 2.7) {
     const { b } = this;
@@ -175,7 +175,7 @@ export class Vault {
     if (!b.gait.running || D - stride * 1.1 > this.mark - 0.25) return;      // one more stride fits in
     this.pending = false; this.t = 0;
     if (D < 0.35) return;                                                   // too late, brace yourself
-    b.gait.leap = { v: this.#lift(this.o), armed: false, vault: true };
+    b.gait.leap = { v: this.#lift(this.o), time: 0.29, armed: false, vault: true };
     this.r0 = min(this.gap(b.pelvis.p), 1.7); this.y0 = b.pelvis.p.y; this.hop = false;
     for (const h of this.hands) h.done = false;
   }
