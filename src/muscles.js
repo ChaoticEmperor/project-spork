@@ -54,7 +54,7 @@ export class Muscles {
     this.need = { F: new Vector3(), M: new Vector3() };
     this.got = { F: new Vector3(), M: new Vector3() };
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
-    this.weights = { Fh: 1, Fv: 1, Mtilt: 0.7, Myaw: 0.7 };
+    this.weights = { Fh: 1, Fv: 1, Mtilt: 2, Myaw: 1 };
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
 

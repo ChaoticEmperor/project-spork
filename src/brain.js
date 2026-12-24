@@ -75,8 +75,8 @@ function legIK(hip, ankle, forward, out) {
 
 // One tick of a minimum-acceleration move: from the current state (p, v) to `goal`, arriving with speed `vf`
 // after T seconds. Re-solved every tick, so the goal may drift while the foot is in the air.
-function glide(p, v, a, goal, vf, T, dt, k) {
-  a[k] = clamp((6 * (goal[k] - p[k]) - (4 * v[k] + 2 * vf) * T) / (T * T), -60, 60);
+function glide(p, v, a, goal, vf, T, dt, k, limit) {
+  a[k] = clamp((6 * (goal[k] - p[k]) - (4 * v[k] + 2 * vf) * T) / (T * T), -limit, limit);
   p[k] += v[k] * dt + 0.5 * a[k] * dt * dt;
   v[k] += a[k] * dt;
 }
@@ -98,8 +98,10 @@ export class Brain {
     this.stepWidth = 0.2; this.swapIn = 0;
     this.wantMin = -0.02; this.wantMax = 0.13;   // keep some sole in reserve for posture
     this.vBias = new Vector3(); this.vSum = new Vector3(); this.vN = 0;
-    this.landSpeed = 0.25;
-    this.trunkGain = { kp: 60, kd: 15, cap: 30, spine: 1000, spineD: 40 };
+    this.runAcc = { air: 4, ground: 40 };
+    this.runK = { kp: 90, kd: 14 }; this.runFoot = { half: 0.5, k: 0.08 };
+    this.landSpeed = 0.5; this.Tmin = 0.07; this.accMax = 40; this.swingK = { kp: 900, kd: 60 };
+    this.trunkGain = { kp: 60, kd: 15, cap: 30, spine: 1000, spineD: 40 }; this.runTrunk = { kp: 120, kd: 22, cap: 70 };
     this.groundY = 0;
     const n = rig.byName;
     this.pelvis = n.pelvis; this.chest = n.chest;
@@ -185,7 +187,7 @@ export class Brain {
     this.speed = max(this.vDes.length(), 0);
     gaitAt(this.speed, this.gait);
     this.running = this.gait.duty < 0.5;
-    this.stepWidth = lerp(0.24, 0.10, clamp(this.speed / 2.5, 0, 1));
+    this.stepWidth = lerp(0.24, 0.09, clamp(this.speed / 2.5, 0, 1));
   }
 
   // ── gait clock, lift-off and touch-down events ──────────────────────────────
@@ -295,7 +297,7 @@ export class Brain {
     L.state = 'stance'; L.t = 0; L.s = 0;
     // once per step: learn the steady speed error (integral action, but only at walking-step rate)
     if (this.vN > 20) {
-      this.vBias.addScaledVector(a2.copy(this.vDes).sub(this.vSum.multiplyScalar(1 / this.vN)), 0.25).clampLength(0, 0.45);
+      this.vBias.addScaledVector(a2.copy(this.vDes).sub(this.vSum.multiplyScalar(1 / this.vN)), 0.25).clampLength(0, this.running ? 1.6 : 0.45);
       this.vSum.set(0, 0, 0); this.vN = 0;
     }
   }
@@ -328,10 +330,6 @@ export class Brain {
       mid.addScaledVector(this.fwd, 0.045);
       acc.x = 22 * (mid.x - com.x) - 9 * vel.x; acc.z = 22 * (mid.z - com.z) - 9 * vel.z;
     } else if (!this.running) this.#rollOver(acc, stance);
-    else {
-      const kv = 4;
-      acc.x = clamp(kv * (this.vDes.x - vel.x), -4, 4); acc.z = clamp(kv * (this.vDes.z - vel.z), -4, 4);
-    }
     // height
     let hDes = gait.h, vDes = 0, ff = 0;
     if (!this.running) {
@@ -354,16 +352,8 @@ export class Brain {
       const ha = 400 * (hDes - this.hSmooth) - 40 * this.hRate;
       this.hRate += ha * dt; this.hSmooth += this.hRate * dt;
       acc.y = clamp(90 * (this.hSmooth - pelY) + 18 * (this.hRate - pelV), -2.5, 6);
-    } else if (stance.length) {
-      // running: a planned bounce. Half-sine push whose average carries the weight over the flight too
-      const L = stance[0], u = clamp(L.phase / gait.duty, 0, 1), g = PHYSICS.gravity;
-      const Ts = gait.step, Tf = Ts - Tst, t = u * Tst;
-      const aFF = g * ((Ts / Tst) * (PI / 2) * sin(PI * u) - 1);
-      const vRef = -g * Tf / 2 + g * (Ts / 2) * (1 - cos(PI * u)) - g * t;
-      const yRef = gait.h - g * Tf / 2 * t + g * (Ts / 2) * (t - (Tst / PI) * sin(PI * u)) - g * t * t / 2;
-      acc.y = aFF + 90 * (yRef - pelY) + 14 * (vRef - pelV);
-      this.hSmooth = pelY; this.hRate = pelV;
-    } else { acc.set(0, -PHYSICS.gravity, 0); this.hSmooth = pelY; this.hRate = pelV; }
+    } else if (stance.length) this.#bounce(acc, stance[0], Tst, pelY, pelV);
+    else { acc.set(0, -PHYSICS.gravity, 0); this.hSmooth = pelY; this.hRate = pelV; }  // in the air: nothing to push on
     acc.y = clamp(acc.y, -PHYSICS.gravity, 35);
 
     // ── contacts offered to the muscle solver ──
@@ -379,6 +369,11 @@ export class Brain {
         for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
         // keep the sole parallel to the ground with a stiff IMPLICIT spring at the ankle
         q1.setFromAxisAngle(UP, this.#yawOf(L.foot));
+        const u = L.phase / gait.duty, peel = this.running ? 0.75 * smooth((u - 0.5) / 0.5) : 0;
+        if (peel > 0) { // running: the heel leaves the ground well before the toes do
+          q1.multiply(q2.setFromAxisAngle(X, peel));
+          for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((u - 0.45) / 0.2));
+        }
         rig.holdWorld(L.foot, q1, ANKLE_K, ANKLE_D);
       } else {
         for (const c of L.sole) { // only the toes still push, and they fade out
@@ -438,6 +433,28 @@ export class Brain {
     acc.clampLength(0, 6);
   }
 
+  // Running = bouncing on one leg at a time. The push is a half-sine whose average carries the body
+  // through the flight that follows; the pressure point under the foot trims the speed.
+  #bounce(acc, L, Tst, pelY, pelV) {
+    const { gait, balance } = this, { com, vel } = balance, g = PHYSICS.gravity;
+    const u = clamp(L.phase / gait.duty, 0, 1), Ts = gait.step, Tf = Ts - Tst, t = u * Tst;
+    const aFF = g * ((Ts / Tst) * (PI / 2) * sin(PI * u) - 1);
+    const vRef = -g * Tf / 2 + g * (Ts / 2) * (1 - cos(PI * u)) - g * t;
+    const yRef = gait.h - g * Tf / 2 * t + g * (Ts / 2) * (t - (Tst / PI) * sin(PI * u)) - g * t * t / 2;
+    acc.y = aFF + this.runK.kp * (yRef - pelY) + this.runK.kd * (vRef - pelV);
+    acc.y = clamp(acc.y, -g * 0.9, 32);
+    // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
+    this.vCmd.copy(this.vDes).add(this.vBias);
+    const err = a1.copy(this.vCmd).sub(vel);
+    const f = clamp(lerp(0.03, 0.14, smooth(u)) - 0.06 * err.dot(this.fwd), -SOLE.heel, SOLE.toe);
+    const l = clamp(-0.06 * err.dot(this.left), -SOLE.half, SOLE.half);
+    const want = this.want.copy(L.ankle).addScaledVector(this.fwd, f).addScaledVector(this.left, l);
+    const k = (g + acc.y) / max(0.5, com.y - this.groundY);
+    acc.x = k * (com.x - want.x); acc.z = k * (com.z - want.z);
+    this.hSmooth = pelY; this.hRate = pelV;
+    this.swapIn = max(0, (1 - u) * Tst) + Tf;
+  }
+
   #foothold(L, tr, Tst) {
     const { balance, gait, legs } = this;
     const { com, vel, omega } = balance;
@@ -450,8 +467,8 @@ export class Brain {
       p.copy(xi).addScaledVector(this.vCmd, -gait.step / (E - 1));
       p.addScaledVector(this.left, L.side * W / (1 + E));
     } else {
-      p.copy(com).addScaledVector(vel, tr + Tst * 0.5);
-      p.addScaledVector(a4.copy(vel).sub(this.vDes), 0.10);
+      p.copy(com).addScaledVector(vel, tr + Tst * this.runFoot.half);
+      p.addScaledVector(a4.copy(vel).sub(this.vCmd), this.runFoot.k);
       p.addScaledVector(this.left, L.side * W * 0.5);
     }
     // the point is where the pressure should be: put the ankle a little behind it
@@ -494,8 +511,8 @@ export class Brain {
     legIK(h2, next, this.fwd, L.ik2);
     const Tth = muscles.targets[L.thigh.i], Tsh = muscles.targets[L.shin.i];
     Tth.q.copy(L.ik.thigh); rotationError(L.ik2.thigh, L.ik.thigh, Tth.w).multiplyScalar(1 / dt).clampLength(0, 14);
-    Tth.kp = 900; Tth.kd = 60;
-    Tsh.angle = L.ik.knee; Tsh.rate = clamp((L.ik2.knee - L.ik.knee) / dt, -18, 18); Tsh.kp = 900; Tsh.kd = 60;
+    const K = this.swingK; Tth.kp = K.kp; Tth.kd = K.kd;
+    Tsh.angle = L.ik.knee; Tsh.rate = clamp((L.ik2.knee - L.ik.knee) / dt, -18, 18); Tsh.kp = K.kp; Tsh.kd = K.kd;
   }
 
   #swing(L, Tsw, Tst) {
@@ -511,11 +528,15 @@ export class Brain {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, 0.07), P = L.path, k = this.landSpeed;
-    glide(P.p, P.v, P.a, L.target, this.vDes.x * k, T, dt, 'x'); glide(P.p, P.v, P.a, L.target, this.vDes.z * k, T, dt, 'z');
+    const T = max(tr - 0.01, this.Tmin), P = L.path, k = this.landSpeed;
+    // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
+    // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
+    let A = this.accMax;
+    if (this.running) A = this.legs[1 - L.i].state === 'swing' && L.s < 0.5 ? this.runAcc.air : this.runAcc.ground + 12 * this.speed;
+    glide(P.p, P.v, P.a, L.target, this.vDes.x * k, T, dt, 'x', A); glide(P.p, P.v, P.a, L.target, this.vDes.z * k, T, dt, 'z', A);
     const apex = max(L.lift.y, L.target.y) + gait.lift, Tup = (0.4 - L.s) * Tsw;
-    if (Tup > 0.04) { a4.y = apex; glide(P.p, P.v, P.a, a4, 0, Tup, dt, 'y'); }
-    else { a4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, a4, -0.2, T, dt, 'y'); }
+    if (Tup > 0.04) { a4.y = apex; glide(P.p, P.v, P.a, a4, 0, Tup, dt, 'y', A); }
+    else { a4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, a4, -0.2, T, dt, 'y', A); }
 
     this.#aimLeg(L);
     const Tft = muscles.targets[L.foot.i];
@@ -541,9 +562,9 @@ export class Brain {
     const set = (part, yaw, pitch, roll, kp, kd) => {
       const t = T[part.i];
       t.q.setFromAxisAngle(UP, this.heading + yaw).multiply(q1.setFromAxisAngle(X, pitch)).multiply(q2.setFromAxisAngle(a1.set(0, 0, 1), roll));
-      t.w.set(0, this.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = this.trunkGain.cap;
+      t.w.set(0, this.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = this.running ? this.runTrunk.cap : this.trunkGain.cap;
     };
-    const G = this.trunkGain;
+    const G = this.running ? { ...this.trunkGain, ...this.runTrunk } : this.trunkGain;
     set(n.pelvis, yawPelvis, lean * 0.6, 0, G.kp, G.kd);
     set(n.abdomen, (yawPelvis + yawChest) * 0.5, lean * 0.85, 0, G.kp, G.kd);
     set(n.chest, yawChest, lean, 0, G.kp, G.kd);
