@@ -48,13 +48,18 @@ export class Terrain {
     return y > base + STEP_UP ? base : max(y, base - 0.5);
   }
 
+  // How far to slide a foothold (− = shorter step) so that heel, arch and toes all rest on one level?
   #levelSpot(H, base) {
-    const ok = (d, most) => {
-      const c = H(d);
-      return c < base + most && abs(H(d + 0.18) - c) < 0.035 && abs(H(d - 0.06) - c) < 0.035;
+    const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
+      const c = at(i);
+      for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c) > 0.035) return false;
+      return true;
     };
-    for (const most of [EASY, STEP_UP]) // one stair at a time if possible
-      for (const d of [0, -0.05, 0.05, -0.1, 0.1, -0.15, 0.15, -0.21, 0.21, -0.28, 0.28, -0.36, -0.46]) if (ok(d, most)) return d;
+    if (H(0) < base + EASY && flat((i) => H(i * D), 0)) return 0;                                  // the usual case
+    const row = []; for (let i = -N; i <= N + 3; i++) row.push(H(i * D));
+    const at = (i) => row[i + N] ?? -9;
+    for (const most of [EASY, STEP_UP])                                                            // one stair at a time if possible
+      for (let n = 1; n < 2 * N; n++) { const i = n & 1 ? -(n + 1) / 2 : n / 2; if (i > 5 || i < 1 - N) continue; if (at(i) < base + most && at(i) > base - 0.45 && flat(at, i)) return i * D; }
     return 0;
   }
 
