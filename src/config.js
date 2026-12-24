@@ -111,7 +111,7 @@ export const RUN = {
   sinkRate: 1, riseRate: 0.05,                  // how fast he may come down and up again (m/s)
   trail: 0.3, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
-  width: [0.081, 0.05],
+  width: [0.081, 0.07],
   legKp: 1043, legKd: 69.6, capThigh: 256, capKnee: 612,
   trunkKp: 180, trunkKd: 26, trunkCap: 130,
   heightKp: 78.4, heightKd: 21.4,
@@ -130,7 +130,7 @@ export const RUN = {
   legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.4, slowAcc: 3, ahead: 1.5,         // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
-  slip: 0.12,                                   // the heading waits while the body still slides sideways by more than this share of its speed
+  slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50,
 };
