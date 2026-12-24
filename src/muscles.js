@@ -1,0 +1,315 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// muscles.js — turns "where each limb should be" into joint torques.
+//
+// Every tick:
+//   1. each limb gets a damped spring toward its target →  a wanted acceleration
+//   2. we work out what push from the ground those accelerations need
+//   3. the ground push is shared between the planted feet (friction + foot size respected)
+//   4. torques are summed from finger-tips to pelvis (Newton-Euler), so every joint also
+//      carries the weight and the ground reaction of everything beyond it
+//
+// Step 1 is the "spring" people think of as an active ragdoll. Steps 2-4 are what let the
+// springs stay SOFT and still hold 75 kg up.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3, Quaternion } from 'three';
+import { PHYSICS } from './config.js';
+
+const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3();
+const qa = new Quaternion(), qb = new Quaternion();
+const X = new Vector3(1, 0, 0);
+const MAX_ACC = 500; // rad/s² — no limb is ever asked to snap harder than this
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// Shortest rotation that turns `from` into `to`, as axis × angle (world space).
+export function rotationError(to, from, out) {
+  qa.copy(from).conjugate().premultiply(to);
+  if (qa.w < 0) { qa.x = -qa.x; qa.y = -qa.y; qa.z = -qa.z; qa.w = -qa.w; }
+  const s = Math.sqrt(Math.max(0, 1 - qa.w * qa.w));
+  const angle = 2 * Math.atan2(s, qa.w);
+  const k = s > 1e-6 ? angle / s : 2;
+  return out.set(qa.x * k, qa.y * k, qa.z * k);
+}
+
+export class Muscles {
+  constructor(rig) {
+    this.rig = rig;
+    this.strength = 1; // scales every torque ceiling
+    // One target per part. Ball joints and the pelvis aim for a WORLD orientation, hinges for an angle.
+    this.targets = rig.parts.map((p) => ({
+      q: new Quaternion().copy(p.q), w: new Vector3(), angle: 0, rate: 0,
+      kp: 200, kd: 28,           // (rad/s²)/rad and (rad/s²)/(rad/s): critically damped when kd = 2√kp
+      cap: MAX_ACC,              // never ask for more angular acceleration than this
+      planted: false,            // part of a leg that is standing on the ground
+    }));
+    this.wantAcc = new Vector3(); // wanted linear acceleration of the whole body's centre of mass …
+    this.pelvisHeight = false;    // … except that the vertical part is about the pelvis while this is true
+    this.contacts = [];           // [{ part, p: world point, f: solved force, load: 0..1, mu }]
+    this._d = new Vector3(); this._cu = new Vector3(); this._cn = new Vector3(); this._w0 = new Vector3(); this.K = new Float64Array(9);
+    // which leg (if any) each part belongs to
+    this.limbs = ['L', 'R'].map((s) => ({ root: rig.byName['thigh' + s], m: 0, c: new Vector3(), h: new Vector3(), g: new Vector3() }));
+    this.limbOf = rig.parts.map((p) => /^(thigh|shin|foot)/.test(p.name) ? this.limbs[p.name.endsWith('L') ? 0 : 1] : null);
+    this.dual = new Float64Array(6); this.trial = new Float64Array(6);
+    this.grad = new Float64Array(6); this.stepv = new Float64Array(6); this.hess = new Float64Array(36);
+    this.com = new Vector3();
+    this.need = { F: new Vector3(), M: new Vector3() };
+    this.got = { F: new Vector3(), M: new Vector3() };
+    // How much we care about each part of the wrench when the feet cannot deliver all of it.
+    this.weights = { Fh: 1, Fv: 1, Mtilt: 0.7, Myaw: 0.7 };
+    this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
+  }
+
+  // World-space inertia × vector
+  #inertia(part, vec, out) {
+    out.copy(vec).applyQuaternion(qb.copy(part.q).conjugate());
+    out.multiply(part.inertia);
+    return out.applyQuaternion(part.q);
+  }
+
+  solve() {
+    const { parts } = this.rig, g = PHYSICS.gravity;
+
+    // 1 ─ wanted accelerations, root → tips
+    for (const p of parts) {
+      const T = this.targets[p.i], A = this.acc[p.i];
+      if (p.type === 'hinge') {
+        const par = parts[p.parentIndex];
+        const axis = t1.copy(X).applyQuaternion(par.q);
+        p.axis = (p.axis ??= new Vector3()).copy(axis);
+        // hinge angle from the relative rotation about X
+        qa.copy(par.q).conjugate().multiply(p.q);
+        p.angle = 2 * Math.atan2(qa.x, qa.w);
+        if (p.angle > Math.PI) p.angle -= 2 * Math.PI; else if (p.angle < -Math.PI) p.angle += 2 * Math.PI;
+        p.rate = t2.copy(p.w).sub(par.w).dot(axis);
+        const acc = clamp(T.kp * (T.angle - p.angle) + T.kd * (T.rate - p.rate), -MAX_ACC, MAX_ACC);
+        A.ang.copy(this.acc[par.i].ang).addScaledVector(axis, acc);
+        A.ang.add(t2.copy(par.w).cross(t3.copy(axis).multiplyScalar(p.rate)));
+      } else {
+        rotationError(T.q, p.q, t1).multiplyScalar(T.kp);
+        A.ang.copy(T.w).sub(p.w).multiplyScalar(T.kd).add(t1).clampLength(0, T.cap);
+      }
+      if (T.planted) A.ang.set(0, 0, 0);
+
+      if (p.parentIndex < 0) A.lin.set(0, 0, 0); // relative to the pelvis for now, shifted below
+      else if (T.planted) A.lin.set(0, 0, 0);
+      else {
+        const par = parts[p.parentIndex], B = this.acc[par.i];
+        // joint acceleration from the parent, then out to this part's centre
+        t1.copy(p.jointPos).sub(par.p);
+        A.lin.copy(B.lin).add(t2.copy(B.ang).cross(t1)).add(t2.copy(par.w).cross(t3.copy(par.w).cross(t1)));
+        t1.copy(p.p).sub(p.jointPos);
+        A.lin.add(t2.copy(A.ang).cross(t1)).add(t2.copy(p.w).cross(t3.copy(p.w).cross(t1)));
+      }
+    }
+
+    // Slide the whole tree so the CENTRE OF MASS gets the wanted acceleration. A leg swinging forward
+    // therefore nudges the hips back a little, exactly as it does in a real walker.
+    let free = 0; const rel = t4.set(0, 0, 0);
+    for (const p of parts) if (!this.targets[p.i].planted) { free += p.mass; rel.addScaledVector(this.acc[p.i].lin, p.mass); }
+    const root = t1.copy(this.wantAcc).multiplyScalar(this.rig.totalMass).sub(rel).multiplyScalar(1 / free);
+    if (this.pelvisHeight) root.y = this.wantAcc.y;
+    for (const p of parts) if (!this.targets[p.i].planted) this.acc[p.i].lin.add(root);
+
+    for (const p of parts) {
+      const A = this.acc[p.i];
+      // Newton + Euler for this part alone
+      A.f.copy(A.lin); A.f.y += g; A.f.multiplyScalar(p.mass);
+      this.#inertia(p, A.ang, A.n);
+      this.#inertia(p, p.w, t1); A.n.add(t2.copy(p.w).cross(t1));
+    }
+
+    // 2 ─ the total push + twist the ground has to supply, about the centre of mass
+    const { F, M } = this.need;
+    F.set(0, 0, 0); M.set(0, 0, 0);
+    for (const p of parts) {
+      const A = this.acc[p.i];
+      F.add(A.f);
+      M.add(A.n).add(t2.copy(p.p).sub(this.com).cross(A.f));
+    }
+
+    // 3 ─ share it between contact points
+    this._share();
+
+    // 3b ─ whatever the feet could NOT supply becomes a small acceleration of the whole body instead of a
+    // violent kick on the pelvis: the body sinks, drifts or leans as one piece and is corrected later.
+    this.#absorbShortfall();
+
+    // 4 ─ sum torques tips → root and hand them to the bodies
+    for (const p of parts) p.torque.set(0, 0, 0);
+    for (let i = parts.length - 1; i > 0; i--) {
+      const p = parts[i], A = this.acc[i];
+      const fs = A.fs.copy(A.f), ts = A.ts.copy(A.n).add(t1.copy(p.p).sub(p.jointPos).cross(A.f));
+      for (const c of this.contacts) if (c.part === p) {
+        fs.sub(c.f);
+        ts.sub(t1.copy(c.p).sub(p.jointPos).cross(c.f));
+      }
+      for (const ch of this.rig.children[i]) {
+        const C = this.acc[ch.i];
+        fs.add(C.fs);
+        ts.add(C.ts).add(t1.copy(ch.jointPos).sub(p.jointPos).cross(C.fs));
+      }
+      // ts is the full torque the joint must carry; muscles only act along free axes
+      const tau = t2.copy(ts);
+      if (p.type === 'hinge') tau.copy(p.axis).multiplyScalar(ts.dot(p.axis));
+      const cap = p.max * this.strength, len = tau.length();
+      if (len > cap) tau.multiplyScalar(cap / len);
+      p.torque.add(tau);
+      parts[p.parentIndex].torque.sub(tau);
+    }
+  }
+
+  // The feet could not supply all of `need`. Newton still has to balance, so the difference shows up as
+  // motion of the UPPER body: it drifts by a0 and rotates by w0, while a swinging leg keeps its course.
+  // This is why the trunk sways a couple of degrees in each step, and why arms and torso "windmill"
+  // when a push is too big for the feet.
+  #absorbShortfall() {
+    const { parts } = this.rig, { need, got, com } = this;
+    let mu = 0, mn = 0;
+    const cu = this._cu.set(0, 0, 0), cn = this._cn.set(0, 0, 0);
+    for (const l of this.limbs) { l.m = 0; l.c.set(0, 0, 0); }
+    for (const p of parts) {
+      if (this.targets[p.i].planted) continue;
+      mn += p.mass; cn.addScaledVector(p.p, p.mass);
+      const l = this.limbOf[p.i];
+      if (l) { l.m += p.mass; l.c.addScaledVector(p.p, p.mass); } else { mu += p.mass; cu.addScaledVector(p.p, p.mass); }
+    }
+    cu.multiplyScalar(1 / mu); cn.multiplyScalar(1 / mn);
+    // inertia of the upper body about its own centre
+    let xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+    for (const p of parts) {
+      if (this.limbOf[p.i]) continue;
+      const x = p.p.x - cu.x, y = p.p.y - cu.y, z = p.p.z - cu.z, k = (p.inertia.x + p.inertia.y + p.inertia.z) / 3;
+      xx += p.mass * (y * y + z * z) + k; yy += p.mass * (x * x + z * z) + k; zz += p.mass * (x * x + y * y) + k;
+      xy -= p.mass * x * y; xz -= p.mass * x * z; yz -= p.mass * y * z;
+    }
+    const K = this.K; K[0] = xx; K[1] = xy; K[2] = xz; K[3] = xy; K[4] = yy; K[5] = yz; K[6] = xz; K[7] = yz; K[8] = zz;
+    const cross2 = (g, h, s) => { // K += s · [ (g·h) I − h gᵀ ]   (the matrix of  g × (w × h))
+      const d = g.dot(h) * s;
+      K[0] += d - s * h.x * g.x; K[1] -= s * h.x * g.y; K[2] -= s * h.x * g.z;
+      K[3] -= s * h.y * g.x; K[4] += d - s * h.y * g.y; K[5] -= s * h.y * g.z;
+      K[6] -= s * h.z * g.x; K[7] -= s * h.z * g.y; K[8] += d - s * h.z * g.z;
+    };
+    const H = t3.set(0, 0, 0), d = t4.copy(cn).sub(com);
+    for (const l of this.limbs) if (l.m) {
+      l.h.copy(l.root.jointPos).sub(cu); H.addScaledVector(l.h, l.m);
+      cross2(l.g.copy(l.c).multiplyScalar(1 / l.m).sub(com), l.h, l.m);
+    }
+    cross2(d, H, -1);
+    const eF = t1.copy(got.F).sub(need.F), eM = t2.copy(got.M).sub(need.M);
+    eM.sub(this._d.copy(d).cross(eF));
+    const w0 = solve3(K, eM, this._w0);
+    const a0 = eF.sub(this._d.copy(w0).cross(H)).multiplyScalar(1 / mn);
+    this.slack = w0.length();
+    for (const p of parts) {
+      if (this.targets[p.i].planted) continue;
+      const A = this.acc[p.i], l = this.limbOf[p.i];
+      A.f.addScaledVector(a0, p.mass);
+      A.f.addScaledVector(this._d.copy(w0).cross(l ? l.h : t2.copy(p.p).sub(cu)), p.mass);
+      if (!l) { this.#inertia(p, w0, t2); A.n.add(t2); }
+    }
+  }
+
+  // Share the wanted push + twist between the contact points.
+  //
+  //   minimise  | wanted − Σ(force, arm × force) |²_W  +  (1/s_k)·|force_k|²      force_k ∈ friction cone
+  //
+  // With only 6 numbers wanted, the dual problem has 6 unknowns however many contacts there are:
+  // Newton's method on y ∈ R⁶ nails it in a handful of cheap iterations (warm-started each tick).
+  // `load` (0..1) fades a foot in at touch-down and out before lift-off without any force jump.
+  _share() {
+    const { F, M } = this.need, W = this.weights, C = this.contacts, y = this.dual, H = this.hess, g = this.grad;
+    const want = [F.x, F.y, F.z, M.x, M.y, M.z];
+    const iw = [1 / W.Fh, 1 / W.Fv, 1 / W.Fh, 1 / W.Mtilt, 1 / W.Myaw, 1 / W.Mtilt];
+    if (!C.length) { y.fill(0); this.got.F.set(0, 0, 0); this.got.M.set(0, 0, 0); return; }
+    for (const c of C) { c.x = c.p.x - this.com.x; c.y = c.p.y - this.com.y; c.z = c.p.z - this.com.z; }
+    const S = 500; // 1 / regularisation
+
+    // value of the dual function; also leaves the contact forces for this y in c.f
+    const evaluate = (yy) => {
+      let phi = 0;
+      for (let i = 0; i < 6; i++) phi += 0.5 * iw[i] * yy[i] * yy[i] - want[i] * yy[i];
+      for (const c of C) {
+        const s = S * c.load, { x, y: h, z, mu } = c;
+        // Aᵀy : how much this point would like to push, given the leftover error y
+        const px = s * (yy[0] + z * yy[4] - h * yy[5]);
+        const pn = s * (yy[1] - z * yy[3] + x * yy[5]);
+        const pz = s * (yy[2] + h * yy[3] - x * yy[4]);
+        const t = Math.hypot(px, pz);
+        if (t <= mu * pn) { c.zone = 1; c.f.set(px, pn, pz); }
+        else if (mu * t <= -pn || s === 0) { c.zone = 0; c.f.set(0, 0, 0); }
+        else { const k = (pn + mu * t) / (1 + mu * mu); c.zone = 2; c.tx = px / t; c.tz = pz / t; c.k = k; c.t = t; c.f.set(mu * k * c.tx, k, mu * k * c.tz); }
+        if (s > 0) phi += c.f.lengthSq() / (2 * s);
+      }
+      return phi;
+    };
+
+    let phi = evaluate(y);
+    for (let it = 0; it < 12; it++) {
+      // gradient = achieved − wanted (+ softness)
+      for (let i = 0; i < 6; i++) g[i] = iw[i] * y[i] - want[i];
+      for (const c of C) {
+        const f = c.f;
+        g[0] += f.x; g[1] += f.y; g[2] += f.z;
+        g[3] += c.y * f.z - c.z * f.y; g[4] += c.z * f.x - c.x * f.z; g[5] += c.x * f.y - c.y * f.x;
+      }
+      let err = 0; for (let i = 0; i < 6; i++) err = Math.max(err, Math.abs(g[i]));
+      if (err < 0.05) break;
+      // Hessian
+      H.fill(0); for (let i = 0; i < 6; i++) H[i * 7] = iw[i];
+      for (const c of C) {
+        if (!c.zone) continue;
+        const s = S * c.load, { x, y: h, z, mu } = c;
+        // rows of A for the (x, n, z) force components
+        const a = [[1, 0, 0, 0, z, -h], [0, 1, 0, -z, 0, x], [0, 0, 1, h, -x, 0]];
+        let D;
+        if (c.zone === 1) D = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+        else {
+          const q = 1 / (1 + mu * mu), r = mu * c.k / c.t, { tx, tz } = c, m2 = q * mu * mu;
+          D = [m2 * tx * tx + r * (1 - tx * tx), q * mu * tx, (m2 - r) * tx * tz,
+            q * mu * tx, q, q * mu * tz,
+            (m2 - r) * tx * tz, q * mu * tz, m2 * tz * tz + r * (1 - tz * tz)];
+        }
+        for (let p = 0; p < 3; p++) for (let q2 = 0; q2 < 3; q2++) {
+          const d = s * D[p * 3 + q2]; if (!d) continue;
+          const ap = a[p], aq = a[q2];
+          for (let i = 0; i < 6; i++) { const e = d * ap[i]; if (e) for (let j = 0; j < 6; j++) H[i * 6 + j] += e * aq[j]; }
+        }
+      }
+      const step = solve6(H, g, this.stepv);
+      // damped Newton: halve until the dual value goes down
+      let a = 1, slope = 0; for (let i = 0; i < 6; i++) slope -= g[i] * step[i];
+      const trial = this.trial;
+      for (let ls = 0; ls < 12; ls++) {
+        for (let i = 0; i < 6; i++) trial[i] = y[i] - a * step[i];
+        const v = evaluate(trial);
+        if (v <= phi + 1e-4 * a * slope + 1e-9 * Math.abs(phi)) { phi = v; break; }
+        a *= 0.5;
+      }
+      y.set(trial);
+    }
+    const G = this.got; G.F.set(0, 0, 0); G.M.set(0, 0, 0);
+    for (const c of C) { G.F.add(c.f); G.M.add(t1.set(c.x, c.y, c.z).cross(c.f)); }
+  }
+}
+
+// 3×3 solve (Cramer)
+function solve3(K, b, out) {
+  const [a, c, d, e, f, g, h, i, j] = K;
+  const A = f * j - g * i, B = g * h - e * j, C = e * i - f * h, det = 1 / (a * A + c * B + d * C);
+  const { x, y, z } = b;
+  return out.set(det * (A * x + (d * i - c * j) * y + (c * g - d * f) * z),
+    det * (B * x + (a * j - d * h) * y + (d * e - a * g) * z),
+    det * (C * x + (c * h - a * i) * y + (a * f - c * e) * z));
+}
+
+// 6×6 symmetric positive definite solve (Cholesky)
+const L6 = new Float64Array(36);
+function solve6(A, b, x) {
+  for (let i = 0; i < 6; i++) for (let j = 0; j <= i; j++) {
+    let s = A[i * 6 + j];
+    for (let k = 0; k < j; k++) s -= L6[i * 6 + k] * L6[j * 6 + k];
+    L6[i * 6 + j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / L6[j * 7];
+  }
+  for (let i = 0; i < 6; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L6[i * 6 + k] * x[k]; x[i] = s / L6[i * 7]; }
+  for (let i = 5; i >= 0; i--) { let s = x[i]; for (let k = i + 1; k < 6; k++) s -= L6[k * 6 + i] * x[k]; x[i] = s / L6[i * 7]; }
+  return x;
+}
