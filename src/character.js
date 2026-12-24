@@ -77,6 +77,7 @@ export class Character {
     this.posture.drive(this.over);
     this.support.apply();
     muscles.solve();
+    this.support.addTorque();
     rig.applyTorques();
   }
 
@@ -109,7 +110,7 @@ export class Character {
   #steer() {
     const { input, dt } = this;
     this.aim = input.aim;
-    this.crouch += clamp((input.crouch ? 1 : 0) - this.crouch, -3.2 * dt, 3.2 * dt);
+    this.crouch += clamp((input.crouch ? 1 : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
     let wish = input.move.length();
     if (this.crouch > 0.3) wish = min(wish, 1.15);
     if (this.aim || input.strafe) wish = min(wish, 0.9);

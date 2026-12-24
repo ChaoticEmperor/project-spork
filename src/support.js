@@ -2,37 +2,54 @@
 // support.js — the optional "hand on the hip".
 //
 // This is the ONLY place where the character is touched by a force that does not come from its own
-// muscles or from the floor. `amount` = 0 (default): fully self-balancing. Raise it while you tune.
-// The get-up skill borrows it for a second, because standing up from the floor unaided needs a
-// planned motion of its own.
+// muscles or from the floor. `amount` = 0 (the default) means fully self-balancing; raise it while you
+// tune. The get-up skill borrows it for about a second (`help`), because standing up from the floor
+// without a hand needs a planned motion of its own.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS } from './config.js';
-import { clamp, euler, rotationError } from './util.js';
+import { clamp, max, euler, rotationError } from './util.js';
 
-const v1 = new Vector3(), v2 = new Vector3(), q = new Quaternion();
+const v1 = new Vector3(), q = new Quaternion(), g = PHYSICS.gravity;
 
 export class HipSupport {
-  constructor(body) { this.b = body; this.amount = 0; this.winch = null; this.force = new Vector3(); this.torque = new Vector3(); this.used = false; }
+  constructor(body) {
+    this.b = body;
+    this.amount = 0;                       // 0..1, the player's slider
+    this.help = 0;                         // 0..1, borrowed by the get-up, fades out by itself
+    this.force = new Vector3(); this.torque = new Vector3();
+    this.active = false;
+  }
 
   apply() {
-    const { b } = this, out = b.muscles.outside;
-    out.F.set(0, 0, 0); out.M.set(0, 0, 0);
-    if (this.used) { b.pelvis.body.resetForces(false); this.used = false; }
-    const k = clamp(this.amount, 0, 1);
-    if (k <= 0.001) return;
+    const { b } = this, k = clamp(max(this.amount, this.help), 0, 1);
+    this.help = max(0, this.help - b.dt / 0.8);
+    if (k < 0.002) { this.release(); return; }
     const m = b.rig.totalMass, P = b.pelvis;
     // spring the hips toward their target height, damp sideways drift, keep the pelvis upright
-    this.force.set(-m * 3 * (b.balance.vel.x - b.vDes.x), clamp(m * (60 * (b.gait.now.h - b.pelvisY) - 10 * P.v.y), 0, m * PHYSICS.gravity), -m * 3 * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
-    rotationError(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), P.q, this.torque).multiplyScalar(500).addScaledVector(P.w, -50).clampLength(0, 260).multiplyScalar(k);
+    this.force.set(-m * 3 * (b.balance.vel.x - b.vDes.x), clamp(m * (50 * (b.gait.hSmooth - b.pelvisY) - 8 * P.v.y + 0.5 * g), 0, m * g), -m * 3 * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
+    this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 500, 50, 260 * k, k);
     this.push();
   }
 
+  // torque that turns the pelvis toward an orientation
+  steer(target, kp, kd, limit, k = 1) {
+    rotationError(target, this.b.pelvis.q, this.torque).multiplyScalar(kp).addScaledVector(this.b.pelvis.w, -kd).multiplyScalar(k).clampLength(0, limit);
+  }
+
+  // hand the wrench to Rapier, and tell the muscles about it so the legs do not push twice
   push() {
     const { b } = this, P = b.pelvis, out = b.muscles.outside;
-    P.body.resetForces(false); P.body.addForce(this.force, true); this.used = true;
+    P.body.resetForces(false); P.body.addForce(this.force, true); this.active = true;
     out.F.copy(this.force);
     out.M.copy(v1.copy(P.p).sub(b.balance.com).cross(this.force)).add(this.torque);
-    this.extraTorque = v2.copy(this.torque);
+  }
+
+  addTorque() { if (this.active) this.b.pelvis.torque.add(this.torque); }
+
+  release() {
+    if (!this.active) return;
+    this.b.pelvis.body.resetForces(false); this.active = false;
+    this.b.muscles.outside.F.set(0, 0, 0); this.b.muscles.outside.M.set(0, 0, 0);
   }
 }

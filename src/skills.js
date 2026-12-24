@@ -149,6 +149,66 @@ export class Fall {
     } else this.#getUp();
   }
 
-  #rise() { this.phase = 'done'; }
-  #getUp() {}
+  // ── getting up ──────────────────────────────────────────────────────────────
+  // Hands and feet gather under the body while the hip support lifts and rights the pelvis; as soon as
+  // both soles carry weight the legs take over and the support fades away.
+  #rise() {
+    const { b } = this, q = b.chest.q;
+    this.phase = 'rise'; this.t = 0;
+    b.heading = 2 * atan2(q.y, q.w);               // the facing that needs the least turning to become upright
+    b.headingRate = 0; b.input.heading = b.heading;
+    b.fwd.set(sin(b.heading), 0, cos(b.heading)); b.left.set(cos(b.heading), 0, -sin(b.heading));
+    this.q0 = b.pelvis.q.clone(); this.c0 = b.chest.q.clone(); this.y0 = b.pelvis.p.y;
+    this.floor = b.terrain.height(b.balance.com.x, b.balance.com.z, b.pelvis.p.y + 0.35, b.pelvis.p.y - 0.12);
+    b.groundY = this.floor;
+    this.spot = v1.copy(b.balance.com).setY(this.floor).clone();
+    b.speed = 0; b.vDes.set(0, 0, 0); b.crouch = 1; b.posture.lean = 0.6;
+    for (const p of b.rig.parts) b.rig.setTone(p, 0, 1.5);
+    for (const L of b.gait.legs) { L.off = null; L.state = 'stance'; }
+    b.gait.running = false; b.gait.pick();
+  }
+
+  #getUp() {
+    const { b } = this, { muscles, rig, gait, support } = b, n = rig.byName, T = muscles.targets;
+    const k = smooth(this.t / 0.75), m = rig.totalMass, P = b.pelvis;
+
+    // the lift: hips up to a deep squat, over the spot where the feet will be
+    const y = this.floor + lerp(this.y0 - this.floor, 0.52, smooth((this.t - 0.12) / 0.7));
+    const over = v1.copy(this.spot).addScaledVector(b.fwd, -0.10).sub(P.p);
+    support.force.set(m * clamp(26 * over.x - 8 * b.balance.vel.x, -5, 5), clamp(m * (60 * (y - P.p.y) - 11 * P.v.y + g * 0.8), 0, m * g * 1.5), m * clamp(26 * over.z - 8 * b.balance.vel.z, -5, 5));
+    const qp = q1.copy(this.q0).slerp(euler(q2, b.heading, 0.35), k);
+    support.steer(qp, 900, 80, 380);
+    support.push();
+
+    muscles.wantAcc.set(0, 0, 0); muscles.contacts.length = 0;
+    const spine = (part, pitch, from) => { const t = T[part.i]; t.q.copy(from).slerp(euler(q2, b.heading, pitch), k); t.w.set(0, 0, 0); t.kp = 90; t.kd = 18; t.cap = 60; t.planted = false; };
+    spine(P, 0.35, this.q0); spine(n.abdomen, 0.5, this.c0); spine(n.chest, 0.62, this.c0);
+    const h = T[n.head.i]; euler(h.q, b.heading, 0.1); h.w.set(0, 0, 0); h.kp = 120 * k + 10; h.kd = 22; h.cap = 80;
+    rig.setTone(n.abdomen, 120, 12); rig.setTone(n.chest, 120, 12);
+
+    // feet gather under the body
+    let down = 0;
+    for (const L of gait.legs) {
+      for (const part of [L.thigh, L.shin, L.foot]) T[part.i].planted = false;
+      const goal = v2.copy(this.spot).addScaledVector(b.left, L.side * 0.12).addScaledVector(b.fwd, -0.03); goal.y = this.floor + ANKLE_H + 0.12 * sin(PI * clamp(this.t / 0.6, 0, 1));
+      hang(b, L, goal.sub(L.thigh.jointPos).clampLength(0.28, 0.84), lerp(4, 14, k), 0.25 * (1 - k));
+      const flat = v3.set(0, 1, 0).applyQuaternion(L.foot.q).y > 0.85;
+      if (L.touch && flat && L.ankle.y - this.floor < 0.13) { down++; for (const c of L.sole) { c.load = clamp((this.t - 0.45) * 3, 0.01, 1); muscles.contacts.push(c); } }
+    }
+    // hands push off the floor, then come up
+    for (const A of b.posture.arms) {
+      const S = A.upper.jointPos, push = 1 - smooth((this.t - 0.55) / 0.35);
+      v2.copy(S).addScaledVector(b.fwd, 0.20).addScaledVector(b.left, A.side * 0.06); v2.y = lerp(S.y - 0.45, this.floor + 0.05, push);
+      b.posture.reach(A, v2, v3.copy(b.fwd).multiplyScalar(-0.6).addScaledVector(b.left, A.side * 0.8), 160, 22);
+    }
+    muscles.solve(); support.addTorque(); rig.applyTorques();
+
+    const up = v3.set(0, 1, 0).applyQuaternion(b.chest.q).y;
+    if ((this.t > 0.8 && down === 2 && up > 0.62 && P.p.y - this.floor > 0.40) || this.t > 2.2) {
+      if (up < 0.4) { this.#limpAgain(); return; }
+      gait.plantBoth(); gait.hSmooth = b.pelvisY = P.p.y - this.floor; gait.hRate = P.v.y;
+      b.setMode('stand'); b.alert = 0.8; support.help = 1; b.events.push({ type: 'up' });
+    }
+  }
+  #limpAgain() { this.phase = 'limp'; this.t = 0; this.still = 0; this.b.support.release(); this.#limp(0.45); }
 }
