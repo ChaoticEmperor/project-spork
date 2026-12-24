@@ -30,7 +30,7 @@ export class Gait {
     this.landIn = 0;                    // seconds until a running foot lands
     this.stepWidth = 0.24;
     this.bias = new Vector3();          // learned drift correction, body axes…
-    this.gain = 0;                      // …and learned "ask for this much more speed than you want"
+    this.gain = WALK.gain0;             // …and learned "ask for this much more speed than you want"
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
     this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
@@ -314,14 +314,13 @@ export class Gait {
     if (this.count > 20) {
       const err = v2.copy(b.vDes).addScaledVector(this.sum, -1 / this.count);
       bias.x = clamp(bias.x + G.learn * clamp(1 - abs(b.headingRate), 0, 1) * err.dot(b.left), -0.2, 0.2);
-      const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd);
-      if (this.running) { // only while the wish is steady: half-way through speeding up, being "too slow" is no mistake
-        if (b.speed < this.asked - 0.15) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (b.speed < this.asked + 0.15 && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
-        this.asked = b.speed;
-      } else if (v > 0.4) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax);     // moving: scale the command…
+      const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
+      if (this.running) {
+        if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+      } else if (v > 0.4) { if (steady) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
-      this.sum.set(0, 0, 0); this.count = 0;
+      this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
     }
   }
 

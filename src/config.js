@@ -107,7 +107,8 @@ export const WALK = {
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
   heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
-  learn: 0.25, gainMax: 0.60,
+  learn: 0.25, gainMax: 0.50, gain0: 0.25,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
+  steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
   armLead: 0,                                  // see RUN
 };
 
@@ -140,10 +141,10 @@ export const RUN = {
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
   legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
-  sideAcc: 2.4, slowAcc: 3, ahead: 1.5,         // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  sideAcc: 2.4, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
-  learn: 0.25, gainMax: 0.50,
+  learn: 0.25, gainMax: 0.50, steady: 0.15,
 };
 
 // Jumping from a run: the last stride comes in lower, then one short strong push
