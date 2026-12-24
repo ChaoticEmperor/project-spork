@@ -109,6 +109,8 @@ export const WALK = {
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
   learn: 0.25, gainMax: 0.50, gain0: 0.25,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
+  fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)
+  hurryAt: 1.2, legHurry: 0.6, legTrail: 0.12, // speeding up to more than this (m/s): how much quicker he may swap feet, and how far the heel-off lets a leg trail beyond its length (m)
   armLead: 0,                                  // see RUN
 };
 
@@ -142,6 +144,7 @@ export const RUN = {
   legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.4, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50, steady: 0.15,

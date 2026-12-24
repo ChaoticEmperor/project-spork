@@ -240,6 +240,13 @@ export class Gait {
     // foot comes down right here, and the standing leg, which is on the correct side, is free to step out.
     const out = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * S.side;
     if (N.state === 'swing' && out > this.G.rushFrom) return 1 + clamp((out - this.G.rushFrom) * 12, 0, this.G.rush);
+    // Speeding up, the body soon leaves the standing foot far behind. Be quick enough to swap feet before that leg is stretched out, or it drags the hips down
+    const go = b.balance.vel.dot(b.fwd);
+    if (N.state === 'swing' && v > this.G.hurryAt && v - go > 0.3) {
+      const up = b.pelvisY - HIP_DROP - ANKLE_H, room = sqrt(max(0.01, (LEG * 0.99) ** 2 - up * up)) + this.G.legTrail - v1.copy(S.thigh.jointPos).sub(S.ankle).dot(b.fwd);
+      const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
+      if (need > hurry) return min(need, 1 + this.G.legHurry);
+    }
     if (hurry > 1.02 || v < 0.25) return hurry;
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
     const aside = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side;            // falling to the side? then step out there now
@@ -673,7 +680,9 @@ export class Gait {
     const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
     T1.q.copy(L.ik.upper); rotationError(L.ik2.upper, L.ik.upper, T1.w).multiplyScalar(1 / dt).clampLength(0, 14);
     T2.angle = L.ik.angle; T2.rate = clamp((L.ik2.angle - L.ik.angle) / dt, -18, 18);
-    T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd; T1.cap = G.capThigh; T2.cap = G.capKnee;
+    T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd;
+    const k = this.running ? 0 : G.fastLegs * clamp((b.balance.vel.dot(b.fwd) - 1.5) / 0.4, 0, 1);   // just out of a run the leg still swings at running speed: it takes a runner's strength to catch it, or it kicks out in front
+    T1.cap = lerp(G.capThigh, RUN.capThigh, k); T2.cap = lerp(G.capKnee, RUN.capKnee, k);
   }
 }
 

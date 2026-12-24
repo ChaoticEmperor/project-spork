@@ -159,7 +159,7 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
-      wish = min(wish, max(this.speed - 0.01, this.balance.vel.dot(this.fwd) + RUN.ahead));             // never ask for much more than the body has reached
+      wish = min(wish, max(this.speed - 0.01, this.balance.vel.dot(this.fwd) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       this.speed += clamp(wish - this.speed, -(fast ? RUN.slowAcc : 4.2) * dt, 2.8 * dt);
       this.vDes.copy(this.fwd).multiplyScalar(this.speed);
     }
