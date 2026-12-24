@@ -5,7 +5,7 @@
 //   · a wanted path for the leg that swings   (thigh / knee / foot targets)
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, WALK, RUN, RUN_FROM, ANKLE, SIZE } from './config.js';
+import { PHYSICS, WALK, RUN, LEAP, RUN_FROM, ANKLE, SIZE } from './config.js';
 import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, hypot, PI, UP, X, yawOf, rotationError, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
@@ -90,7 +90,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
-    if (this.leap) { now.h -= this.leap.armed ? 0.07 : 0; now.duty = max(now.duty, 0.38); } // sink a little before take-off
+    if (this.leap) { now.h -= LEAP.sink; now.duty = max(now.duty, LEAP.duty); }  // come in lower, stay on the ground longer
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = G.yaw;
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
@@ -117,6 +117,19 @@ export class Gait {
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
+  }
+
+  // Drop back into the running cycle while airborne (after a vault): the foremost foot will land first.
+  resumeInAir() {
+    const { legs, b } = this;
+    this.running = true; this.leap = null; b.mode = 'walk'; this.pick();
+    const A = legs[0].ankle.dot(b.fwd) > legs[1].ankle.dot(b.fwd) ? legs[0] : legs[1], d = this.now.duty;
+    this.phase = frac(d + 0.8 * (1 - d) + (A.i ? 0.5 : 0));
+    for (const L of legs) {
+      L.state = 'swing'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); L.s = clamp((L.phase - d) / (1 - d), 0, 1); L.late = 0; L.aimed = false; L.clear = 0;
+      L.landY = ANKLE_H; L.lift.copy(L.ankle); L.path.p.copy(L.ankle); L.path.v.copy(b.balance.vel).setY(0); L.liftYaw = b.heading; L.liftPitch = 0.2;
+    }
+    this.sum.set(0, 0, 0); this.count = 0;
   }
 
   plantBoth() { for (const L of this.legs) { L.state = 'stance'; L.s = 0; } }
@@ -199,7 +212,10 @@ export class Gait {
       L.liftYaw = yawOf(L.foot.q);
     }
     P.a.set(0, 0, 0);
-    if (this.leap && !this.leap.armed) { this.leap = null; this.b.events.push({ type: 'jump' }); }
+    if (this.leap && !this.leap.armed) { // the strong stride is over
+      const vault = this.leap.vault; this.leap = null; this.b.events.push({ type: 'jump' });
+      if (vault) this.b.skills.vault.fly();
+    }
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.clear = 0; L.landY = ANKLE_H;
     L.lift.copy(P.p);
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
@@ -210,6 +226,7 @@ export class Gait {
     const { b, G, bias } = this;
     L.state = 'stance'; L.s = 0; L.air = 0;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
+    if (b.skills.vault.pending) b.skills.vault.approach(L);
     if (this.leap?.armed && this.running) this.leap.armed = false;       // this is the stance that throws us up
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
@@ -376,8 +393,10 @@ export class Gait {
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), G.brake);
       p.addScaledVector(b.left, L.side * W * 0.5);
+      if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
+    if (b.skills.vault.pending) b.skills.vault.adjustStride(p, now.step);  // like a hurdler: shorten or stretch to hit the mark
     // do not tangle the legs (a long step may land slightly across the midline, as people do in a turn)
     if (other.state !== 'swing') {
       const lat = v4.copy(p).sub(other.ankle).dot(b.left) * L.side, apart = abs(v4.dot(b.fwd));
@@ -393,6 +412,7 @@ export class Gait {
   }
 
   #swing(L, Tsw, Tst) {
+    if (this.leap?.vault) return this.b.skills.vault.kneeUp(L);
     const { now, G, b } = this, other = this.legs[1 - L.i];
     const flight = this.running && other.state === 'swing';
     let tr = (1 - L.s) * Tsw;

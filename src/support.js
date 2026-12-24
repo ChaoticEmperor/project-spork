@@ -17,13 +17,21 @@ export class HipSupport {
     this.b = body;
     this.amount = 0;                       // 0..1, the player's slider
     this.help = 0;                         // 0..1, borrowed by the get-up, fades out by itself
+    this.steady = 0;                       // seconds of trunk-righting torque left (after a vault)
     this.force = new Vector3(); this.torque = new Vector3();
     this.active = false;
   }
 
   apply() {
+    if (this.spotting) { this.spotting = false; return; }   // a skill has already set this tick's wrench
     const { b } = this, k = clamp(max(this.amount, this.help), 0, 1);
     this.help = max(0, this.help - b.dt / 0.8);
+    if (this.steady > 0) {
+      this.steady -= b.dt;
+      this.force.set(0, 0, 0);
+      this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 420, 55, 260 * clamp(this.steady * 5, 0, 1));
+      this.push(); return;
+    }
     if (k < 0.002) { this.release(); return; }
     const m = b.rig.totalMass, P = b.pelvis;
     // spring the hips toward their target height, damp sideways drift, keep the pelvis upright

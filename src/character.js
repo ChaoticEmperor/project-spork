@@ -70,7 +70,7 @@ export class Character {
     this.#steer();
     this.#decide();
     if (this.mode === 'stand') gait.stand();
-    else if (this.mode === 'walk') gait.drive();
+    else if (this.mode === 'walk') { gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); }
     else this.skills[this.mode].tick();
     if (this.mode === 'fall') return;
 
@@ -102,7 +102,7 @@ export class Character {
     // past the point of no return → let go
     if (this.mode !== 'fall') {
       const low = this.mode === 'vault' || this.mode === 'jump' ? -1 : 0.42;
-      if (up.y < 0.42 || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
+      if (up.y < (this.mode === 'vault' ? 0.05 : 0.42) || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
     }
   }
 

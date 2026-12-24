@@ -46,20 +46,21 @@ const set = (x) => space.forEach(([o, k, lo, hi], i) => { o[k] = lo + (hi - lo) 
 if (!isMainThread) {
   const { makeSim, run, fallen, Vector3 } = await import('./harness.mjs');
   const go = (i, v, h) => { i.heading = h; i.move.set(Math.sin(h) * v, 0, Math.cos(h) * v); };
-  const push = (sim, x, z) => sim.brain.chest.body.applyImpulse({ x, y: 0, z }, true);
+  const push = (sim, x, z) => sim.brain.push({ x, y: 0, z });
   const S = {
     run: [
-      [7, 2.6, (t, i) => go(i, 2.6, 0)], [7, 3.6, (t, i) => go(i, 3.6, 0)], [7, 4.6, (t, i) => go(i, 4.6, 0)], [7, 5.6, (t, i) => go(i, 5.6, 0)],
-      [7, 3.0, (t, i) => go(i, 3.0, t < 3.1 ? 0 : 1.57)], [7, 3.4, (t, i) => go(i, 3.4, t < 2.5 ? 0 : (t - 2.5) * -0.55)],
-      [9, null, (t, i) => go(i, t < 2 ? 1.2 : t < 6 ? 3.4 : 1.2, 0)], [8, null, (t, i) => go(i, t % 4 < 2.7 ? 3.4 : 0, 0)],
-      [7, 3.2, (t, i, s, n) => { go(i, 3.2, 0); if (n === 720) push(s, 22, 0); if (n === 1070) push(s, -22, 0); if (n === 1400) push(s, 0, -22); }],
+      [7, 2.5, (t, i) => go(i, 2.5, 0)], [7, 3.4, (t, i) => go(i, 3.4, 0)], [7, 4.4, (t, i) => go(i, 4.4, 0)], [7, 5.4, (t, i) => go(i, 5.4, 0)],
+      [6.5, 3.0, (t, i) => go(i, 3.0, t < 2.6 ? 0 : 1.57)], [6.5, null, (t, i) => go(i, 3.2, t < 2.6 ? 0 : -3.1)], [7, 3.4, (t, i) => go(i, 3.4, t < 2.5 ? 0 : (t - 2.5) * -0.6)],
+      [9, null, (t, i) => go(i, t < 2 ? 1.2 : t < 5.5 ? 3.4 : 1.2, 0)], [8, null, (t, i) => go(i, t % 4 < 2.7 ? 3.6 : 0, 0)],
+      [7, 3.2, (t, i, s, n) => { go(i, 3.2, 0); if (n === 720) push(s, 26, 0); if (n === 1070) push(s, -26, 0); if (n === 1400) push(s, 0, -24); }],
+      [7, null, (t, i, s, n) => { go(i, 3.4, 0); if (n === 640 || n === 1130) i.jump = true; }],
     ],
     walk: [
-      [7, 0.5, (t, i) => go(i, 0.5, 0)], [7, 1.0, (t, i) => go(i, 1.0, 0)], [7, 1.4, (t, i) => go(i, 1.4, 0)], [7, 1.8, (t, i) => go(i, 1.8, 0)],
-      [7, 1.3, (t, i) => go(i, 1.3, t < 2.4 ? 0 : -1.57)], [7, 1.4, (t, i) => go(i, 1.4, t < 2 ? 0 : (t - 2) * 1.0)],
-      [8, null, (t, i) => go(i, t % 3 < 1.9 ? 1.5 : 0, 0)],
-      [7, 1.2, (t, i, s, n) => { go(i, 1.2, 0); if (n === 600) push(s, 24, 0); if (n === 1000) push(s, -24, 0); if (n === 1350) push(s, 0, 24); }],
-      [7, null, (t, i, s, n) => { go(i, 0, 0); if (n === 300) push(s, 30, 0); if (n === 800) push(s, 0, 32); if (n === 1200) push(s, 0, -30); }],
+      [6, 0.5, (t, i) => go(i, 0.5, 0)], [7, 1.0, (t, i) => go(i, 1.0, 0)], [7, 1.4, (t, i) => go(i, 1.4, 0)], [7, 1.8, (t, i) => go(i, 1.8, 0)],
+      [6.5, null, (t, i) => go(i, 1.4, t < 2.2 ? 0 : -3.1)], [7, 1.4, (t, i) => go(i, 1.4, t < 2 ? 0 : (t - 2) * 1.0)], [6, null, (t, i) => go(i, 0, t < 0.5 ? 0 : t < 3.2 ? 3 : 0.3)],
+      [8, null, (t, i) => go(i, t % 3 < 1.9 ? 1.5 : 0, 0)], [7, null, (t, i) => { i.strafe = true; i.heading = 0; i.move.set(t < 3.5 ? 0.8 : -0.8, 0, 0); }],
+      [7, 1.2, (t, i, s, n) => { go(i, 1.2, 0); if (n === 600) push(s, 32, 0); if (n === 1000) push(s, -32, 0); if (n === 1350) push(s, 0, 32); }],
+      [7, null, (t, i, s, n) => { go(i, 0, 0); if (n === 300) push(s, 45, 0); if (n === 800) push(s, 0, 48); if (n === 1200) push(s, -30, -36); }],
     ],
   }[mode];
   const up = new Vector3();
@@ -72,7 +73,7 @@ if (!isMainThread) {
         const t = b.time - t0; f(t, b.input, sim, n); b.tick(); sim.world.step();
         if (n % 8 === 0) {
           if (fallen(sim)) { fell = t; break; }
-          up.set(0, 1, 0).applyQuaternion(b.chest.q); const p = up.dot(b.fwd) - b.gait.lean, r = up.dot(b.left); tilt += p * p + 1.5 * r * r;
+          up.set(0, 1, 0).applyQuaternion(b.chest.q); const p = up.dot(b.fwd) - b.gait.now.lean, r = up.dot(b.left); tilt += p * p + 1.5 * r * r;
           for (const q of sim.rig.parts) tq += q.torque.lengthSq(); vz += (b.pelvis.v.y) ** 2; k++;
           if (vref && t > 2.2) { ve += (b.balance.vel.dot(b.fwd) - vref) ** 2 + 0.5 * b.balance.vel.dot(b.left) ** 2; vn++; }
         }
