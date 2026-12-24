@@ -101,9 +101,9 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.274, h: 0.926, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
-    { v: 3.4, step: 0.348, duty: 0.313, lift: 0.258, h: 0.946, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.268, duty: 0.323, lift: 0.411, h: 0.961, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
+    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.274, h: 0.876, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.348, duty: 0.313, lift: 0.258, h: 0.896, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.268, duty: 0.323, lift: 0.411, h: 0.911, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
   width: [0.081, 0.119],
   legKp: 1043, legKd: 69.6, capThigh: 256, capKnee: 612,
@@ -112,9 +112,10 @@ export const RUN = {
   push: 1, tilt: 2.286, yaw: 1.04,
   copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.05,
   land: 0.603, soonest: 0.05, reach: 0.658,
-  footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, airLegs: 0, heel: 0.607,
+  footAcc: 52.4, footAccV: 4.356, airAcc: 25, airLegs: 0, heel: 0.607,
   half: 0.566, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
   crossShort: -0.02, crossLong: -0.003,
+  legInertia: 1, heelFrom: 0.5, heelTime: 0.2, toeEdge: 0.19, legMax: 0.83, heelKp: 900, heelKd: 60, tip: 1,
   learn: 0.25, gainMax: 0.50,
 };
 

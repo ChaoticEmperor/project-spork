@@ -32,6 +32,7 @@ export class Muscles {
       kp: 200, kd: 28,           // (rad/s²)/rad and (rad/s²)/(rad/s): critically damped when kd = 2√kp
       cap: MAX_ACC,              // never ask for more angular acceleration than this
       planted: false,            // part of a leg that is standing on the ground
+      tip: 0, pivot: new Vector3(), // a standing foot that rolls over its toes: how free it is (0..1) and the point it turns about
     }));
     this.wantAcc = new Vector3(); // wanted linear acceleration of the whole body's centre of mass …
     this.pelvisHeight = false;    // … except that the vertical part is about the pelvis while this is true
@@ -40,11 +41,12 @@ export class Muscles {
     this._d = new Vector3(); this._cu = new Vector3(); this._cn = new Vector3(); this._w0 = new Vector3(); this.K = new Float64Array(9);
     this._e = new Vector3(); this._r = new Vector3(); this._g = new Vector3(); this._a = new Vector3(); this._w1 = new Vector3(); this.K2 = new Float64Array(9);
     // which leg (if any) each part belongs to
-    this.limbs = ['L', 'R'].map((s) => ({ root: rig.byName['thigh' + s], m: 0, c: new Vector3(), h: new Vector3(), g: new Vector3() }));
+    this.limbs = ['L', 'R'].map((s) => ({ root: rig.byName['thigh' + s], m: 0, c: new Vector3(), h: new Vector3(), g: new Vector3(), sum: new Vector3() }));
     this.limbOf = rig.parts.map((p) => /^(thigh|shin|foot)/.test(p.name) ? this.limbs[p.name.endsWith('L') ? 0 : 1] : null);
     this.dual = new Float64Array(6); this.trial = new Float64Array(6);
     this.grad = new Float64Array(6); this.stepv = new Float64Array(6); this.hess = new Float64Array(36);
     this.com = new Vector3();
+    for (const k of ['_n', '_r0', '_r1', '_r2', '_a1', '_c1', '_c2', '_ch', '_ea']) this[k] = new Vector3();
     this.outside = { F: new Vector3(), M: new Vector3() }; // wrench about the centre of mass from the hip support
     this.effort = { F: new Vector3(), M: new Vector3() };  // what our own hands are pushing against right now
     this.need = { F: new Vector3(), M: new Vector3() };
@@ -52,6 +54,8 @@ export class Muscles {
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
     this.weights = { Fh: 1, Fv: 1, Mtilt: 2, Myaw: 1 };
     this.legShare = 0;            // in the air: how much of the leftover spin the legs take instead of the trunk
+    this.minBend = 0.03;
+    this.legInertia = 0;          // 0..1: how much of a standing leg's own inertia the plan includes
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
 
@@ -105,6 +109,7 @@ export class Muscles {
     const root = t1.copy(this.wantAcc).multiplyScalar(this.rig.totalMass).sub(rel).multiplyScalar(1 / free);
     if (this.pelvisHeight) root.y = this.wantAcc.y;
     for (const p of parts) if (!this.targets[p.i].planted) this.acc[p.i].lin.add(root);
+    if (this.legInertia > 0) this.#standingLegs(free);
 
     for (const p of parts) {
       const A = this.acc[p.i];
@@ -154,6 +159,44 @@ export class Muscles {
       if (len > cap) tau.multiplyScalar(cap / len);
       p.torque.add(tau);
       parts[p.parentIndex].torque.sub(tau);
+    }
+  }
+
+  // A standing leg is not dead weight: ankle fixed, hip moving, so thigh and shin are flung along with the body.
+  // At a run that costs as much as a third of the push. Which accelerations fit "hip goes there, ankle stays"?
+  // One unknown spin per bone; look along the shin and the thigh's drops out, and the other way round.
+  // The leg's share changes what is left for the rest of the body, so go round a few times.
+  #standingLegs(free) {
+    const { parts } = this.rig, P = parts[0], B = this.acc[0], n = this._n, r0 = this._r0, r1 = this._r1, r2 = this._r2, a = this._a1, c1 = this._c1, c2 = this._c2, e = this._ea;
+    for (const l of this.limbs) l.sum.set(0, 0, 0);
+    for (let it = 0; it < 3; it++) {
+      const change = this._ch.set(0, 0, 0);
+      for (const l of this.limbs) {
+        const T = l.root, S = this.rig.children[T.i][0], F = this.rig.children[S.i][0], A = this.acc[T.i], C = this.acc[S.i], D = this.acc[F.i], G = this.targets[F.i];
+        if (!this.targets[T.i].planted) continue;
+        n.copy(X).applyQuaternion(T.q);
+        r1.copy(S.jointPos).sub(T.jointPos); r2.copy(F.jointPos).sub(S.jointPos);
+        r0.copy(T.jointPos).sub(P.p);
+        a.copy(B.lin).add(t2.copy(B.ang).cross(r0)).add(t2.copy(P.w).cross(t3.copy(P.w).cross(r0)));   // the hip joint
+        c1.copy(T.w).cross(t3.copy(T.w).cross(r1)); c2.copy(S.w).cross(t3.copy(S.w).cross(r2));
+        e.set(0, 0, 0); D.ang.set(0, 0, 0); D.lin.set(0, 0, 0);
+        if (G.tip > 0) { // the heel is coming up: the foot turns about its toes and takes the ankle along
+          const x = clamp(G.kp * rotationError(G.q, F.q, t1).dot(n) + G.kd * (G.w.dot(n) - F.w.dot(n)), -G.cap, G.cap) * G.tip;
+          D.ang.copy(n).multiplyScalar(x);
+          t1.copy(F.jointPos).sub(G.pivot); e.copy(D.ang).cross(t1).add(t2.copy(F.w).cross(t3.copy(F.w).cross(t1)));
+          t1.copy(F.p).sub(G.pivot); D.lin.copy(D.ang).cross(t1).add(t2.copy(F.w).cross(t3.copy(F.w).cross(t1)));
+        }
+        const bend = Math.max(this.minBend, n.dot(t2.copy(r1).cross(r2))), k = this.legInertia; t3.copy(a).add(c1).add(c2).sub(e);
+        const x1 = clamp(-t3.dot(r2) / bend, -300, 300), x2 = clamp(t3.dot(r1) / bend, -300, 300);
+        A.ang.copy(n).multiplyScalar(x1 * k); C.ang.copy(n).multiplyScalar(x2 * k);
+        // centres of thigh and shin, measured from the hip and from the ankle
+        t1.copy(T.p).sub(T.jointPos); A.lin.copy(a).add(t2.copy(n).multiplyScalar(x1).cross(t1)).add(t2.copy(T.w).cross(t3.copy(T.w).cross(t1))).multiplyScalar(k);
+        t1.copy(S.p).sub(F.jointPos); C.lin.copy(n).multiplyScalar(x2).cross(t1).add(t2.copy(S.w).cross(t3.copy(S.w).cross(t1))).add(e).multiplyScalar(k);
+        t1.copy(A.lin).multiplyScalar(T.mass).addScaledVector(C.lin, S.mass).addScaledVector(D.lin, F.mass);
+        change.add(t1).sub(l.sum); l.sum.copy(t1);
+      }
+      change.multiplyScalar(-1 / free);
+      for (const p of parts) if (!this.targets[p.i].planted) this.acc[p.i].lin.add(change);
     }
   }
 

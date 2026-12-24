@@ -287,6 +287,7 @@ export class Gait {
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
     const acc = muscles.wantAcc.set(0, 0, 0);
+    muscles.legInertia = this.running ? G.legInertia : 0;
     muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / 0.12) : 0;
 
     if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
@@ -336,12 +337,22 @@ export class Gait {
     const load = this.running || other?.state !== 'toeoff' ? 1 : smooth(0.1 + 0.9 * other.u);
     for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
     q1.setFromAxisAngle(UP, yawOf(L.foot.q));
+    const T = muscles.targets[L.foot.i]; T.tip = 0;
     if (this.running) { // the heel leaves the ground well before the toes do
-      const u = L.phase / now.duty, peel = G.heel * smooth((u - 0.5) / 0.5);
-      if (peel > 0) {
-        q1.multiply(q2.setFromAxisAngle(X, peel));
-        for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((u - 0.45) / 0.2));
-      }
+      const u = L.phase / now.duty, off = smooth((u - G.heelFrom + 0.05) / G.heelTime), was = L.peel;
+      if (off > 0) {
+        T.pivot.set(0, -ANKLE_H, G.toeEdge).applyQuaternion(L.foot.q).add(L.ankle);                     // the edge the foot tips over
+        // on time, and in any case before the leg runs out of length
+        const d = v1.copy(L.thigh.jointPos).sub(T.pivot), up = d.y, ahead = d.dot(b.fwd), D2 = up * up + ahead * ahead, R2 = G.toeEdge ** 2 + ANKLE_H ** 2, R = sqrt(R2);
+        const need = PI - Math.atan2(ANKLE_H, G.toeEdge) - Math.atan2(up, ahead) - Math.acos(clamp((R2 + D2 - G.legMax ** 2) / (2 * R * sqrt(D2)), -1, 1));
+        L.peel = clamp(max(G.heel * smooth((u - G.heelFrom) / (1 - G.heelFrom)), need), 0, 1.1); L.why = need;
+        q1.multiply(q2.setFromAxisAngle(X, L.peel));
+        T.q.copy(q1); T.w.copy(b.left).multiplyScalar(clamp((L.peel - was) / dt, -12, 12)); T.kp = G.heelKp; T.kd = G.heelKd; T.cap = 400; T.tip = off * G.tip;
+        for (const c of L.sole) {
+          if (c.sz < 0) c.load = max(0.001, 1 - off);
+          else c.p.set(c.sx * SOLE.half, -ANKLE_H, lerp(SOLE.toe, G.toeEdge, off)).applyQuaternion(L.foot.q).add(L.ankle);
+        }
+      } else L.peel = 0;
     }
     rig.holdWorld(L.foot, q1, ANKLE.stiffness, ANKLE.damping);            // glue the sole flat with an implicit spring
     // hip and foot fix where the knee CAN be; this spring picks "pointing forward" out of that circle
