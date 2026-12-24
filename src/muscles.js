@@ -20,6 +20,7 @@ const qa = new Quaternion(), qb = new Quaternion();
 const X = new Vector3(1, 0, 0);
 const TWIST = 0.07;  // m: twisting grip of each contact patch, relative to its sliding grip
 const MAX_ACC = 500; // rad/s² — no limb is ever asked to snap harder than this
+const SPIN_RATE = 15; // 1/s: how fast the spin is brought to its goal during a take-off
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class Muscles {
@@ -55,6 +56,9 @@ export class Muscles {
     this.weights = { Fh: 1, Fv: 1, Mtilt: 2, Myaw: 1 };
     this.legShare = 0;            // in the air: how much of the leftover spin the legs take instead of the trunk
     this.legInertia = 0;          // 0..1: how much of a standing leg's own inertia the plan includes
+    this.spin = new Vector3();    // spin (angular momentum) of the whole body about its centre of mass
+    this.spinGoal = new Vector3(); this.spinHold = 0; // 0..1: ask the ground for this spin instead of for a steady trunk
+    this.ask = { F: this.need.F, M: new Vector3() };  // what we ask of the feet: `need`, except for the spin goal
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
 
@@ -130,6 +134,11 @@ export class Muscles {
     // an outside helper (the optional hip support) already carries part of it
     F.sub(this.outside.F).sub(this.effort.F); M.sub(this.outside.M).sub(this.effort.M);
 
+    // About to take off? Then the ground must give us the right spin NOW: in the air nothing can change it any more.
+    this.ask.M.copy(M);
+    if (this.spinHold > 0) this.ask.M.lerp(this.#spin().sub(this.spinGoal).multiplyScalar(-SPIN_RATE), this.spinHold);
+    this.spinHold = 0;            // (has to be asked for again every tick)
+
     // 3 ─ share it between contact points
     this._share();
 
@@ -198,6 +207,14 @@ export class Muscles {
       change.multiplyScalar(-1 / free);
       for (const p of parts) if (!this.targets[p.i].planted) this.acc[p.i].lin.add(change);
     }
+  }
+
+  // Spin of the whole body: every part flying around the centre of mass plus every part turning on the spot
+  #spin() {
+    const L = this.spin.set(0, 0, 0), V = t3.set(0, 0, 0);
+    for (const p of this.rig.parts) V.addScaledVector(p.v, p.mass / this.rig.totalMass);
+    for (const p of this.rig.parts) L.add(t1.copy(p.p).sub(this.com).cross(t2.copy(p.v).sub(V)).multiplyScalar(p.mass)).add(this.#inertia(p, p.w, t1));
+    return t4.copy(L);
   }
 
   // The feet could not supply all of `need`. Newton still has to balance, so the difference shows up as
@@ -285,7 +302,7 @@ export class Muscles {
   // Newton's method on y ∈ R⁶ nails it in a handful of cheap iterations (warm-started each tick).
   // `load` (0..1) fades a foot in at touch-down and out before lift-off without any force jump.
   _share() {
-    const { F, M } = this.need, W = this.weights, C = this.contacts, y = this.dual, H = this.hess, g = this.grad;
+    const { F, M } = this.ask, W = this.weights, C = this.contacts, y = this.dual, H = this.hess, g = this.grad;
     const want = [F.x, F.y, F.z, M.x, M.y, M.z];
     const iw = [1 / W.Fh, 1 / W.Fv, 1 / W.Fh, 1 / W.Mtilt, 1 / W.Myaw, 1 / W.Mtilt];
     if (!C.length) { y.fill(0); this.got.F.set(0, 0, 0); this.got.M.set(0, 0, 0); return; }

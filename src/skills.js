@@ -13,25 +13,11 @@ const q1 = new Quaternion(), q2 = new Quaternion();
 
 const fallTime = (y, vy, land) => (vy + sqrt(max(0, vy * vy + 2 * g * (y - land)))) / g; // seconds until height `land`
 
-// Hang a leg in the air: move the ankle toward `rel` (offset from the hip) along a soft path
-function hang(b, L, rel, rate, pitch = 0) {
-  const P = L.path, hip = L.thigh.jointPos;
-  if (L.state !== 'swing') { L.state = 'swing'; L.s = 0.5; P.p.copy(L.ankle); P.v.set(0, 0, 0); L.pitch = pitch; L.off = v4.copy(L.ankle).sub(hip).clone(); }
-  L.off ??= L.ankle.clone().sub(hip);
-  const old = v3.copy(P.p);
-  L.off.lerp(rel, 1 - exp(-dt * rate));
-  P.p.copy(hip).add(L.off);
-  P.v.copy(P.p).sub(old).multiplyScalar(1 / dt).clampLength(0, 12);
-  b.gait.aimLeg(L);
-  const T = b.muscles.targets[L.foot.i];
-  euler(T.q, b.heading, pitch); T.w.set(0, 0, 0); T.kp = 700; T.kd = 50;
-}
-
 // ── JUMP ─────────────────────────────────────────────────────────────────────
 // Standing: sink, push with both legs, tuck, reach for the floor, absorb.
 // Moving: one stronger stride ("leap") — the next push simply carries a higher take-off speed.
 export class Jump {
-  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.3; this.vault = null; }
+  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.2; this.fold = -6; this.vault = null; }
 
   start(up = 2.7) {
     const { b } = this;
@@ -78,6 +64,7 @@ export class Jump {
         b.rig.holdWorld(L.foot, euler(q1, yawOf(L.foot.q), 0.7 * smooth((k - 0.6) / 0.4)), 220, 5);
         for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((k - 0.45) / 0.3));
       }
+      gait.aimSpin(k, this.up, this.fold);
       over.lean = lerp(0.5, this.straight, k); over.kp = 170; over.kd = 26; over.cap = 110;
       over.arms = (A, P) => { P.arm(A, lerp(0.9, -2.2, smooth(k * 1.15)), 0.12, 0.35, 300, 32); return true; };
       if (b.pelvisY > 1.0 || b.pelvis.v.y > this.up || inAir || this.t > 0.45) {
@@ -95,7 +82,7 @@ export class Jump {
         b.rig.setTone(L.foot, 0, 0.5); b.rig.setTone(L.thigh, 0, 1);
         v1.set(0, lerp(this.hang, -0.80, k), 0).addScaledVector(b.left, L.side * lerp(0.02, 0.03, k))
           .addScaledVector(b.fwd, lerp(this.tuck, -0.02, k)).addScaledVector(vel, k * 0.13);
-        hang(b, L, v1, lerp(14, 22, k), lerp(0.35, -0.02, k));
+        gait.hang(L, v1, lerp(14, 22, k), lerp(0.35, -0.02, k));
       }
       over.lean = lerp(0.25, 0.12, k);
       over.arms = (A, P) => { P.arm(A, lerp(-1.5, -0.5, k), 0.55, 0.5, 160, 22); return true; };
@@ -189,13 +176,13 @@ export class Vault {
     if (!b.gait.running || D - stride * 1.1 > this.mark - 0.25) return;      // one more stride fits in
     this.pending = false; this.t = 0;
     if (D < 0.35) return;                                                   // too late, brace yourself
-    b.gait.leap = { v: this.#lift(this.o), armed: false, vault: true };
+    b.gait.leap = { v: this.#lift(this.o), time: 0.29, armed: false, vault: true };
     this.r0 = min(this.gap(b.pelvis.p), 1.7); this.y0 = b.pelvis.p.y; this.hop = false;
     for (const h of this.hands) h.done = false;
   }
 
   // take-off stance: the free knee drives up while the hands go for the top
-  kneeUp(L) { hang(this.b, L, v1.set(0, -0.32, 0).addScaledVector(this.dir, 0.24), 18, 0.1); }
+  kneeUp(L) { this.b.gait.hang(L, v1.set(0, -0.32, 0).addScaledVector(this.dir, 0.24), 18, 0.1); }
   reachOut() {
     const { over } = this.b;
     over.lean = 0.25;
@@ -254,7 +241,7 @@ export class Vault {
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false;
       for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; }
       rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1);
-      hang(b, L, v1.set(0, -0.27, 0).addScaledVector(this.dir, 0.12), 17, 0);
+      gait.hang(L, v1.set(0, -0.27, 0).addScaledVector(this.dir, 0.12), 17, 0);
     }
     const feetPast = min(...gait.legs.map((L) => -this.gap(L.ankle) - o.depth));
     if ((past > 0.12 && feetPast > 0.05) || this.t > 1.5) this.#handOver(vx);
@@ -431,7 +418,7 @@ export class Fall {
     for (const L of gait.legs) {
       for (const part of [L.thigh, L.shin, L.foot]) T[part.i].planted = false;
       const goal = v2.copy(this.spot).addScaledVector(b.left, L.side * 0.12).addScaledVector(b.fwd, -0.03); goal.y = this.floor + ANKLE_H + 0.12 * sin(PI * clamp(this.t / 0.6, 0, 1));
-      hang(b, L, goal.sub(L.thigh.jointPos).clampLength(0.28, 0.84), lerp(4, 14, k), 0.25 * (1 - k));
+      gait.hang(L, goal.sub(L.thigh.jointPos).clampLength(0.28, 0.84), lerp(4, 14, k), 0.25 * (1 - k));
       const flat = v3.set(0, 1, 0).applyQuaternion(L.foot.q).y > 0.85;
       if (L.touch && flat && L.ankle.y - this.floor < 0.13) { down++; for (const c of L.sole) { c.load = clamp((this.t - 0.45) * 3, 0.01, 1); muscles.contacts.push(c); } }
     }

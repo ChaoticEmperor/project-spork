@@ -130,8 +130,16 @@ export const RUN = {
   learn: 0.25, gainMax: 0.50,
 };
 
-// The stride before a running jump: hips lower, foot planted further ahead, a little longer on the ground
-export const LEAP = { sink: 0.10, plant: 0.12, duty: 0.42, tilt: 8 };
+// Jumping from a run: the last stride comes in lower, then one short strong push
+export const LEAP = {
+  sink: 0.10, plant: -0.08, width: 0.2,        // hips lower by, foot this much further ahead, and nearly under the middle (share of the step width)
+  ahead: 0.057,                                // s of travel the foot must be in front, or the jump waits for the next step
+  time: 0.22, full: 0.995, heel: 0.8,          // length of the push (s); it ends early once the leg is this straight; heel-off angle
+  tilt: 8, yaw: 8,                             // how much the spin at take-off matters compared with the push
+  inertia: 7, lean: 0.1, fold: 4,              // spin to leave with: kg·m² that turn, wanted chest lean at landing, extra for the folding legs
+  from: 0.3, till: 0.7,                        // part of the push in which the spin goal takes over from "chest steady"
+  trail: { back: 0.45, down: 0.52 },           // where the push-off foot hangs in the air, seen from the hip (m)
+};
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
