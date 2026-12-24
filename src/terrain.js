@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // terrain.js — the character's eyes: a few short rays that find footholds, things to step over and
-// things to vault.
+// things to vault. Footsteps are planned on what is fixed; loose things (crates, balls) get kicked aside.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
 import { GROUPS, SIZE } from './config.js';
-import { clamp, max, abs } from './util.js';
+import { clamp, max, abs, sqrt } from './util.js';
 
 const STEP_UP = 0.42, EASY = 0.24, LOOK = 0.80;  // higher than STEP_UP is a wall, not a step
 const v = new Vector3();
@@ -18,23 +18,23 @@ export class Terrain {
   }
 
   // Height of the first surface below `fromY`
-  height(x, z, fromY, fallback = 0) {
+  height(x, z, fromY, fallback = 0, what = GROUPS.onlyWorld) {
     const r = this.down; r.origin.x = x; r.origin.y = fromY; r.origin.z = z;
-    const hit = this.world.castRay(r, 6, true, undefined, GROUPS.onlyWorld);
+    const hit = this.world.castRay(r, 6, true, undefined, what);
     return hit ? fromY - hit.timeOfImpact : fallback;
   }
 
   // Floor height for a planned step. May slide `p` along the walking direction so the whole sole lands on
   // one level (stairs!).
   foothold(p, b, L) {
-    const base = b.groundY, from = base + LOOK, H = (d) => this.height(p.x + b.fwd.x * d, p.z + b.fwd.z * d, from, base - 0.6);
+    const base = b.groundY, from = base + LOOK, H = (d) => this.height(p.x + b.fwd.x * d, p.z + b.fwd.z * d, from, base - 0.6, GROUPS.fixed);
     if ((this.tick++ & 7) < 2 || L.nudge === undefined || !L.aimed) {
       L.nudge = this.#levelSpot(H, base);
     }
     p.addScaledVector(b.fwd, L.nudge);
     let y = H(0);
     if (y < base - 0.3 && L.side) for (const s of [-0.12, -0.24, -0.36]) {  // about to step off a ledge? stay on it if we can
-      const e = this.height(p.x + b.left.x * L.side * s, p.z + b.left.z * L.side * s, from, base - 0.6);
+      const e = this.height(p.x + b.left.x * L.side * s, p.z + b.left.z * L.side * s, from, base - 0.6, GROUPS.fixed);
       if (e > base - 0.3) { p.addScaledVector(b.left, L.side * s); y = e; break; }
     }
     return y > base + STEP_UP ? base : max(y, base - 0.5);
@@ -45,10 +45,10 @@ export class Terrain {
     const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
       const c = at(i);
       for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c) > 0.035) return false;
-      return true;
+      return at(i + 4) - c < 0.10;                               // …and room for the toe tips: jammed against the next stair, a foot never lands
     };
     if (H(0) < base + EASY && flat((i) => H(i * D), 0)) return 0;                                  // the usual case
-    const row = []; for (let i = -N; i <= N + 3; i++) row.push(H(i * D));
+    const row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
     for (const most of [EASY, STEP_UP])                                                            // one stair at a time if possible
       for (let n = 1; n < 2 * N; n++) { const i = n & 1 ? -(n + 1) / 2 : n / 2; if (i > 5 || i < 1 - N) continue; if (at(i) < base + most && at(i) > base - 0.45 && flat(at, i)) return i * D; }
@@ -56,7 +56,7 @@ export class Terrain {
   }
 
   // The floor between a swinging foot and its landing spot, one sample every 7 cm from heel to toes.
-  profile(L, from, to) {
+  profile(L, from, to, base) {
     const F = L.floorPlan ??= { o: new Vector3(), dir: new Vector3(), s: [], level: 0 };
     F.o.copy(from); F.dir.copy(to).sub(from).setY(0);
     const D = F.dir.length(); F.s.length = 0; F.level = to.y;
@@ -64,15 +64,17 @@ export class Terrain {
     F.dir.multiplyScalar(1 / D);
     const y = max(from.y, to.y) + 0.5;
     for (let d = -0.06; d < D + 0.2; d += 0.07) {
-      const h = this.height(from.x + F.dir.x * d, from.z + F.dir.z * d, y, -9);
-      if (h < y - 0.01) F.s.push({ d, h });
+      const h = this.height(from.x + F.dir.x * d, from.z + F.dir.z * d, y, -9, GROUPS.fixed);
+      if (h < base + STEP_UP) F.s.push({ d, h });                          // (nobody lifts a foot over a wall)
     }
   }
 
   // Does the whole sole have floor under it, or did only the heel or the toes catch an edge?
+  // Measured from the lowest point of the foot: a tipped foot on flat ground is fine, the ankle will level it.
   soleFits(L) {
-    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0).normalize(), { x, y, z } = L.ankle;
-    for (const d of [0, 0.13]) if (y - SIZE.ANKLE_H - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) > 0.07) return false;
+    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q), { x, y, z } = L.ankle, low = y - SIZE.ANKLE_H * sqrt(1 - f.y * f.y) - max(0.05 * f.y, -0.18 * f.y);
+    f.setY(0).normalize();
+    for (const d of [0, 0.13]) if (low - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) > 0.07) return false;
     return true;
   }
 

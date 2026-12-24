@@ -20,6 +20,7 @@ export const GROUPS = {
   prop:    (0x0004 << 16) | 0xffff,
   bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character
+  fixed:   (0xffff << 16) | 0x0001, // …and loose things too
 };
 
 // ── The skeleton ─────────────────────────────────────────────────────────────
@@ -95,8 +96,8 @@ export const WALK = {
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
   footAcc: 75.2, peel: 0.681,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
-  wait: 0.6, hurry: 0.5, swap: 0.08,                      // lead ξ needs before the rear foot may leave; how much a step may speed up
-  learn: 0.25, gainMax: 0.40,
+  wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 1.2, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
+  learn: 0.25, gainMax: 0.60,
 };
 
 export const RUN = {
