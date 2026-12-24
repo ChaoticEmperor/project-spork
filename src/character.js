@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE } from './config.js';
+import { PHYSICS, SIZE, RUN } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Balance } from './balance.js';
@@ -136,7 +136,7 @@ export class Character {
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
-    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, 3.4 / max(v, 0.6));
+    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, (this.gait.running ? RUN.sideAcc : 3.4) / max(v, 0.6));
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -151,7 +151,7 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
-      this.speed += clamp(wish - this.speed, -4.2 * dt, 2.8 * dt);
+      this.speed += clamp(wish - this.speed, -(this.gait.running ? RUN.slowAcc : 4.2) * dt, 2.8 * dt);
       this.vDes.copy(this.fwd).multiplyScalar(this.speed);
     }
     this.gait.pick();

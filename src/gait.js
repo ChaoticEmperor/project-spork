@@ -228,9 +228,9 @@ export class Gait {
   // Swap between walking and running half-way through a step: one leg is straight under the body and the
   // other is passing it, which is the one instant both gaits have in common.
   #changeGait() {
-    const { b } = this;
+    const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < 2.7) : b.speed > RUN_FROM + 0.05;
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < G.walkBelow) : b.speed > RUN_FROM + 0.05;
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
