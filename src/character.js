@@ -19,7 +19,7 @@ import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Jump, Vault, Fall } from './skills.js';
 import { HipSupport } from './support.js';
-import { clamp, wrap, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
+import { clamp, lerp, wrap, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
 const v1 = new Vector3();
 
@@ -114,6 +114,8 @@ export class Character {
     let wish = input.move.length();
     if (this.crouch > 0.3) wish = min(wish, 1.15);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
+    if ((this.look = (this.look ?? 0) - 1) <= 0) { this.look = 10; this.edge = this.terrain.edgeAhead(this, 0.7 + this.speed * 0.7); }
+    if (this.edge > 0 && !input.jump && !this.gait.leap) wish = min(wish, lerp(1.2, 0.75, clamp((this.edge - 0.06) / 0.1, 0, 1))); // watch your step
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
 
     const strafe = !!this.aim || input.strafe;

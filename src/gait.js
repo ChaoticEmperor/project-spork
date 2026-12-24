@@ -19,6 +19,9 @@ export class Gait {
     const n = body.rig.byName;
     this.phase = 0;                     // stride clock 0..1 = left step + right step
     this.hold = 0;                      // clock paused while the weight shifts off the first foot
+    this.waited = 0;                    // how long the clock has been waiting for the body to catch up
+    this.rate = 1;                      // clock speed: < 1 while waiting, > 1 when the next foothold is running away
+    this.stretch = 0;                   // wanted step length ÷ longest possible step
     this.running = false;
     this.G = WALK;                      // active parameter set
     this.now = row(WALK.table, 0);      // …interpolated for the current speed
@@ -52,10 +55,12 @@ export class Gait {
     const w = this.b.rig.world;
     for (const L of this.legs) {
       const col = L.foot.collider;
-      L.force = 0; L.touch = false;
+      L.force = 0; L.touch = false; L.stub = false;
       w.contactPairsWith(col, (other) => w.contactPair(col, other, (m) => {
+        if (!m.numSolverContacts()) return;
+        if (abs(m.normal().y) < 0.6) { L.stub = true; return; }            // the front of a step is not a floor
         for (let k = 0; k < m.numContacts(); k++) L.force += m.contactImpulse(k) / dt;
-        if (m.numSolverContacts() > 0) L.touch = true;
+        L.touch = true;
       }));
       L.air = L.touch ? 0 : L.air + dt;
       L.ankle.copy(L.foot.jointPos);
@@ -155,7 +160,7 @@ export class Gait {
       const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h, vy = b.pelvis.v.y;
       this.landIn = max(0.015, (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g);
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
-    } else this.phase = frac(this.phase + dt / T);
+    } else { this.rate += (this.#pace() - this.rate) * 0.2; this.phase = frac(this.phase + this.rate * dt / T); }
 
     for (const L of legs) {
       const ph = L.phase = frac(this.phase + (L.i ? 0.5 : 0));
@@ -177,6 +182,25 @@ export class Gait {
       } else L.s = clamp((ph - now.duty) / (1 - now.duty), 0, 1);
     }
     this.#changeGait();
+  }
+
+  // How fast should the clock run?
+  //  · faster when the next foothold is almost out of reach: ξ runs away exponentially, so a quick step
+  //    beats a long one
+  //  · slower when the body is not far enough over the front foot to be carried by it alone (going up a
+  //    step, or shoved from the front): both feet stay on the floor and the rear leg keeps pushing
+  #pace() {
+    const { legs, now, b } = this;
+    if (this.running) return 1;
+    const hurry = 1 + clamp((this.stretch - 0.9) * 3, 0, this.G.hurry), v = b.vDes.dot(b.fwd);
+    if (hurry > 1.02 || v < 0.25) return hurry;
+    const S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];
+    if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
+    if ((this.waited += dt) > 0.45) return 1;
+    const { icp, omega } = b.balance, E = exp(omega * now.step);
+    const steady = v * now.step * E / (E - 1) * exp(-omega * this.swapIn);  // where ξ is by now in a steady walk
+    const lag = this.G.wait * steady - (v1.copy(icp).sub(S.ankle).dot(b.fwd) - this.G.copFwd);
+    return clamp(1 - lag * 12, 0.08, 1);
   }
 
   // Swap between walking and running half-way through a step: one leg is straight under the body and the
@@ -316,7 +340,7 @@ export class Gait {
     if (down.length === 2) S = legs[0].phase < legs[1].phase ? legs[0] : legs[1];
     const N = legs[1 - S.i];                                              // N = the one that steps next
     const p0 = v1.copy(S.ankle).addScaledVector(b.fwd, G.copFwd); p0.y = b.groundY;
-    const left = this.swapIn = max(0, 0.5 - S.phase) * 2 * T + Tds * 0.5;
+    const left = this.swapIn = (max(0, 0.5 - S.phase) * 2 * T + Tds * 0.5) / max(1, this.rate);
     // ξ at the hand-over, for a steady walk at the wanted velocity
     const end = v2.copy(p0).addScaledVector(this.vCmd, T + T / (E - 1)).addScaledVector(b.left, N.side * (W - W / (1 + E)));
     const e = max(1.35, exp(omega * left));
@@ -407,6 +431,7 @@ export class Gait {
     const hip = v5.copy(L.thigh.jointPos).addScaledVector(vel, tr);
     v4.set(p.x - hip.x, 0, p.z - hip.z);
     const d = v4.length();
+    this.stretch = d / G.reach;
     if (d > G.reach) p.set(hip.x + v4.x * G.reach / d, 0, hip.z + v4.z * G.reach / d);
     return p;
   }
@@ -415,7 +440,7 @@ export class Gait {
     if (this.leap?.vault) return this.b.skills.vault.kneeUp(L);
     const { now, G, b } = this, other = this.legs[1 - L.i];
     const flight = this.running && other.state === 'swing';
-    let tr = (1 - L.s) * Tsw;
+    let tr = (1 - L.s) * Tsw / max(1, this.rate);
     if (this.running) tr = L.s > other.s || !flight ? (flight ? this.landIn : tr) : this.landIn + now.step;
     const p = this.#foothold(L, tr, Tst);
     // a pitched foot touches heel (or toe) first, so its ankle is a little higher when it lands
@@ -431,6 +456,7 @@ export class Gait {
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
     glide(P.p, P.v, P.a, L.target, b.vDes.x * vf, T, dt, 'x', A);
     glide(P.p, P.v, P.a, L.target, b.vDes.z * vf, T, dt, 'z', A);
+    if (L.stub && L.s < 0.85) L.clear = max(L.clear, min(L.ankle.y + 0.10, b.groundY + 0.55));   // stubbed a toe: lift the foot higher
     const top = max(L.lift.y, L.target.y) + now.lift, clear = max(top, L.clear), Tup = (0.4 - L.s) * Tsw;
     if (Tup > 0.04) { v4.y = clear; glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5); }
     else {

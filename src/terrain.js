@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { GROUPS, SIZE } from './config.js';
 import { clamp, max, abs } from './util.js';
 
-const STEP_UP = 0.42, LOOK = 0.80;          // higher than STEP_UP is a wall, not a step
+const STEP_UP = 0.42, EASY = 0.24, LOOK = 0.80;  // higher than STEP_UP is a wall, not a step
 const v = new Vector3();
 
 export class Terrain {
@@ -32,7 +32,7 @@ export class Terrain {
       L.nudge = this.#levelSpot(H, base);
       // what is in the way between the lift-off point and the landing?
       let top = -Infinity;
-      for (const k of [0.25, 0.45, 0.65, 0.85]) {
+      for (const k of [0.15, 0.28, 0.41, 0.54, 0.67, 0.8, 0.93]) {
         const x = L.lift.x + (p.x - L.lift.x) * k, z = L.lift.z + (p.z - L.lift.z) * k;
         const h = this.height(x + b.fwd.x * 0.1, z + b.fwd.z * 0.1, from, base);
         if (h < from - 0.01) top = max(top, h);
@@ -40,18 +40,35 @@ export class Terrain {
       L.clear = top > max(L.lift.y - SIZE.ANKLE_H, base) + 0.03 ? top + SIZE.ANKLE_H + 0.09 : 0;
     }
     p.addScaledVector(b.fwd, L.nudge);
-    const y = H(0);
+    let y = H(0);
+    if (y < base - 0.3 && L.side) for (const s of [-0.12, -0.24, -0.36]) {  // about to step off a ledge? stay on it if we can
+      const e = this.height(p.x + b.left.x * L.side * s, p.z + b.left.z * L.side * s, from, base - 0.6);
+      if (e > base - 0.3) { p.addScaledVector(b.left, L.side * s); y = e; break; }
+    }
     return y > base + STEP_UP ? base : max(y, base - 0.5);
   }
 
   #levelSpot(H, base) {
-    const ok = (d) => {
+    const ok = (d, most) => {
       const c = H(d);
-      if (c > base + STEP_UP) return false;
-      return abs(H(d + 0.17) - c) < 0.035 && abs(H(d - 0.05) - c) < 0.035;
+      return c < base + most && abs(H(d + 0.18) - c) < 0.035 && abs(H(d - 0.06) - c) < 0.035;
     };
-    for (const d of [0, -0.06, 0.06, -0.12, 0.12, -0.18, 0.18, -0.26, -0.36, -0.5]) if (ok(d)) return d;
+    for (const most of [EASY, STEP_UP]) // one stair at a time if possible
+      for (const d of [0, -0.05, 0.05, -0.1, 0.1, -0.15, 0.15, -0.21, 0.21, -0.28, 0.28, -0.36, -0.46]) if (ok(d, most)) return d;
     return 0;
+  }
+
+  // Stairs, kerbs or bars within the next few steps? Nobody runs into those without looking: returns the
+  // size of the sharpest edge ahead (0 on flat floor and on ramps).
+  edgeAhead(b, far) {
+    const { x, z } = b.pelvis.p, y = b.groundY + 0.6;
+    let last = null, edge = 0;
+    for (let d = 0.25; d < far; d += 0.11) {
+      const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y, b.groundY - 0.6);
+      if (last !== null) { const s = abs(h - last); if (s > 0.06 && s < STEP_UP + 0.02) edge = max(edge, s); }
+      last = h;
+    }
+    return edge;
   }
 
   // Is there something ahead worth vaulting? → { dist, top, depth, normal } or null

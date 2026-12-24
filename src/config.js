@@ -94,25 +94,26 @@ export const WALK = {
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
   footAcc: 75.2, peel: 0.681,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
+  wait: 0.45, hurry: 0.5,                      // lead ξ needs before the rear foot may leave; how much a step may speed up
   learn: 0.25, learnMax: 0.45,
 };
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.36, duty: 0.40, lift: 0.20, h: 0.930, lean: 0.09, arm: 0.9, elbow: 1.40, strike: -0.05 },
-    { v: 3.4, step: 0.345, duty: 0.34, lift: 0.27, h: 0.925, lean: 0.12, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.285, duty: 0.28, lift: 0.34, h: 0.925, lean: 0.20, arm: 0.9, elbow: 1.60, strike: 0.10 },
+    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.274, h: 0.926, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.348, duty: 0.313, lift: 0.258, h: 0.946, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.268, duty: 0.323, lift: 0.411, h: 0.961, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
-  width: [0.11, 0.09],
-  legKp: 900, legKd: 60, capThigh: 350, capKnee: 700,
-  trunkKp: 120, trunkKd: 22, trunkCap: 70,
-  heightKp: 90, heightKd: 14,
-  push: 1, tilt: 2, yaw: 1,
-  copStart: 0.03, copEnd: 0.14, copGain: 0.06, copFwd: 0.05,
-  land: 0.5, soonest: 0.07, reach: 0.62,
-  footAcc: 40, footAccV: 12, airAcc: 4, heel: 0.75,
-  half: 0.5, brake: 0.08,                    // touch-down point: ahead by half the stance travel + k·(speed error)
-  crossShort: 0, crossLong: 0,
+  width: [0.081, 0.119],
+  legKp: 1043, legKd: 69.6, capThigh: 256, capKnee: 612,
+  trunkKp: 120, trunkKd: 16.2, trunkCap: 93,
+  heightKp: 78.4, heightKd: 21.4,
+  push: 1, tilt: 2.286, yaw: 1.04,
+  copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.05,
+  land: 0.603, soonest: 0.05, reach: 0.658,
+  footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, heel: 0.607,
+  half: 0.566, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
+  crossShort: -0.02, crossLong: -0.003,
   learn: 0.25, learnMax: 1.6,
 };
 
