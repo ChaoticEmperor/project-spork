@@ -30,4 +30,4 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 ## Next
 - Finish the tuning round for sprinting, running jumps, stairs without help.
 - Longer, more human muscle delays with `foresight`, then tiredness.
-- Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and Epic licenses them for Unreal only.
+- Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and the licence quoted on Epic's forum is Unreal-only.
