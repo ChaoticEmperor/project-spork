@@ -242,7 +242,7 @@ export class Gait {
     if (N.state === 'swing' && out > this.G.rushFrom) return 1 + clamp((out - this.G.rushFrom) * 12, 0, this.G.rush);
     // Speeding up, the body soon leaves the standing foot far behind. Be quick enough to swap feet before that leg is stretched out, or it drags the hips down
     const go = b.balance.vel.dot(b.fwd);
-    if (N.state === 'swing' && v > this.G.hurryAt && v - go > 0.3) {
+    if (N.state === 'swing' && !(b.rough > 0) && v > this.G.hurryAt && v - go > 0.3) {   // (uphill he is always slower than he wants: hurrying there never ends, and tips him over)
       const up = b.pelvisY - HIP_DROP - ANKLE_H, room = sqrt(max(0.01, (LEG * 0.99) ** 2 - up * up)) + this.G.legTrail - v1.copy(S.thigh.jointPos).sub(S.ankle).dot(b.fwd);
       const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
       if (need > hurry) return min(need, 1 + this.G.legHurry);
