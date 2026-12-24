@@ -15,8 +15,8 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 
 | Action | Keyboard and mouse | Touch |
 |---|---|---|
-| Walk | WASD | left stick, half-way |
-| Run, then sprint | Shift (keep holding) | left stick, all the way (keep holding) |
+| Walk | WASD | left stick, up to half-way |
+| Run, then sprint | Shift (keep holding) | left stick, past half-way to run; hold it at the rim to sprint |
 | Jump or vault | Space | Jump (reads "Vault" near a wall) |
 | Crouch | C | Crouch |
 | Aim, fire | hold right mouse, left click | Aim, Fire |

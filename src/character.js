@@ -86,7 +86,10 @@ export class Character {
     rig.applyTorques();
   }
 
-  setMode(mode) { this.mode = mode; if (mode === 'stand') this.standTime = 0; }
+  setMode(mode) {
+    this.mode = mode; if (mode === 'stand') this.standTime = 0;
+    this.muscles.legShare = 0;   // only a run in full flight uses this. Left on, the next step on the ground divides by zero and he freezes for good
+  }
 
   // ── body sense ──────────────────────────────────────────────────────────────
   #watch() {

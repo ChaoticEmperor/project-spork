@@ -121,13 +121,14 @@ export class Vault {
   }
 
   wants() {
-    const { b } = this, o = b.terrain.obstacleAhead(b, 1.4 + b.speed * 0.8);
-    if (!o || o.depth > 0.95 || o.beyond > 0.5) return false;
+    const o = this.#ahead(); if (!o) return false;
     this.o = o; return true;
   }
+  // a wall he can really get over: not too deep, and floor behind it. A staircase is neither
+  #ahead() { const { b } = this, o = b.terrain.obstacleAhead(b, 1.4 + b.speed * 0.8); return o && o.depth <= 0.95 && o.beyond <= 0.5 ? o : null; }
 
   // is there something to vault right now? (the game shows "Vault" on the jump button)
-  look() { const { b } = this; this.near = (b.mode === 'stand' || b.mode === 'walk') && !this.pending && !!b.terrain.obstacleAhead(b, 1.4 + b.speed * 0.8); }
+  look() { const { b } = this; this.near = (b.mode === 'stand' || b.mode === 'walk') && !this.pending && !!this.#ahead(); }
 
   start() {
     const { b, o } = this;
