@@ -50,6 +50,7 @@ export class Rig {
         parentIndex: def.parent ? this.byName[def.parent].i : -1,
         inertia: new Vector3(k * (hy * hy + hz * hz), k * (hx * hx + hz * hz), k * (hx * hx + hy * hy)),
         // live state, refreshed by read()
+        at0: new Vector3(...def.at),          // where it sits on the standing body
         p: at.clone(), q: yaw.clone(), v: new Vector3(), w: new Vector3(),
         jointPos: new Vector3(), torque: new Vector3(),
         // render interpolation

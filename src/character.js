@@ -13,6 +13,7 @@ import { Vector3, Quaternion } from 'three';
 import { PHYSICS, SIZE } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
+import { Strands } from './strands.js';
 import { Balance } from './balance.js';
 import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
@@ -28,6 +29,7 @@ export class Character {
     this.world = world; this.dt = PHYSICS.dt;
     this.rig = new Rig(RAPIER, world, position, heading, groups);
     this.muscles = new Muscles(this.rig);
+    this.muscles.strands = new Strands(this.rig);
     this.balance = new Balance(this.rig);
     this.terrain = new Terrain(RAPIER, world);
     this.pelvis = this.rig.byName.pelvis; this.chest = this.rig.byName.chest;
@@ -67,7 +69,7 @@ export class Character {
     this.#watch();
     this.over = {};
 
-    if (this.mode === 'fall') { this.skills.fall.tick(); this.input.jump = false; return; }
+    if (this.mode === 'fall') { if (this.skills.fall.phase !== 'rise') muscles.strands.relax(this.dt); this.skills.fall.tick(); this.input.jump = false; return; }
 
     this.#steer();
     this.#decide();

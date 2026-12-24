@@ -31,6 +31,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `config.js` | every number you may want to tune: body parts, limits, gaits |
 | `rig.js` | the box limbs: Rapier bodies, joints, joint limits, passive springs |
 | `muscles.js` | turns "where each limb should be" into joint torques |
+| `strands.js` | the named muscles that make those torques: 42 strands that can only pull |
 | `balance.js` | centre of mass, capture point, support polygon |
 | `gait.js` | the step clock, footholds, step-catching, walking and running |
 | `posture.js` | spine, head, arm swing, aiming |
@@ -90,6 +91,12 @@ group.quaternion.copy(part.q).slerp(bodyRotation, alpha);
 5. **Pull.** The springs ask for accelerations. `muscles.js` works out the push from the floor those need, shares it between the soles that really touch (respecting friction and foot size), then sums torques from the tips of the limbs to the pelvis. Each torque is applied twice, plus on the child and minus on the parent.
 
 Step 5 is why the springs can stay soft. Gravity and floor contact are already accounted for, so the springs only correct errors.
+
+## Bones and muscles
+
+The skeleton is 14 rigid bones with human weights and 13 joints. `muscles.js` works out the torque each joint needs, and `strands.js` makes it the way a body does: with 42 named strands (quads, hamstrings, glutes, calves, biceps and so on) that are fixed to two bones and can only pull. Each strand has a lever arm, a strength limit, a short delay before it tenses, and gets weaker the faster it shortens. If the strands cannot deliver a torque, the joint does not get it.
+
+The delay is the interesting knob. With instant muscles and with a 3 ms delay he is equally steady. At 15 ms he falls over at once, unless `foresight` lets the brain order force ahead of time. `STRAND` in `config.js` holds these numbers.
 
 ## Tuning without explosions or jitter
 

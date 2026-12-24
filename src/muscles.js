@@ -152,6 +152,7 @@ export class Muscles {
       if (p.type === 'hinge') tau.copy(p.axis).multiplyScalar(ts.dot(p.axis));
       const cap = p.max * this.strength, len = tau.length();
       if (len > cap) tau.multiplyScalar(cap / len);
+      this.strands?.make(p, tau, this.strength, PHYSICS.dt);               // …and only what the named muscles can really pull
       p.torque.add(tau);
       parts[p.parentIndex].torque.sub(tau);
     }

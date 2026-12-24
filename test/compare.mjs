@@ -4,7 +4,7 @@
 import { makeSim, run, fallen, Vector3 } from './harness.mjs'; import { SITUATIONS, rng } from './situations.mjs'; import * as C from '../src/config.js';
 const S0 = +(process.env.FROM ?? 901);  // first seed
 const [,, mode, idx, seeds, ...sets] = process.argv, list = idx === 'all' ? SITUATIONS[mode].map((_, i) => i) : idx.split(',').map(Number), up = new Vector3();
-const flat = JSON.stringify({ WALK: C.WALK, RUN: C.RUN, LEAP: C.LEAP, SPINE: C.SPINE, ANKLE: C.ANKLE }), restore = () => { const d = JSON.parse(flat); for (const k in d) Object.assign(C[k], d[k]); };
+const flat = JSON.stringify({ WALK: C.WALK, RUN: C.RUN, LEAP: C.LEAP, SPINE: C.SPINE, ANKLE: C.ANKLE, STRAND: C.STRAND }), restore = () => { const d = JSON.parse(flat); for (const k in d) Object.assign(C[k], d[k]); };
 for (const s of sets.length ? sets : ['{}']) {
   restore(); const o = JSON.parse(s), skills = {}; for (const k in o) { const path = k.split('.'); if (C[path[0]]) { let t = C[path[0]]; for (const q of path.slice(1, -1)) t = t[q]; t[path.at(-1)] = o[k]; } else (skills[path[0]] ??= {})[path[1]] = o[k]; }
   let line = '', all = 0, runs = 0;
