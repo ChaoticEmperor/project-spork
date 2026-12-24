@@ -455,7 +455,7 @@ export class Gait {
       const hip = v1.copy(L.thigh.jointPos).addScaledVector(b.balance.vel, 0.08).sub(L.ankle), side = hip.dot(b.left), along = max(0, abs(hip.dot(b.fwd)) - 0.12);
       h = min(h, max(now.h - G.sag, sqrt(max(0.05, (LEG * 0.99) ** 2 - side * side - along * along)) + ANKLE_H + HIP_DROP));
     }
-    for (const L of this.legs) if (L.state === 'swing' && L.aimed && L.s > 0.4) { // …and low enough to reach the next foothold
+    for (const L of this.legs) if (L.state === 'swing' && L.aimed && L.s > (L.target.y - L.landY < b.groundY - 0.06 ? G.lowerFrom : 0.4)) { // …and low enough to reach the next foothold. A stair down: start bending the standing knee early
       const hip = v1.copy(L.thigh.jointPos).addScaledVector(b.balance.vel, (1 - L.s) * Tsw);
       const d = hypot(hip.x - L.target.x, hip.z - L.target.z), down = L.target.y - ANKLE_H - b.groundY;
       const r = sqrt(max(0.05, (LEG * 0.99) ** 2 - d * d)) + HIP_DROP + (L.target.y - b.groundY) + 0.08 * (1 - smooth((L.s - 0.4) / 0.5));

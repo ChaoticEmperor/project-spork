@@ -3,7 +3,7 @@
 // things to vault. Footsteps are planned on what is fixed; loose things (crates, balls) get kicked aside.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
-import { GROUPS, SIZE } from './config.js';
+import { GROUPS, SIZE, FLOOR } from './config.js';
 import { clamp, max, abs, sqrt } from './util.js';
 
 const STEP_UP = 0.42, EASY = 0.24, LOOK = 0.80;  // higher than STEP_UP is a wall, not a step
@@ -29,7 +29,10 @@ export class Terrain {
   foothold(p, b, L) {
     const base = b.groundY, from = base + LOOK, H = (d) => this.height(p.x + b.fwd.x * d, p.z + b.fwd.z * d, from, base - 0.6, GROUPS.fixed);
     if ((this.tick++ & 7) < 2 || L.nudge === undefined || !L.aimed) {
-      L.nudge = this.#levelSpot(H, base);
+      // walking on? then never look for a spot behind the foot that is being lifted: he would step back over the kerb he has just passed
+      const back = b.speed > 0.3 ? (L.ankle.x - p.x) * b.fwd.x + (L.ankle.z - p.z) * b.fwd.z : -9;
+      if (!L.aimed) L.tread = null;
+      L.nudge = this.#levelSpot(H, base, back, L);
     }
     p.addScaledVector(b.fwd, L.nudge);
     let y = H(0);
@@ -41,17 +44,27 @@ export class Terrain {
   }
 
   // How far to slide a foothold (− = shorter step) so that heel, arch and toes all rest on one level?
-  #levelSpot(H, base) {
+  // A slope counts as level: what matters is that the sole lies ON it, without a kink underneath.
+  #levelSpot(H, base, back, L) {
     const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
-      const c = at(i);
-      for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c) > 0.035) return false;
+      const c = at(i), tilt = (at(i + 3) - at(i - 1)) / 4;
+      if (abs(tilt) > FLOOR.steepest * D) return false;
+      for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c - k * tilt) > 0.015) return false;
       return at(i + 4) - c < 0.10;                               // …and room for the toe tips: jammed against the next stair, a foot never lands
     };
-    if (H(0) < base + EASY && flat((i) => H(i * D), 0)) return 0;                                  // the usual case
+    const here = H(0);
+    if (here < base + EASY && here > base - FLOOR.drop && !L.tread && flat((i) => H(i * D), 0)) return 0;   // the usual case
     const row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
-    for (const most of [EASY, STEP_UP])                                                            // one stair at a time if possible
-      for (let n = 1; n < 2 * N; n++) { const i = n & 1 ? -(n + 1) / 2 : n / 2; if (i > 5 || i < 1 - N) continue; if (at(i) < base + most && at(i) > base - 0.45 && flat(at, i)) return i * D; }
+    // nearest spot first. Best is the stair he has already chosen, then one stair up or down, and only then a big step
+    for (let pass = L.tread ? 0 : 1; pass < 4; pass++) {
+      const up = base + (pass === 3 ? STEP_UP : EASY), low = base - (pass === 1 ? FLOOR.drop : 0.45);
+      for (let n = 0; n < 2 * N; n++) {
+        const i = n & 1 ? -(n + 1) / 2 : n / 2, y = at(i);
+        if (i > 5 || i < 1 - N || i < 0 && i * D < back || pass === 1 && i < -FLOOR.back || pass === 0 && Math.abs(i) > (L.tread.y < base - 0.06 ? FLOOR.keepDown : FLOOR.keep)) continue;
+        if (pass === 0 ? abs(y - L.tread.y) < 0.03 && flat(at, i) : y < up && y > low && flat(at, i)) { L.tread = { y }; return i * D; }
+      }
+    }
     return 0;
   }
 
@@ -78,17 +91,21 @@ export class Terrain {
     return true;
   }
 
-  // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = rise per metre
+  // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
   scan(b, far, out) {
-    const { x, z } = b.pelvis.p, y = b.groundY + 0.6;
-    let last = null, first = 0, d = 0.2; out.edge = 0;
-    for (; d < far; d += 0.11) {
-      const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y, b.groundY - 0.6);
-      if (last === null) first = h;
-      else { const s = abs(h - last); if (s > 0.06 && s < STEP_UP + 0.02) out.edge = max(out.edge, s); }
+    const { x, z } = b.pelvis.p, S = 0.11;
+    let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = 0;
+    for (let d = 0.2; d < far; d += S) {
+      const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
+      if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) out.edge = max(out.edge, abs(s)); bend = n = 0; }
+      else { // a slope only counts once it holds for half a metre: a lip or a tile is none
+        bend += (s - bend) * 0.4;
+        if (++n > 4 && abs(bend / S) > abs(out.slope)) out.slope = bend / S;
+        if (abs(h - y) < 0.4 || n > 4) y = h;                                 // the eyes follow the ground, so a long ramp stays in view
+      }
       last = h;
     }
-    out.slope = out.edge || abs(last - first) > 0.4 ? 0 : (last - first) / (d - 0.31);
+    if (out.edge) out.slope = 0;
     return out;
   }
 

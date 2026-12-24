@@ -104,6 +104,7 @@ export const WALK = {
   careful: { sink: 0.012, yaw: 0.2, peel: 0.681 },   // when careful: hips lower by (m), less effort against hip twist, smaller heel-off (and the `quick` steps)
   stand: 0.997,                                // hip height while standing still (m): knees all but straight
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
+  lowerFrom: 0.4,                              // going down a stair, the hips start to sink at this share of the swing
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
   heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
@@ -139,6 +140,10 @@ export const RUN = {
   walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50,
 };
+
+// Reading the floor for the next foothold: a drop of more than `drop` (m) is too deep for one step if there is a stair on the way,
+// at most `back` × 6 cm short of the planned spot. Up to `steepest` (rise per metre) a slope is ground to stand on
+export const FLOOR = { drop: 0.22, back: 0, steepest: 0.35, keep: 2, keepDown: 9 };
 
 // Jumping from a run: the last stride comes in lower, then one short strong push
 export const LEAP = {
