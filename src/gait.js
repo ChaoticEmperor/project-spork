@@ -30,7 +30,7 @@ export class Gait {
     this.landIn = 0;                    // seconds until a running foot lands
     this.stepWidth = 0.24;
     this.bias = new Vector3();          // learned drift correction, body axes…
-    this.gain = 0;                      // …and learned "ask for this much more speed than you want"
+    this.gain = WALK.gain0;             // …and learned "ask for this much more speed than you want"
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
     this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
@@ -240,6 +240,13 @@ export class Gait {
     // foot comes down right here, and the standing leg, which is on the correct side, is free to step out.
     const out = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * S.side;
     if (N.state === 'swing' && out > this.G.rushFrom) return 1 + clamp((out - this.G.rushFrom) * 12, 0, this.G.rush);
+    // Speeding up, the body soon leaves the standing foot far behind. Be quick enough to swap feet before that leg is stretched out, or it drags the hips down
+    const go = b.balance.vel.dot(b.fwd);
+    if (N.state === 'swing' && v > this.G.hurryAt && v - go > 0.3) {
+      const up = b.pelvisY - HIP_DROP - ANKLE_H, room = sqrt(max(0.01, (LEG * 0.99) ** 2 - up * up)) + this.G.legTrail - v1.copy(S.thigh.jointPos).sub(S.ankle).dot(b.fwd);
+      const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
+      if (need > hurry) return min(need, 1 + this.G.legHurry);
+    }
     if (hurry > 1.02 || v < 0.25) return hurry;
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
     const aside = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side;            // falling to the side? then step out there now
@@ -314,14 +321,13 @@ export class Gait {
     if (this.count > 20) {
       const err = v2.copy(b.vDes).addScaledVector(this.sum, -1 / this.count);
       bias.x = clamp(bias.x + G.learn * clamp(1 - abs(b.headingRate), 0, 1) * err.dot(b.left), -0.2, 0.2);
-      const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd);
-      if (this.running) { // only while the wish is steady: half-way through speeding up, being "too slow" is no mistake
-        if (b.speed < this.asked - 0.15) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (b.speed < this.asked + 0.15 && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
-        this.asked = b.speed;
-      } else if (v > 0.4) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax);     // moving: scale the command…
+      const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
+      if (this.running) {
+        if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+      } else if (v > 0.4) { if (steady) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
-      this.sum.set(0, 0, 0); this.count = 0;
+      this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
     }
   }
 
@@ -680,7 +686,9 @@ export class Gait {
     const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
     T1.q.copy(L.ik.upper); rotationError(L.ik2.upper, L.ik.upper, T1.w).multiplyScalar(1 / dt).clampLength(0, 14);
     T2.angle = L.ik.angle; T2.rate = clamp((L.ik2.angle - L.ik.angle) / dt, -18, 18);
-    T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd; T1.cap = G.capThigh; T2.cap = G.capKnee;
+    T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd;
+    const k = this.running ? 0 : G.fastLegs * clamp((b.balance.vel.dot(b.fwd) - 1.5) / 0.4, 0, 1);   // just out of a run the leg still swings at running speed: it takes a runner's strength to catch it, or it kicks out in front
+    T1.cap = lerp(G.capThigh, RUN.capThigh, k); T2.cap = lerp(G.capKnee, RUN.capKnee, k);
   }
 }
 
