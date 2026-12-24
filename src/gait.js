@@ -258,7 +258,7 @@ export class Gait {
     P.a.set(0, 0, 0);
     if (this.leap && !this.leap.armed) { // the strong stride is over
       const vault = this.leap.vault; this.leap = null; this.flying = !vault; this.b.events.push({ type: 'jump' });
-      this.pick(); this.phase = frac(this.now.duty + 1e-4 + (L.i ? 0.5 : 0));          // its length was special: back to the normal clock
+      this.pick(); this.phase = frac(this.now.duty + 1e-4 + (L.i ? 0.5 : 0));          // its length was special: set the clock to a normal lift-off
       if (vault) this.b.skills.vault.fly();
     }
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H; L.off = null;
@@ -272,8 +272,8 @@ export class Gait {
     L.state = 'stance'; L.s = 0; L.air = 0; this.flying = false;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
-    if (this.leap?.armed && this.running) { // this is the stance that throws us up. Pressed too late to get the foot out in front? Then the next one is
-      if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.least * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
+    if (this.leap?.armed && this.running) { // this stance throws us up, unless the button came too late to get the foot out in front: then the next one does
+      if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.ahead * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
     }
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
@@ -343,7 +343,8 @@ export class Gait {
     for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
     q1.setFromAxisAngle(UP, yawOf(L.foot.q));
     if (this.running) { // the heel leaves the ground well before the toes do
-      const u = L.phase / now.duty, P = LEAP.peel, peel = this.leap && !this.leap.armed ? P[2] * smooth((u - P[0]) / P[1]) : G.heel * smooth((u - 0.5) / 0.5);
+      const u = L.phase / now.duty, jump = this.leap && !this.leap.armed;  // (sooner and higher in a jump: the calf adds the last bit of push)
+      const peel = jump ? LEAP.heel * smooth((u - 0.35) / 0.5) : G.heel * smooth((u - 0.5) / 0.5);
       if (peel > 0) {
         q1.multiply(q2.setFromAxisAngle(X, peel));
         for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((u - 0.45) / 0.2));
@@ -514,7 +515,7 @@ export class Gait {
 
   // A leap flies four times longer than a running step. Left on its usual path the leg that pushed off would stay
   // behind in the world, end up stretched out level behind us and tip the chest over. So it travels with the hips.
-  #trail(L) { this.hang(L, v6.set(0, LEAP.trail[1], 0).addScaledVector(this.b.fwd, LEAP.trail[0]), LEAP.trail[2], 0.6); L.pitch = 0.6; }
+  #trail(L) { this.hang(L, v6.set(0, -LEAP.trail.down, 0).addScaledVector(this.b.fwd, -LEAP.trail.back), 9, 0.6); L.pitch = 0.6; }
 
   // Hang a leg in the air: move the ankle toward `rel` (offset from the hip) along a soft path
   hang(L, rel, rate, pitch = 0) {

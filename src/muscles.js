@@ -20,7 +20,7 @@ const qa = new Quaternion(), qb = new Quaternion();
 const X = new Vector3(1, 0, 0);
 const TWIST = 0.07;  // m: twisting grip of each contact patch, relative to its sliding grip
 const MAX_ACC = 500; // rad/s² — no limb is ever asked to snap harder than this
-export const TEST = { rate: 15 }; const SPIN_RATE_ = 15; // 1/s: how fast the spin is brought to its goal during a take-off
+const SPIN_RATE = 15; // 1/s: how fast the spin is brought to its goal during a take-off
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class Muscles {
@@ -55,7 +55,7 @@ export class Muscles {
     this.legShare = 0;            // in the air: how much of the leftover spin the legs take instead of the trunk
     this.spin = new Vector3();    // spin (angular momentum) of the whole body about its centre of mass
     this.spinGoal = new Vector3(); this.spinHold = 0; // 0..1: ask the ground for this spin instead of for a steady trunk
-    this.ask = { F: this.need.F, M: new Vector3() };
+    this.ask = { F: this.need.F, M: new Vector3() };  // what we ask of the feet: `need`, except for the spin goal
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
 
@@ -132,7 +132,7 @@ export class Muscles {
 
     // About to take off? Then the ground must give us the right spin NOW: in the air nothing can change it any more.
     this.ask.M.copy(M);
-    if (this.spinHold > 0) this.ask.M.lerp(this.#spin().sub(this.spinGoal).multiplyScalar(-TEST.rate), this.spinHold);
+    if (this.spinHold > 0) this.ask.M.lerp(this.#spin().sub(this.spinGoal).multiplyScalar(-SPIN_RATE), this.spinHold);
     this.spinHold = 0;            // (has to be asked for again every tick)
 
     // 3 ─ share it between contact points
@@ -166,6 +166,7 @@ export class Muscles {
     }
   }
 
+  // Spin of the whole body: every part flying around the centre of mass plus every part turning on the spot
   #spin() {
     const L = this.spin.set(0, 0, 0), V = t3.set(0, 0, 0);
     for (const p of this.rig.parts) V.addScaledVector(p.v, p.mass / this.rig.totalMass);
