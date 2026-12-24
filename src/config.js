@@ -101,20 +101,31 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.274, h: 0.926, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
-    { v: 3.4, step: 0.348, duty: 0.313, lift: 0.258, h: 0.946, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.268, duty: 0.323, lift: 0.411, h: 0.961, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
+    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.274, h: 0.84, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.348, duty: 0.29, lift: 0.258, h: 0.85, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.268, duty: 0.24, lift: 0.411, h: 0.86, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
   width: [0.081, 0.119],
   legKp: 1043, legKd: 69.6, capThigh: 256, capKnee: 612,
-  trunkKp: 120, trunkKd: 16.2, trunkCap: 93,
+  trunkKp: 180, trunkKd: 26, trunkCap: 130,
   heightKp: 78.4, heightKd: 21.4,
   push: 1, tilt: 2.286, yaw: 1.04,
-  copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.05,
-  land: 0.603, soonest: 0.05, reach: 0.658,
-  footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, airLegs: 0, heel: 0.607,
-  half: 0.566, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
+  copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.14,
+  land: 0.603, landDown: 0.8, soonest: 0.05, reach: 0.658,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
+  footAcc: 52.4, footAccV: 4.356,
+  airAcc: 25,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
+  airLegs: 0.5, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
+  half: 0.5, brake: 0.076,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  learnTrim: 0.03,                              // …plus a shift learned step by step (m per m/s too slow)
+  lead: 1, ffTurn: 0.05,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.02, crossLong: -0.003,
+  heel: 0.8, heelFrom: 0.5, heelTime: 0.2,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
+  heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
+  legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
+  legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
+  sideAcc: 2.4, slowAcc: 3, ahead: 1.5,         // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  slip: 0.12,                                   // the heading waits while the body still slides sideways by more than this share of its speed
+  walkBelow: 2.1, runAbove: 1.3, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.50,
 };
 
