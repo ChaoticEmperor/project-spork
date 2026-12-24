@@ -110,7 +110,7 @@ export class Gait {
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit
     const calm = this.running || b.rough > 0 || b.alert > 0 ? 0 : 1.4 * clamp(1 - abs(b.headingRate) / G.calmTurn - b.trouble / G.calmTrouble - abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) / G.calmDrift - abs(this.pace - b.speed) / G.calmLag, 0, 1 / 1.4);
-    this.calm += clamp(calm - this.calm, -6 * dt, G.calmBack * dt);
+    this.calm += clamp(calm - this.calm, -6 * dt, WALK.calmBack * dt);
     if (!this.running && !this.leap) now.step = lerp(now.quick, now.step, this.calm);          // strolling is slow only while all is well
     if (!this.running) now.h -= G.careful.sink * (1 - this.calm) * clamp(v / 1.4, 0, 1) * (1 - c);
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = this.running ? G.yaw : lerp(G.careful.yaw, G.yaw, this.calm);
