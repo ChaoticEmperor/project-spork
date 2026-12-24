@@ -106,6 +106,7 @@ export const WALK = {
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
   // quicker, and let the asked speed rise this fast (m/s²)
   goBack: -0.045, goHurry: 1.3, goAcc: 12,
+  stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
   heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)

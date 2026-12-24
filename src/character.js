@@ -20,7 +20,7 @@ import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
-import { clamp, lerp, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
+import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
 const v1 = new Vector3();
 
@@ -160,10 +160,12 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       this.wish = wish;
-      wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
-      wish = min(wish, max(this.speed - 0.01, this.balance.vel.dot(this.fwd) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
+      // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
+      const free = this.gait.running ? 0 : clamp((WALK.stepOff[1] - v) / 0.4, 0, 1) * smooth((abs(e) - WALK.stepOff[2]) / 0.6);
+      wish *= max(clamp(1.25 - abs(e) * 0.75, 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
+      wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       this.speed += clamp(wish - this.speed, -(fast ? RUN.slowAcc : 4.2) * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
-      this.vDes.copy(this.fwd).multiplyScalar(this.speed);
+      this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
     }
     this.gait.pick();
   }
