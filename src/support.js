@@ -16,16 +16,19 @@ export class HipSupport {
   constructor(body) {
     this.b = body;
     this.amount = 0;                       // 0..1, the player's slider
+    this.roughHand = 0.75;                 // …raised to this on stairs, bars and broken ground (0 = never)
+    this.now = 0;                          // what is in use this moment
     this.help = 0;                         // 0..1, borrowed by the get-up, fades out by itself
     this.steady = 0;                       // seconds of trunk-righting torque left (after a vault)
-    this.lift = 0; this.drag = 4; this.kpt = 1000; this.kdt = 70; this.lim = 550;
     this.force = new Vector3(); this.torque = new Vector3();
     this.active = false;
   }
 
   apply() {
     if (this.spotting) { this.spotting = false; return; }   // a skill has already set this tick's wrench
-    const { b } = this, k = clamp(max(this.amount, this.help), 0, 1);
+    const { b } = this;
+    const want = clamp(max(this.amount, this.help, b.rough > 0 ? this.roughHand : 0), 0, 1);
+    const k = this.now += clamp(want - this.now, -1.5 * b.dt, 4 * b.dt);
     this.help = max(0, this.help - b.dt / 0.8);
     if (this.steady > 0) { // just after a vault: soften the drop, keep the hips upright, damp sideways drift
       this.steady -= b.dt;
@@ -36,9 +39,9 @@ export class HipSupport {
     }
     if (k < 0.002) { this.release(); return; }
     const m = b.rig.totalMass, P = b.pelvis;
-    // spring the hips toward their target height, damp sideways drift, keep the pelvis upright
-    this.force.set(-m * this.drag * (b.balance.vel.x - b.vDes.x), clamp(m * (50 * (b.gait.hSmooth - b.pelvisY) - 8 * P.v.y + this.lift * g), 0, m * g), -m * this.drag * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
-    this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), this.kpt, this.kdt, this.lim * k, k);
+    // hold the hips up when they sag, resist drifting off course, keep the pelvis upright
+    this.force.set(-m * 4 * (b.balance.vel.x - b.vDes.x), clamp(m * (50 * (b.gait.hSmooth - b.pelvisY) - 8 * P.v.y), 0, m * g), -m * 4 * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
+    this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 1000, 70, 550 * k, k);
     this.push();
   }
 

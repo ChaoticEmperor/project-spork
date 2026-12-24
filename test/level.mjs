@@ -50,7 +50,7 @@ if (process.argv[1].endsWith('level.mjs')) {
   for (const [n, [x, z, h, sec, mk, until]] of Object.entries(S)) {
     if (only.length && !only.some((o) => n.startsWith(o))) continue;
     let line = '';
-    for (let k = 0; k < reps; k++) { const s = makeYard(x, z, h); s.brain.support.amount = +(process.env.SUP ?? 0); const r = play(s, sec, mk(k), { until }); line += ` | ${until ? (r.time < sec - 0.01 ? r.time.toFixed(1) + 's' : 'STUCK') : ''} f${r.falls} ${s.fired ? 'shots ' + s.fired + ' hits ' + s.hit : ''} ${s.log.join(' ')}`; s.world.free(); if (n === 'aim') break; }
+    for (let k = 0; k < reps; k++) { const s = makeYard(x, z, h); s.brain.support.amount = +(process.env.SUP ?? 0); if (process.env.ROUGH) s.brain.support.roughHand = +process.env.ROUGH; const r = play(s, sec, mk(k), { until }); line += ` | ${until ? (r.time < sec - 0.01 ? r.time.toFixed(1) + 's' : 'STUCK') : ''} f${r.falls} ${s.fired ? 'shots ' + s.fired + ' hits ' + s.hit : ''} ${s.log.join(' ')}`; s.world.free(); if (n === 'aim') break; }
     console.log(n.padEnd(11), line);
   }
 }

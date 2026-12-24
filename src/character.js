@@ -21,7 +21,7 @@ import { Jump, Vault, Fall } from './skills.js';
 import { HipSupport } from './support.js';
 import { clamp, lerp, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
-const v1 = new Vector3(), SLOW = +(globalThis.process?.env?.SLOW ?? 0.65);
+const v1 = new Vector3();
 
 export class Character {
   constructor(RAPIER, world, position = new Vector3(), heading = 0) {
@@ -45,6 +45,7 @@ export class Character {
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
     this.over = {};                      // pose overrides from the active skill
+    this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; // what the ground ahead looks like
 
     this.gait = new Gait(this);
     this.posture = new Posture(this);
@@ -115,9 +116,14 @@ export class Character {
     if (this.crouch > 0.3) wish = min(wish, 1.15);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
     const run = this.skills.vault.pace();                 // running up to a wall? then the vault sets speed and direction
-    if ((this.look = (this.look ?? 0) - 1) <= 0) { this.look = 10; this.edge = this.terrain.edgeAhead(this, 0.8 + this.speed); }
-    this.rough = this.edge > 0 ? 1.2 : max(0, (this.rough ?? 0) - dt);   // seconds of rough ground left
-    if (this.edge > 0 && run === null && !this.gait.leap) wish = min(wish, lerp(1.2, SLOW, clamp((this.edge - 0.06) / 0.1, 0, 1))); // watch your step
+    // watch your step: nobody runs up stairs or over bars without slowing down first
+    if ((this.look -= 1) <= 0) { this.look = 10; this.terrain.scan(this, 0.8 + this.speed, this.ahead); }
+    const { edge, slope } = this.ahead;
+    this.rough = edge > 0 || abs(slope) > 0.08 ? 1.2 : max(0, this.rough - dt);                       // seconds of rough ground left
+    if (run === null && !this.gait.leap) {
+      if (edge > 0) wish = min(wish, lerp(1.2, 0.65, clamp((edge - 0.06) / 0.1, 0, 1)));
+      else if (abs(slope) > 0.1) wish = min(wish, 1.3);
+    }
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
 

@@ -16,7 +16,7 @@ const SPACE = {
     p('legKp', 300, 1500); p('legKd', 30, 80); p('capThigh', 60, 260); p('capKnee', 120, 520);
     p('trunkKp', 20, 220); p('trunkKd', 6, 38); p('trunkCap', 10, 100); p('heightKp', 30, 160); p('heightKd', 8, 32); p('tilt', .2, 10); p('yaw', .1, 5);
     p('copBack', -.05, .02); p('copFront', .08, .16); p('copSide', .015, .036); p('copFwd', .0, .09); p('land', 0, 1.2); p('soonest', .05, .14); p('reach', .4, .66);
-    p('footAcc', 20, 100); p('peel', .2, 1.1); p('crossShort', .04, .14); p('crossLong', -.14, .06); p('wait', 0, .9); p('hurry', 0, .9);
+    p('footAcc', 20, 100); p('peel', .2, 1.1); p('crossShort', .04, .14); p('crossLong', -.14, .06); p('wait', 0, .9); p('hurry', 0, .9); p('swap', 0, .15);
     s.push([G.width, 0, .16, .32], [G.width, 1, .06, .22]);
     return s;
   },
@@ -44,7 +44,7 @@ if (!isMainThread) {
   const joystick = (R, speeds, turn) => { let next = 0, h = 0, v = speeds[0]; return (t, b) => { if (t >= next) { next = t + 1 + 1.5 * R(); v = speeds[Math.floor(R() * speeds.length)]; h += (R() * 2 - 1) * (R() < 0.25 ? 3.1 : turn); } go(b.input, v, h); }; };
   const shoves = (R, size, every) => { let next = 1.5 + R(); return (t, b) => { if (t >= next) { next = t + every * (0.8 + 0.4 * R()); const a = R() * 6.283, k = size * (0.7 + 0.3 * R()); b.push({ x: Math.sin(a) * k, y: 0, z: Math.cos(a) * k }); } }; };
   const world = {
-    stairs: (R) => { const z = 1.3 + R() * 0.5, r = 0.13 + R() * 0.04, d = 0.36, n = 5, B = []; for (let i = 0; i < n; i++) B.push(box(0, r * (i + 1) / 2, z + (i + 0.5) * d, 4, r * (i + 1), d)); const top = r * n, zd = z + n * d; B.push(box(0, top / 2, zd + 0.7, 4, top, 1.4)); const L = 3.4, a = Math.asin(top / L); B.push({ p: [0, top / 2 - Math.cos(a) * 0.1, zd + 1.4 + Math.cos(a) * L / 2 - Math.sin(a) * 0.1], s: [4, 0.2, L], rx: a }); return B; },
+    stairs: (R) => { const z = 1.3 + R() * 0.5, r = 0.12 + R() * 0.05, d = 0.36 + R() * 0.06, n = 5, B = []; for (let i = 0; i < n; i++) B.push(box(0, r * (i + 1) / 2, z + (i + 0.5) * d, 4, r * (i + 1), d)); const top = r * n, zd = z + n * d; B.push(box(0, top / 2, zd + 0.7, 4, top, 1.4)); const L = 3.4, a = Math.asin(top / L); B.push({ p: [0, top / 2 - Math.cos(a) * 0.1, zd + 1.4 + Math.cos(a) * L / 2 - Math.sin(a) * 0.1], s: [4, 0.2, L], rx: a }); return B; },
     bars: (R) => { const B = []; let z = 1.4 + R() * 0.6; for (let i = 0; i < 6; i++) { const h = 0.08 + R() * 0.16; B.push(box(0, h / 2, z, 5, h, 0.14)); z += 1.0 + R() * 0.5; } return B; },
     tiles: (R) => { const B = []; for (let r = 0; r < 10; r++) for (let c = 0; c < 5; c++) { const h = 0.03 + R() * 0.13; B.push(box((c - 2) * 0.6, h / 2, 1.2 + r * 0.6, 0.6, h, 0.6)); } return B; },
     drop: (R) => [box(0, 0.2, 1.2, 5, 0.4, 6 + R())],
@@ -70,6 +70,8 @@ if (!isMainThread) {
       [7, null, (R) => { const p = shoves(R, 30, 1.5); return { act: (t, b) => { go(b.input, 3.3, 0); if (t > 2) p(t, b); } }; }],
       [7, null, (R) => { const t1 = 2.4 + R() * 0.4, t2 = t1 + 1.8 + R() * 0.4; let n = 0; return { act: (t, b) => { go(b.input, 3.4, 0); if ((n === 0 && t > t1) || (n === 1 && t > t2)) { n++; b.input.jump = true; } } }; }],
       [6, null, (R) => ({ boxes: world.drop(R), pos: [0, 0.402, -1.2], act: (t, b) => go(b.input, 3.3, 0) })],
+      [6, null, (R) => { const h = 0.6 + R() * 0.35, z = 5 + R() * 1.2; let done = false; return { boxes: [box(0, h / 2, z, 5, h, 0.34)], act: (t, b) => { go(b.input, 3.3, 0); if (!done && t > 1 && b.pelvis.p.z > z - 2.6) { done = true; b.input.jump = true; } } }; }],
+      [6, null, (R) => { const h = 0.6 + R() * 0.35, z = 6 + R() * 1.2; let done = false; return { boxes: [box(0, h / 2, z, 5, h, 0.34)], act: (t, b) => { go(b.input, 4.8, 0); if (!done && t > 1 && b.pelvis.p.z > z - 3.2) { done = true; b.input.jump = true; } } }; }],
       [7, 3.3, () => ({ act: (t, b) => go(b.input, 3.3, 0) })], [8, 4.8, () => ({ act: (t, b) => go(b.input, 4.8, 0) })], [6, 2.5, () => ({ act: (t, b) => go(b.input, 2.5, 0) })],
       [8, null, (R) => { const w = 0.4 + R() * 0.4; return { act: (t, b) => go(b.input, 3.3, t < 2.4 ? 0 : (t - 2.4) * w) }; }],
     ],

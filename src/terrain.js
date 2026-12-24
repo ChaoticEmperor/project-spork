@@ -76,17 +76,18 @@ export class Terrain {
     return true;
   }
 
-  // Stairs, kerbs or bars within the next few steps? Nobody runs into those without looking: returns the
-  // size of the sharpest edge ahead (0 on flat floor and on ramps).
-  edgeAhead(b, far) {
+  // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = rise per metre
+  scan(b, far, out) {
     const { x, z } = b.pelvis.p, y = b.groundY + 0.6;
-    let last = null, edge = 0;
-    for (let d = 0.25; d < far; d += 0.11) {
+    let last = null, first = 0, d = 0.2; out.edge = 0;
+    for (; d < far; d += 0.11) {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y, b.groundY - 0.6);
-      if (last !== null) { const s = abs(h - last); if (s > 0.06 && s < STEP_UP + 0.02) edge = max(edge, s); }
+      if (last === null) first = h;
+      else { const s = abs(h - last); if (s > 0.06 && s < STEP_UP + 0.02) out.edge = max(out.edge, s); }
       last = h;
     }
-    return edge;
+    out.slope = out.edge || abs(last - first) > 0.4 ? 0 : (last - first) / (d - 0.31);
+    return out;
   }
 
   // Is there something ahead worth vaulting? → { dist, top, depth, normal } or null

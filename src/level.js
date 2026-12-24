@@ -36,7 +36,7 @@ export function makeLevel() {
 
   // 4 ─ stairs, deck and ramp, turning the corner
   sign('CLIMB', -2.6, 34.6, 1, -90);
-  const n = 6, rise = 0.16, run = 0.36, x0 = -4.4;
+  const n = 6, rise = 0.15, run = 0.40, x0 = -4.4;
   for (let i = 0; i < n; i++) solids.push(on(x0 - (i + 0.5) * run, 34.6, run, rise * (i + 1), 2.8, i % 2 ? 'd' : 'c'));
   const top = rise * n, deckX = x0 - n * run - 1.3;
   solids.push(on(deckX, 34.6, 2.6, top, 2.8, 'd'));
@@ -47,7 +47,7 @@ export function makeLevel() {
   // 5 ─ swinging bags on the way back
   const bx = -15;
   sign('BRACE', bx, 30.6, 1, 180);
-  for (let i = 0; i < 3; i++) swings.push({ p: [bx, 3.6, 27.6 - i * 2.7], len: 2.25, r: 0.30, h: 0.9, m: 16, phase: i * 1.7, amp: 0.85 });
+  for (let i = 0; i < 3; i++) swings.push({ p: [bx, 3.6, 27.6 - i * 2.7], len: 2.25, r: 0.30, h: 0.9, m: 11, phase: i * 1.7, amp: 0.8 });
   for (let i = 0; i < 3; i++) { const z = 27.6 - i * 2.7; solids.push(on(bx - 2.6, z, 0.14, 3.7, 0.14, 'k'), on(bx + 2.6, z, 0.14, 3.7, 0.14, 'k'), box(bx, 3.72, z, 5.34, 0.14, 0.14, 'k')); }
   station('Swinging bags', bx, 20.6);
 
@@ -62,7 +62,7 @@ export function makeLevel() {
 
   // 7 ─ plough through a crate wall
   sign('SMASH', bx, 9.6, 1, 180);
-  for (let y = 0; y < 4; y++) for (let c = 0; c < 5 - (y > 2 ? 1 : 0); c++) props.push({ p: [bx - 1.05 + c * 0.52 + (y > 2 ? 0.26 : 0), 0.25 + y * 0.5, 6.4], s: [0.48, 0.48, 0.48], m: 3.2, color: ['e', 'd', 'b'][(y + c) % 3] });
+  for (let y = 0; y < 4; y++) for (let c = 0; c < 5 - (y > 2 ? 1 : 0); c++) props.push({ p: [bx - 1.05 + c * 0.52 + (y > 2 ? 0.26 : 0), 0.25 + y * 0.5, 6.4], s: [0.48, 0.48, 0.48], m: 1.6, color: ['e', 'd', 'b'][(y + c) % 3] });
   station('Crate wall', bx, 4.4);
 
   // 8 ─ shooting range
