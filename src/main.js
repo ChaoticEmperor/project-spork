@@ -104,7 +104,7 @@ export async function boot(saved = {}) {
 
   // ── loop ──
   const ray = new THREE.Raycaster(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), eye = new THREE.Vector3();
-  let last = performance.now(), bank = 0, tick = 0;
+  let last = performance.now(), bank = 0, tick = 0, prev = last, slow = 16, eased = last + 3000;
   apply(); document.body.classList.add('ready'); $('loading').remove();
 
   function control(dt) {
@@ -167,6 +167,9 @@ export async function boot(saved = {}) {
     if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);
     readout();
     view.frame(real, bank / PHYSICS.dt, hero);
+    // slow phone? draw fewer pixels rather than fewer frames
+    slow += ((now - prev) - slow) * 0.03; prev = now;
+    if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }
   }
   requestAnimationFrame(frame);
   const game = { hero, partner, view, input, level, world, shooter, set, apply, respawn, snapshot: () => ({ set, done: level.stations.flatMap((s, i) => (s.done ? [i] : [])) }) };

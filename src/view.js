@@ -61,7 +61,11 @@ export class View {
     this.#puffPool(); this.#xray();
   }
 
-  resize(w, h) { this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 50; this.camera.updateProjectionMatrix(); }
+  easeOff() {
+    const r = this.renderer.getPixelRatio(); if (r <= 0.9) return;
+    this.renderer.setPixelRatio(Math.max(0.85, r * 0.82)); this.resize(this.w, this.h);
+  }
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 50; this.camera.updateProjectionMatrix(); }
 
   // ── the character ───────────────────────────────────────────────────────────
   addCharacter(ch, { left = TEAL, right = MUSTARD, body = CREAM, dark = INK, badge = CORAL, number = '07' } = {}) {

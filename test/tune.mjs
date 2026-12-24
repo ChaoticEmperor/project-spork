@@ -4,6 +4,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { WALK, RUN } from '../src/config.js';
+const OUT = new URL('../out/', import.meta.url).pathname;
 
 const SPACE = {
   walk: () => {
@@ -66,7 +67,7 @@ if (!isMainThread) {
   parentPort.on('message', ({ id, x, seeds, limit }) => { let r; try { const rs = seeds.map((s) => evalOne(x, s, limit)); r = { cost: rs.reduce((a, q) => a + q.cost, 0) / rs.length, parts: rs[0].parts.map((_, i) => rs.reduce((a, q) => a + (q.parts[i] ?? 0), 0) / rs.length), falls: rs.reduce((a, q) => a + q.parts.filter((c) => c >= 7).length, 0) / rs.length }; } catch (e) { r = { cost: 999, parts: [], err: String(e.stack) }; } parentPort.postMessage({ id, ...r }); });
   parentPort.postMessage({ ready: true });
 } else {
-  const gens = +process.argv[3] || 30, lam = +process.argv[4] || 14, W = +process.argv[5] || 2, file = `/tmp/tuned_${mode}.json`, start = process.argv[6], n = space.length, clip = (x) => x.map((v) => Math.min(1, Math.max(0, v)));
+  const gens = +process.argv[3] || 30, lam = +process.argv[4] || 14, W = +process.argv[5] || 2, file = OUT + `tuned_${mode}.json`, start = process.argv[6], n = space.length, clip = (x) => x.map((v) => Math.min(1, Math.max(0, v)));
   let mean = clip(start ? JSON.parse(readFileSync(start)).x : get());
   const workers = [], pending = new Map(); let ids = 0;
   for (let i = 0; i < W; i++) { const w = new Worker(new URL(import.meta.url), { workerData: { mode } }); await new Promise((r) => w.once('message', r)); w.on('message', (m) => { pending.get(m.id)(m); pending.delete(m.id); }); workers.push(w); }

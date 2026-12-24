@@ -1,5 +1,6 @@
 // node film.mjs <name> <from> <dur> <n> <cols> <view>   → /tmp/film.png
 import { execSync } from 'node:child_process'; import { scenario, go } from './scen.mjs';
+const OUT = new URL('../out/', import.meta.url).pathname;
 const P = Math.PI, push = (s, x, z) => s.brain.push({ x, y: 0, z });
 const S = {
   crouch: (t, i) => { go(i, t > 1 ? 0.8 : 0, 0); i.crouch = t > 0.3; }, walk: (t, i) => go(i, 1.3, 0), run: (t, i) => go(i, 3.2, 0), sprint: (t, i) => go(i, 5.0, 0),
@@ -13,4 +14,4 @@ const [,, name, from, dur, n, cols = 12, view = 'side'] = process.argv;
 const env = JSON.parse(process.env.V ?? '{}'); if (env.top) { B.vault = [{ p: [0, env.top / 2, env.z ?? 6.4], s: [4, env.top, env.d ?? 0.35] }]; }
 if (env.v) S.vault = (t, i, s) => { go(i, env.v, 0); if (t > 1 && !s.vd && s.brain.skills.vault.wants()) { i.jump = true; s.vd = 1; } };
 scenario(name, +from + +dur + 0.1, S[name], { film: [+from, +dur, +n], boxes: B[name] ?? [], setup: (s) => Object.assign(s.brain.skills.vault, env.set ?? {}) });
-execSync(`python3 ${new URL('./film.py', import.meta.url).pathname} /tmp/f.json /tmp/film.png ${cols} ${view}`);
+execSync(`python3 ${new URL('./film.py', import.meta.url).pathname} ${OUT}f.json ${OUT}film.png ${cols} ${view}`);

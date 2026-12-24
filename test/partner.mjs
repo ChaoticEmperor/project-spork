@@ -1,5 +1,6 @@
 // two characters: walk up to the partner and shove him (or run into him)
 import { RAPIER, Vector3, PHYSICS, snapshot, saveFilm } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { GROUPS } from '../src/config.js'; import { execSync } from 'node:child_process';
+const OUT = new URL('../out/', import.meta.url).pathname;
 const [,, what = 'shove', from, dur, n] = process.argv; const res = [];
 for (let k = 0; k < (from ? 1 : 8); k++) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = PHYSICS.dt; world.numSolverIterations = PHYSICS.solverIterations;
@@ -10,6 +11,6 @@ for (let k = 0; k < (from ? 1 : 8); k++) {
     b.tick(); P.tick(b); world.step(); if (b.mode === 'fall') me = 1; if (P.body.mode === 'fall') him = 1; b.events.length = P.body.events.length = 0;
     if (from && t > +from && t < +from + +dur && t - last > dur / n) { last = t; const s = snapshot({ brain: b, rig: b.rig }), q = snapshot({ brain: P.body, rig: P.body.rig }); s.parts.push(...q.parts); frames.push(s); } }
   res.push(`${shoved ? 'shoved@' + shoved.toFixed(1) : ''} me ${me ? 'FELL' : 'up'} him ${him ? 'FELL' : 'stayed up'} his end ${P.body.mode} ${P.body.pelvis.p.clone().sub(P.home).setY(0).length().toFixed(2)} m from home`);
-  if (from) { const two = { parts: [...b.rig.parts, ...P.body.rig.parts] }; saveFilm({ rig: two, frames, boxes: [] }, '/tmp/f.json'); execSync('python3 test/film.py /tmp/f.json /tmp/film.png 10 side'); } world.free();
+  if (from) { const two = { parts: [...b.rig.parts, ...P.body.rig.parts] }; saveFilm({ rig: two, frames, boxes: [] }, OUT + 'f.json'); execSync(`python3 test/film.py ${OUT}f.json ${OUT}film.png 10 side`); } world.free();
 }
 console.log(res.join('\n'));

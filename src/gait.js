@@ -35,6 +35,7 @@ export class Gait {
     this.vCmd = new Vector3();
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
+    this.flying = false;                // in the air after such a leap
     this.legs = ['L', 'R'].map((s, i) => ({
       i, side: i ? -1 : 1,
       thigh: n['thigh' + s], shin: n['shin' + s], foot: n['foot' + s],
@@ -97,7 +98,7 @@ export class Gait {
       now.step = lerp(now.step, 0.44, c);
     }
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = max(now.duty, LEAP.duty); }  // come in lower, then stay on the ground longer
-    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = G.yaw;
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = G.yaw; // take off without spinning
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -253,7 +254,7 @@ export class Gait {
     }
     P.a.set(0, 0, 0);
     if (this.leap && !this.leap.armed) { // the strong stride is over
-      const vault = this.leap.vault; this.leap = null; this.b.events.push({ type: 'jump' });
+      const vault = this.leap.vault; this.leap = null; this.flying = !vault; this.b.events.push({ type: 'jump' });
       if (vault) this.b.skills.vault.fly();
     }
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H;
@@ -264,7 +265,7 @@ export class Gait {
 
   #touchDown(L) {
     const { b, G, bias } = this;
-    L.state = 'stance'; L.s = 0; L.air = 0;
+    L.state = 'stance'; L.s = 0; L.air = 0; this.flying = false;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
     if (this.leap?.armed && this.running) this.leap.armed = false;       // this is the stance that throws us up
@@ -282,10 +283,11 @@ export class Gait {
 
   // ── every tick: what should the legs do? ────────────────────────────────────
   drive() {
-    const { legs, now, b } = this, { rig, muscles } = b;
+    const { legs, now, b, G } = this, { rig, muscles } = b;
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
     const acc = muscles.wantAcc.set(0, 0, 0);
+    muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / 0.12) : 0;
 
     if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
     else if (this.running) this.#bounce(acc, down[0], Tst);

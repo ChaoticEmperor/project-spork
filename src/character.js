@@ -72,7 +72,7 @@ export class Character {
     this.#steer();
     this.#decide();
     if (this.mode === 'stand') gait.stand();
-    else if (this.mode === 'walk') { gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); }
+    else if (this.mode === 'walk') { gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
     else this.skills[this.mode].tick();
     if (this.mode === 'fall') return;
 

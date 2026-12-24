@@ -38,6 +38,7 @@ export class Muscles {
     this.contacts = [];           // [{ part, p: world point, f: solved force, load: 0..1, mu }]
     this.D = new Float64Array(16);
     this._d = new Vector3(); this._cu = new Vector3(); this._cn = new Vector3(); this._w0 = new Vector3(); this.K = new Float64Array(9);
+    this._e = new Vector3(); this._r = new Vector3(); this._g = new Vector3(); this._a = new Vector3(); this._w1 = new Vector3(); this.K2 = new Float64Array(9);
     // which leg (if any) each part belongs to
     this.limbs = ['L', 'R'].map((s) => ({ root: rig.byName['thigh' + s], m: 0, c: new Vector3(), h: new Vector3(), g: new Vector3() }));
     this.limbOf = rig.parts.map((p) => /^(thigh|shin|foot)/.test(p.name) ? this.limbs[p.name.endsWith('L') ? 0 : 1] : null);
@@ -50,6 +51,7 @@ export class Muscles {
     this.got = { F: new Vector3(), M: new Vector3() };
     // How much we care about each part of the wrench when the feet cannot deliver all of it.
     this.weights = { Fh: 1, Fv: 1, Mtilt: 2, Myaw: 1 };
+    this.legShare = 0;            // in the air: how much of the leftover spin the legs take instead of the trunk
     this.acc = rig.parts.map(() => ({ lin: new Vector3(), ang: new Vector3(), f: new Vector3(), n: new Vector3(), fs: new Vector3(), ts: new Vector3() }));
   }
 
@@ -193,6 +195,7 @@ export class Muscles {
     }
     cross2(d, H, -1);
     const eF = t1.copy(got.F).sub(need.F), eM = t2.copy(got.M).sub(need.M);
+    if (this.legShare > 0) this.#spinLegs(this._e.copy(eM).multiplyScalar(this.legShare)), eM.multiplyScalar(1 - this.legShare);
     eM.sub(this._d.copy(d).cross(eF));
     const w0 = solve3(K, eM, this._w0);
     const a0 = eF.sub(this._d.copy(w0).cross(H)).multiplyScalar(1 / mn);
@@ -203,6 +206,31 @@ export class Muscles {
       A.f.addScaledVector(a0, p.mass);
       A.f.addScaledVector(this._d.copy(w0).cross(l ? l.h : t2.copy(p.p).sub(cu)), p.mass);
       if (!l) { this.#inertia(p, w0, t2); A.n.add(t2); }
+    }
+  }
+
+  // Airborne, nothing outside can take the spin, but it is our choice who gets it. Letting the legs swing with
+  // it keeps the chest quiet, as a long jumper does by "running" through the air.
+  #spinLegs(eM) {
+    const { parts } = this.rig, K = this.K2.fill(0), r = this._r, g = this._g;
+    let sx = 0, sy = 0, sz = 0;
+    for (const p of parts) {
+      const l = this.limbOf[p.i]; if (!l || this.targets[p.i].planted) continue;
+      r.copy(p.p).sub(l.root.jointPos); g.copy(p.p).sub(this.com);
+      const m = p.mass, d = r.dot(g) * m, I = (p.inertia.x + p.inertia.y + p.inertia.z) / 3;
+      K[0] += d + I - m * r.x * g.x; K[1] -= m * r.x * g.y; K[2] -= m * r.x * g.z;
+      K[3] -= m * r.y * g.x; K[4] += d + I - m * r.y * g.y; K[5] -= m * r.y * g.z;
+      K[6] -= m * r.z * g.x; K[7] -= m * r.z * g.y; K[8] += d + I - m * r.z * g.z;
+      sx += m * r.x; sy += m * r.y; sz += m * r.z;
+    }
+    K[4] += 1.5;                                                            // legs hanging straight down can hardly resist twisting
+    const w = solve3(K, eM, this._w1).clampLength(0, 120), M = this.rig.totalMass;
+    const a = this._a.set(-(w.y * sz - w.z * sy) / M, -(w.z * sx - w.x * sz) / M, -(w.x * sy - w.y * sx) / M);
+    for (const p of parts) {
+      if (this.targets[p.i].planted) continue;
+      const A = this.acc[p.i], l = this.limbOf[p.i];
+      A.f.addScaledVector(a, p.mass);
+      if (l) { A.f.addScaledVector(g.copy(w).cross(r.copy(p.p).sub(l.root.jointPos)), p.mass); this.#inertia(p, w, r); A.n.add(r); }
     }
   }
 

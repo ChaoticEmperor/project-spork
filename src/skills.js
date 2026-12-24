@@ -31,7 +31,7 @@ function hang(b, L, rel, rate, pitch = 0) {
 // Standing: sink, push with both legs, tuck, reach for the floor, absorb.
 // Moving: one stronger stride ("leap") — the next push simply carries a higher take-off speed.
 export class Jump {
-  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.vault = null; }
+  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.3; this.vault = null; }
 
   start(up = 2.7) {
     const { b } = this;
@@ -44,6 +44,14 @@ export class Jump {
     const { b } = this, gait = b.gait;
     if (gait.leap) return;
     gait.leap = { v: up, armed: true };
+  }
+
+  // Swinging the lead leg up spins the rest of the body backward once we are in the air. Lean into the
+  // take-off so that spin brings the chest back to upright just in time for the landing.
+  lean() {
+    const { gait, over } = this.b;
+    if (gait.leap && !gait.leap.armed) { over.lean = this.dive; over.kp = 190; over.kd = 24; over.cap = 140; }
+    else if (gait.flying) { over.lean = 0.15; over.kp = 150; over.kd = 22; over.cap = 120; }
   }
 
   tick() {

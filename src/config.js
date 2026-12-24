@@ -112,14 +112,14 @@ export const RUN = {
   push: 1, tilt: 2.286, yaw: 1.04,
   copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.05,
   land: 0.603, soonest: 0.05, reach: 0.658,
-  footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, heel: 0.607,
+  footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, airLegs: 0, heel: 0.607,
   half: 0.566, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
   crossShort: -0.02, crossLong: -0.003,
   learn: 0.25, gainMax: 0.50,
 };
 
 // The stride before a running jump: hips lower, foot planted further ahead, a little longer on the ground
-export const LEAP = { sink: 0.10, plant: 0.12, duty: 0.42 };
+export const LEAP = { sink: 0.10, plant: 0.12, duty: 0.42, tilt: 8 };
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
