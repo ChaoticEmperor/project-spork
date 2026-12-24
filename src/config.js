@@ -17,7 +17,7 @@ export const GROUPS = {
   world:   (0x0001 << 16) | 0xffff,
   ragdoll: (0x0002 << 16) | 0xfffd, // everything except other ragdoll parts
   prop:    (0x0004 << 16) | 0xffff,
-  bullet:  (0x0008 << 16) | 0xffff,
+  bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character
 };
 

@@ -172,6 +172,16 @@ export class Character {
     if (point) body.applyImpulseAtPoint(impulse, point, true); else body.applyImpulse(impulse, true);
   }
 
+  // after the rig has been put back on its feet by hand
+  revive(heading = 0) {
+    this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
+    this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = 0; this.crouch = 0;
+    this.gait.leap = null; this.skills.vault.pending = false; this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0);
+    this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;
+    for (const p of this.rig.parts) this.rig.setTone(p, 0, 1);
+    this.setMode('stand');
+  }
+
   onStep(L) { this.events.push({ type: 'step', side: L.side, p: L.ankle.clone(), v: this.balance.vel.length() }); }
   remove() { this.rig.remove(); }
 }

@@ -127,6 +127,9 @@ export class Vault {
     this.o = o; return true;
   }
 
+  // is there something to vault right now? (the game shows "Vault" on the jump button)
+  look() { const { b } = this; this.near = (b.mode === 'stand' || b.mode === 'walk') && !this.pending && !!b.terrain.obstacleAhead(b, 1.0 + b.speed * 0.8); }
+
   start() {
     const { b, o } = this;
     this.dir.copy(b.fwd);

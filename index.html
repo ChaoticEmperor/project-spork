@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ragdoll yard</title>
+<meta name="claude:search" content="A 3D browser game with a low-poly crash-test character whose every movement is physics: walking, running, sprinting, jumping, crouching, vaulting, falling and getting up, with no keyframe animation. The player steers it through an obstacle yard with steps, walls, beams, stairs, swinging bags, uneven tiles, crates and a shooting range, by touch or keyboard, and can open sliders for muscle stiffness, damping and hip support. An active ragdoll sandbox on a coral painted court.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+} }
+</script>
+<style>
+:root{--ink:#26232b;--coral:#d9573f;--cream:#fff3df;--teal:#1f6f78;--mustard:#f3b229;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--coral);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:600 16px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--cream);border:0;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
+b,strong{font-weight:600}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#loading{position:fixed;inset:0;z-index:9;display:grid;align-content:center;gap:14px;padding:max(24px,env(safe-area-inset-top)) max(8vw,24px) max(24px,env(safe-area-inset-bottom));color:var(--cream);background:radial-gradient(circle at 78% 118%,#edc9a0 0 34%,transparent 34.3%),radial-gradient(circle at 78% 118%,transparent 0 36.5%,#fff3df 36.6% 37.1%,transparent 37.2%),linear-gradient(var(--coral),var(--coral))}
+#loading h1{margin:0;font:800 clamp(52px,13vw,104px)/.9 "Barlow Condensed","Arial Narrow",sans-serif}
+#loading p{margin:0;max-width:34ch;font-size:19px}
+#bar{height:8px;max-width:340px;border-radius:9px;background:#0003;overflow:hidden}
+#bar i{display:block;height:100%;width:38%;background:var(--cream);border-radius:9px;animation:slide 1.3s ease-in-out infinite alternate}
+@keyframes slide{to{transform:translateX(164%)}}
+#loadtext{font-size:16px!important}
+</style>
+<canvas id="game" tabindex="0" aria-label="Game view"></canvas>
+<div id="loading">
+  <h1>Ragdoll yard</h1>
+  <p>No animation clips. Every step, stumble and landing is worked out by physics while you play.</p>
+  <div id="bar"><i></i></div>
+  <p id="loadtext" role="status">Fetching the physics engine (a few MB)</p>
+</div>
+
+<style>
+.hud{position:fixed;z-index:2;opacity:0;transition:opacity .3s}.ready .hud{opacity:1}
+#read{left:max(16px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));color:var(--cream);text-shadow:0 1px 0 #26232b66,0 0 14px #26232b55;pointer-events:none}
+#state{font:800 clamp(34px,8.5vw,50px)/.95 "Barlow Condensed","Arial Narrow",sans-serif}
+#read p{margin:3px 0 0;font-weight:600}
+#helprow{display:flex;align-items:center;gap:8px}
+#helptrack{width:74px;height:6px;border-radius:9px;background:#26232b66;overflow:hidden}#helpbar{display:block;height:100%;background:var(--mustard);transform-origin:left;transform:scaleX(0)}
+#tools{right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:210px}
+#keys{left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:6px 18px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:min(94vw,900px);color:var(--cream);text-shadow:0 1px 2px #26232b99;pointer-events:none}
+#keys b{background:var(--cream);color:var(--ink);text-shadow:none;border-radius:5px;padding:1px 7px;margin-right:5px}
+@media (hover:hover) and (pointer:fine){#keys{display:flex}.touch{display:none!important}}
+#cross{left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid var(--cream);border-radius:50%;opacity:0!important;pointer-events:none;box-shadow:0 0 0 1px #26232b55}.aiming #cross{opacity:.9!important}
+#stick{left:max(18px,env(safe-area-inset-left));bottom:max(26px,calc(env(safe-area-inset-bottom) + 14px));width:148px;height:148px;border-radius:50%;background:radial-gradient(circle,transparent 0 40.5px,#fff3df88 41px 42.5px,transparent 43px),#26232b33;border:2px solid #fff3dfaa;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:var(--cream);box-shadow:0 3px 0 #26232b44;pointer-events:none}
+#pad{right:max(14px,env(safe-area-inset-right));bottom:max(24px,calc(env(safe-area-inset-bottom) + 12px));display:grid;grid-template-columns:auto auto;gap:10px;justify-items:end;align-items:end}
+#pad button{width:72px;height:72px;border-radius:50%;padding:0;touch-action:none;box-shadow:0 3px 0 #26232b44}
+#b-jump{width:88px!important;height:88px!important;background:var(--mustard)}
+#b-fire{background:var(--coral);color:var(--cream);display:none}.aiming #b-fire{display:block}.aiming #b-shove{display:none}
+#hint{left:50%;top:44%;transform:translate(-50%,-50%);background:var(--cream);border-radius:14px;padding:16px 18px;width:min(300px,84vw);box-shadow:0 6px 0 #26232b33}
+#hint p{margin:0 0 6px}#hint button{background:var(--ink);color:var(--cream);width:100%;margin-top:8px}
+</style>
+<div id="read" class="hud">
+  <div id="state">Standing</div>
+  <p><span id="speed">0.0 m/s</span> &nbsp; <span id="done">0</span> of 8 stations</p>
+  <p id="helprow">Hip support <span id="help">0%</span><span id="helptrack"><i id="helpbar"></i></span></p>
+</div>
+<div id="tools" class="hud">
+  <button id="t-tune" aria-expanded="false" aria-controls="sheet">Tune</button>
+  <button id="t-xray" aria-pressed="false">X-ray</button>
+  <button id="t-slow" aria-pressed="false">Slow</button>
+  <button id="t-mute" aria-pressed="false">Mute</button>
+</div>
+<div id="cross" class="hud"></div>
+<div id="stick" class="hud touch"><div id="knob"></div></div>
+<div id="pad" class="hud touch">
+  <button id="b-shove">Shove</button><button id="b-fire">Fire</button><button id="b-aim" aria-pressed="false">Aim</button>
+  <button id="b-crouch" aria-pressed="false">Crouch</button><button id="b-jump">Jump</button>
+</div>
+<div id="keys" class="hud"><span><b>WASD</b>walk</span><span><b>Shift</b>run, keep holding to sprint</span><span><b>Space</b>jump or vault</span><span><b>C</b>crouch</span><span><b>Right mouse</b>aim, left to fire</span><span><b>G</b>shove</span><span><b>Drag</b>look</span></div>
+<div id="hint" class="hud touch"><p><b>Left thumb</b> moves: half-way walks, all the way runs, hold it to sprint.</p><p><b>Drag anywhere else</b> to look around.</p><button id="h-ok">Got it</button></div>
+
+<style>
+#sheet{position:fixed;z-index:5;right:0;top:0;bottom:0;width:min(360px,100%);background:var(--cream);padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) 20px;overflow-y:auto;box-shadow:-8px 0 0 #26232b22}
+@media(max-width:600px){#sheet{top:auto;left:0;width:auto;max-height:62%;border-radius:18px 18px 0 0;box-shadow:0 -8px 0 #26232b22;padding-top:14px}}
+#sheet header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#sheet h2{margin:0;font:800 34px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+#sheet header button{background:var(--ink);color:var(--cream)}
+#sheet label{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-top:14px;font-weight:600}
+#sheet label span:last-of-type{font-variant-numeric:tabular-nums}
+#sheet label small{grid-column:1/-1;font-weight:500;font-size:14px}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--coral);touch-action:pan-y}
+#sheet footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#sheet footer button{background:var(--mustard);flex:1 1 130px}
+</style>
+<section id="sheet" hidden aria-label="Tuning">
+  <header><h2>Tune the body</h2><button id="x-tune">Close</button></header>
+  <label for="r-support"><span>Hip support</span><span id="v-support">0%</span><input id="r-support" type="range" min="0" max="1" step="0.05"><small>An outside hand on the hips. At 0% the character balances alone.</small></label>
+  <label for="r-stiff"><span>Joint stiffness</span><span id="v-stiff">×1</span><input id="r-stiff" type="range" min="0.25" max="6" step="0.05"><small>Low is drunk, high is a robot. Past about ×4 the limbs start to buzz.</small></label>
+  <label for="r-damp"><span>Joint damping</span><span id="v-damp">×1</span><input id="r-damp" type="range" min="0.2" max="2.5" step="0.05"><small>Too little swings, too much drags and then shakes.</small></label>
+  <label for="r-strength"><span>Muscle strength</span><span id="v-strength">100%</span><input id="r-strength" type="range" min="0.1" max="1.5" step="0.05"><small>The torque limit of every joint. Under about 40% the legs give way.</small></label>
+  <label for="r-time"><span>Time</span><span id="v-time">100%</span><input id="r-time" type="range" min="0.05" max="1" step="0.05"></label>
+  <footer><button id="d-tune">Reset sliders</button><button id="d-limp">Go limp</button><button id="d-home">Back to start</button></footer>
+</section>
+
+<script type="module">
+const fail = (e) => { console.error(e); const t = document.getElementById('loadtext'); if (t) { t.textContent = 'The game could not start: ' + (e?.message ?? e) + '. Try reloading, or a browser with WebGL and WebAssembly.'; document.getElementById('bar').hidden = true; } };
+const start = async (data) => {
+  try {
+    const { boot } = await import('./src/main.js');
+    const game = await boot(data ?? {});
+    window.game = game;
+    window.claude?.hot?.snapshot?.(() => game.snapshot());
+    const hint = document.getElementById('hint'), shut = () => hint.remove();
+    document.getElementById('h-ok').onclick = shut; document.getElementById('stick').addEventListener('pointerdown', shut, { once: true });
+  } catch (e) { fail(e); }
+};
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+</script>
+</body>
+</html>

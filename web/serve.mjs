@@ -1,0 +1,4 @@
+// tiny static server for local play: node web/serve.mjs  →  http://localhost:8080
+import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join, normalize } from 'node:path';
+const root = new URL('..', import.meta.url).pathname, T = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.map': 'application/json' };
+createServer(async (q, r) => { try { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = join(root, normalize(p)); r.setHeader('content-type', T[extname(f)] ?? 'application/octet-stream'); r.end(await readFile(f)); } catch { r.statusCode = 404; r.end('not found'); } }).listen(process.env.PORT ?? 8080, () => console.log('http://localhost:' + (process.env.PORT ?? 8080)));

@@ -1,0 +1,161 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// main.js — set-up and the loop.
+//   1. load Rapier (WebAssembly)   2. build the world   3. drop in the character
+//   4. every frame: as many fixed physics steps as real time asks for, then draw once
+// ─────────────────────────────────────────────────────────────────────────────
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { PHYSICS, WALK, RUN, ANKLE, SPINE } from './config.js';
+import { Character } from './character.js';
+import { makeLevel, buildLevel, tickLevel } from './level.js';
+import { Shooter } from './shooter.js';
+import { View } from './view.js';
+import { Input } from './input.js';
+import { Sound } from './sound.js';
+
+const $ = (id) => document.getElementById(id);
+const say = (t) => { const e = $('loadtext'); if (e) e.textContent = t; };
+
+export async function boot(saved = {}) {
+  say('Starting the physics engine');
+  await RAPIER.init();
+  say('Painting the court');
+  await Promise.race([document.fonts?.load('800 40px "Barlow Condensed"') ?? 0, new Promise((r) => setTimeout(r, 1500))]).catch(() => 0);
+
+  // ── world ──
+  const world = new RAPIER.World({ x: 0, y: -PHYSICS.gravity, z: 0 });
+  world.timestep = PHYSICS.dt;
+  world.numSolverIterations = PHYSICS.solverIterations;
+  const level = buildLevel(RAPIER, world, makeLevel());
+  world.step();                                   // builds the query structures the foothold rays need
+
+  const small = Math.min(innerWidth, innerHeight) < 560;
+  const canvas = $('game'), view = new View(canvas, small);
+  view.addLevel(level);
+  let hero = new Character(RAPIER, world, new THREE.Vector3(...level.start).setY(0.002), 0);
+  view.addCharacter(hero.rig);
+  const shooter = new Shooter(RAPIER, world, hero);
+  const input = new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('b-jump'), crouch: $('b-crouch'), aim: $('b-aim'), fire: $('b-fire'), shove: $('b-shove') });
+  const sound = new Sound();
+  const set = { time: 1, xray: false, support: 0, strength: 1, stiff: 1, damp: 1, ...saved.set };
+  for (const n of saved.done ?? []) { const s = level.stations[n]; if (s) s.done = true; }
+
+  const fit = () => view.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
+  new ResizeObserver(fit).observe(canvas); fit();
+
+  // ── the tuning sheet ──
+  const base = { walk: [WALK.legKp, WALK.legKd], run: [RUN.legKp, RUN.legKd], ankle: ANKLE.stiffness, spine: SPINE.stiffness };
+  const apply = () => {
+    hero.support.amount = set.support; hero.muscles.strength = set.strength;
+    const k = set.stiff, d = Math.sqrt(k) * set.damp;      // damping follows √stiffness so the springs stay critically damped
+    WALK.legKp = base.walk[0] * k; WALK.legKd = base.walk[1] * d; RUN.legKp = base.run[0] * k; RUN.legKd = base.run[1] * d;
+    ANKLE.stiffness = base.ankle * k; SPINE.stiffness = base.spine * k;
+    view.x.visible = set.xray;
+    for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) { $('r-' + id).value = set[id]; $('v-' + id).textContent = id === 'stiff' || id === 'damp' ? '×' + (+set[id]).toFixed(2) : Math.round(set[id] * 100) + '%'; }
+    $('t-xray').setAttribute('aria-pressed', set.xray); $('t-slow').setAttribute('aria-pressed', set.time < 0.5);
+  };
+  for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) $('r-' + id).addEventListener('input', (e) => { set[id] = +e.target.value; apply(); });
+  $('t-xray').onclick = () => { set.xray = !set.xray; apply(); };
+  $('t-slow').onclick = () => { set.time = set.time < 0.5 ? 1 : 0.2; apply(); };
+  const sheet = $('sheet'), openSheet = (o) => { sheet.hidden = !o; $('t-tune').setAttribute('aria-expanded', o); };
+  $('t-tune').onclick = () => openSheet(sheet.hidden); $('x-tune').onclick = () => openSheet(false);
+  $('d-tune').onclick = () => { Object.assign(set, { time: 1, support: 0, strength: 1, stiff: 1, damp: 1 }); apply(); };
+  $('d-limp').onclick = () => { hero.skills.fall.start(); openSheet(false); };
+  $('d-home').onclick = () => { respawn(level.start); openSheet(false); };
+  $('t-mute').onclick = () => { sound.mute(!sound.muted); $('t-mute').setAttribute('aria-pressed', sound.muted); };
+  input.onKey = (c) => { if (c === 'KeyX') $('t-xray').click(); if (c === 'KeyT') $('t-slow').click(); if (c === 'KeyR') respawn(level.start); };
+  addEventListener('pointerdown', () => sound.wake(), { once: false }); addEventListener('keydown', () => sound.wake());
+
+  function respawn([x, , z], heading = 0) {
+    // the one time bodies are placed by hand: moving the whole rig back to a standing pose
+    for (const p of hero.rig.parts) {
+      const at = new THREE.Vector3(...p.at).applyAxisAngle(new THREE.Vector3(0, 1, 0), heading), rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading);
+      p.body.setTranslation({ x: x + at.x, y: at.y + 0.003, z: z + at.z }, true); p.body.setRotation(rot, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    hero.revive(heading);
+  }
+
+  // ── what the player sees about the state ──
+  const LABEL = { stand: 'Standing', jump: 'Jumping', vault: 'Vaulting', fall: 'Falling' };
+  let shown = '', shownV = '', shownD = -1;
+  const readout = () => {
+    const v = hero.balance.vel.length(); let s = LABEL[hero.mode];
+    if (hero.mode === 'fall') s = { brace: 'Falling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
+    else if (hero.mode === 'stand' && hero.crouch > 0.5) s = 'Crouching';
+    else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : 'Walking';
+    if (hero.aim && hero.mode === 'stand') s = 'Aiming';
+    if (s !== shown) { $('state').textContent = shown = s; }
+    const t = v.toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
+    const help = Math.round(Math.min(1, hero.support.force.length() / (hero.rig.totalMass * 9.81)) * (hero.support.active ? 100 : 0));
+    $('help').textContent = help + '%'; $('helpbar').style.transform = `scaleX(${help / 100})`;
+    const d = level.stations.filter((s) => s.done).length; if (d !== shownD) { shownD = d; $('done').textContent = d; }
+    $('b-jump').textContent = hero.skills.vault.near ? 'Vault' : 'Jump';
+    $('b-crouch').setAttribute('aria-pressed', input.crouch); $('b-aim').setAttribute('aria-pressed', input.aim); document.body.classList.toggle('aiming', input.aim);
+  };
+
+  // ── loop ──
+  const ray = new THREE.Raycaster(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), eye = new THREE.Vector3();
+  let last = performance.now(), bank = 0, tick = 0;
+  apply(); document.body.classList.add('ready'); $('loading').remove();
+
+  function control(dt) {
+    view.yaw -= input.look.x * 0.0052 * (input.aim ? 0.6 : 1); view.pitch = THREE.MathUtils.clamp(view.pitch + input.look.y * 0.0040 * (input.aim ? 0.6 : 1), input.aim ? -0.35 : -0.12, 1.2);
+    input.look.x = input.look.y = 0;
+    view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(input.wheel * 0.001), 2.6, 12); input.wheel = 0;
+    const m = input.read(dt), I = hero.input;
+    fwd.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); right.set(-fwd.z, 0, fwd.x);
+    I.move.set(0, 0, 0).addScaledVector(fwd, -m.y * m.speed).addScaledVector(right, m.x * m.speed);
+    if (m.speed > 0.05 && !input.aim) {
+      I.heading = Math.atan2(I.move.x, I.move.z);
+      // touch: let the camera drift behind a moving character
+      if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * dt * 1.1;
+    }
+    I.crouch = input.crouch; if (input.jump) I.jump = true; input.jump = false;
+    if (input.aim) {
+      view.camera.getWorldDirection(eye); const o = view.camera.position, skip = view.dist * 0.4;
+      const from = eye.clone().multiplyScalar(skip).add(o), hit = shooter.cast(from, eye, 60);
+      I.aim = (I.aimPoint ??= new THREE.Vector3()).copy(from).addScaledVector(eye, hit ? Math.max(2, hit.timeOfImpact) : 40);
+      if (input.touch) assist(I.aim, from, eye);
+    } else I.aim = null;
+    if (input.shove) { input.shove = false; const a = Math.random() * 6.283, k = 46; hero.push({ x: Math.sin(a) * k, y: 0, z: Math.cos(a) * k }); view.kick(hero.chest.p, 5, 0.05, 1); sound.thud(0.5); }
+  }
+  // thumbs are clumsy: pull the aim onto a target that is nearly under the crosshair
+  function assist(aim, from, dir) {
+    let best = 0.992, T = null; const d = new THREE.Vector3();
+    for (const t of level.targets) if (t.down <= 0) { const p = t.body.translation(); d.set(p.x, p.y, p.z).sub(from).normalize(); const c = d.dot(dir); if (c > best) { best = c; T = p; } }
+    if (T) aim.set(T.x, T.y, T.z);
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const real = Math.min(0.1, (now - last) / 1000); last = now;
+    control(real);
+    bank += real * set.time;
+    let n = 0;
+    while (bank >= PHYSICS.dt && n < PHYSICS.maxStepsPerFrame) {
+      hero.tick(); tickLevel(level, PHYSICS.dt, hero.time); world.step();
+      bank -= PHYSICS.dt; n++; tick++;
+    }
+    if (n === PHYSICS.maxStepsPerFrame) bank = 0;            // too slow for real time: run in slow motion, never spiral
+    if (n) {
+      shooter.update(n * PHYSICS.dt);
+      if (input.fire) { const s = shooter.fire(); if (s) { view.shot(s.from, s.to); if (s.solid) view.kick(s.to, 3, 0.035, 0.7); sound.shot(); if (s.target) sound.ding(); } }
+    }
+    for (const e of hero.events) {
+      if (e.type === 'step') { sound.step(e.v); if (e.v > 2.4) view.kick(e.p.setY(e.p.y - 0.09), 2, 0.035, 0.35); }
+      if (e.type === 'land') { sound.thud(Math.min(1, e.v / 4)); view.kick(hero.pelvis.p.clone().setY(hero.groundY), 7, 0.07, 1.1); }
+      if (e.type === 'fall') sound.thud(0.8);
+    }
+    hero.events.length = 0;
+    const P = hero.pelvis.p;
+    level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
+    view.dot.visible = input.aim && hero.mode !== 'fall' && shooter.ready; view.dot.position.copy(shooter.hit);
+    if (tick % 6 < n) hero.skills.vault.look();
+    if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);
+    readout();
+    view.frame(real, bank / PHYSICS.dt, hero);
+  }
+  requestAnimationFrame(frame);
+  const game = { hero, view, input, level, world, shooter, set, apply, respawn, snapshot: () => ({ set, done: level.stations.flatMap((s, i) => (s.done ? [i] : [])) }) };
+  return game;
+}

@@ -50,10 +50,10 @@ if (!isMainThread) {
   const S = {
     run: [
       [7, 2.5, (t, i) => go(i, 2.5, 0)], [7, 3.4, (t, i) => go(i, 3.4, 0)], [7, 4.4, (t, i) => go(i, 4.4, 0)], [7, 5.4, (t, i) => go(i, 5.4, 0)],
-      [6.5, 3.0, (t, i) => go(i, 3.0, t < 2.6 ? 0 : 1.57)], [6.5, null, (t, i) => go(i, 3.2, t < 2.6 ? 0 : -3.1)], [7, 3.4, (t, i) => go(i, 3.4, t < 2.5 ? 0 : (t - 2.5) * -0.6)],
+      [6.5, 3.0, (t, i) => go(i, 3.0, t < 2.6 ? 0 : 1.57)], [6.5, 3.2, (t, i) => go(i, 3.2, t < 2.6 ? 0 : -3.1)], [7, 3.4, (t, i) => go(i, 3.4, t < 2.5 ? 0 : (t - 2.5) * -0.6)],
       [9, null, (t, i) => go(i, t < 2 ? 1.2 : t < 5.5 ? 3.4 : 1.2, 0)], [8, null, (t, i) => go(i, t % 4 < 2.7 ? 3.6 : 0, 0)],
       [7, 3.2, (t, i, s, n) => { go(i, 3.2, 0); if (n === 720) push(s, 26, 0); if (n === 1070) push(s, -26, 0); if (n === 1400) push(s, 0, -24); }],
-      [7, null, (t, i, s, n) => { go(i, 3.4, 0); if (n === 640 || n === 1130) i.jump = true; }],
+      [7, 3.4, (t, i, s, n) => { go(i, 3.4, 0); if (n === 640 || n === 1130) i.jump = true; }],
     ],
     walk: [
       [6, 0.5, (t, i) => go(i, 0.5, 0)], [7, 1.0, (t, i) => go(i, 1.0, 0)], [7, 1.4, (t, i) => go(i, 1.4, 0)], [7, 1.8, (t, i) => go(i, 1.8, 0)],
@@ -75,13 +75,13 @@ if (!isMainThread) {
           if (fallen(sim)) { fell = t; break; }
           up.set(0, 1, 0).applyQuaternion(b.chest.q); const p = up.dot(b.fwd) - b.gait.now.lean, r = up.dot(b.left); tilt += p * p + 1.5 * r * r;
           for (const q of sim.rig.parts) tq += q.torque.lengthSq(); vz += (b.pelvis.v.y) ** 2; k++;
-          if (vref && t > 2.2) { ve += (b.balance.vel.dot(b.fwd) - vref) ** 2 + 0.5 * b.balance.vel.dot(b.left) ** 2; vn++; }
+          if (vref && t > 2.2) { ve += Math.min(0, b.balance.vel.dot(b.fwd) - vref) ** 2 + 0.4 * Math.max(0, b.balance.vel.dot(b.fwd) - vref) ** 2 + 0.5 * b.balance.vel.dot(b.left) ** 2; vn++; }
         }
       }
       sim.world.free();
-      let c = 12 * (tilt / k) * 4 + 1.5e-6 * tq / k * (mode === 'run' ? 0.5 : 2) + (vn ? 1.2 * ve / vn / (vref * vref) * 3 : 0);
-      c = Math.min(c, 4);
-      if (fell !== null) c = 6 + 8 * (1 - fell / T);
+      let c = 12 * (tilt / k) * 4 + 1.5e-6 * tq / k * (mode === 'run' ? 0.5 : 2) + (vn ? (mode === 'run' ? 16 : 5) * ve / vn / (vref * vref) : 0);
+      c = Math.min(c, 5);
+      if (fell !== null) c = 6.5 + 8 * (1 - fell / T);
       parts.push(c); cost += c;
     }
     return { cost, parts };
