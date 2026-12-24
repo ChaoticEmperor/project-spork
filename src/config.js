@@ -77,26 +77,36 @@ export const SIZE = {
 //   step  : seconds from one foot-fall to the next      duty : share of the stride a foot spends on the ground
 //   lift  : ankle clearance in the swing (m)            h    : hip-line height over the floor (m)
 //   lean  : forward lean of the chest (rad)             arm  : arm swing gain     elbow : resting elbow bend
-//   strike: foot pitch at touch-down (− = heel first)
+//   strike: foot pitch at touch-down (− = heel first)      quick: walking only, `step` when he has to be careful
+//   (lift in a walk counts for broken ground and crouching, see `clear` for level ground)
 export const RUN_FROM = 2.0; // m/s: walk below, run above
 
 export const WALK = {
   table: [
-    { v: 0.0, step: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.25, strike: 0 },
-    { v: 0.7, step: 0.483, duty: 0.59, lift: 0.064, h: 0.968, lean: 0.013, arm: 0.8, elbow: 0.25, strike: -0.12 },
-    { v: 1.4, step: 0.5, duty: 0.631, lift: 0.111, h: 0.973, lean: 0.072, arm: 1, elbow: 0.35, strike: -0.22 },
-    { v: 2.0, step: 0.471, duty: 0.603, lift: 0.123, h: 0.955, lean: 0.089, arm: 1, elbow: 0.6, strike: -0.22 },
+    { v: 0.0, step: 0.394, quick: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.25, strike: 0 },
+    { v: 0.7, step: 0.7, quick: 0.483, duty: 0.59, lift: 0.064, h: 0.98, lean: 0.013, arm: 0.8, elbow: 0.25, strike: -0.12 },
+    { v: 1.4, step: 0.5, quick: 0.5, duty: 0.631, lift: 0.111, h: 0.985, lean: 0.072, arm: 1, elbow: 0.35, strike: -0.22 },
+    { v: 2.0, step: 0.471, quick: 0.471, duty: 0.603, lift: 0.123, h: 0.967, lean: 0.089, arm: 1, elbow: 0.6, strike: -0.22 },
   ],
   width: [0.241, 0.138],                       // step width when standing still / at the top of the gait
   legKp: 987, legKd: 69.6, capThigh: 121, capKnee: 244,   // swing-leg spring (per unit of inertia) and its limits
   trunkKp: 107, trunkKd: 29, trunkCap: 51.5,    // posture spring
-  heightKp: 75.5, heightKd: 14.5,                // hip-height spring
-  push: 1, tilt: 5.086, yaw: 0.2,                  // priorities when the feet cannot deliver everything
+  heightKp: 120, heightKd: 20,                  // hip-height spring
+  push: 1, tilt: 5.086, yaw: 1,                    // priorities when the feet cannot deliver everything
   copBack: -0.024, copFront: 0.099, copSide: 0.024, copFwd: 0.038, // where under the sole the pressure may go
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
-  footAcc: 75.2, peel: 0.681,                   // swing-foot acceleration limit, heel-off angle
+  footAcc: 75.2, peel: 1.05,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
   wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 1.2, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
+  // relaxed or careful? A person strolls loosely on good ground and walks with care in a turn, after a shove or on stairs.
+  // Each of these alone makes him fully careful: turning (rad/s), chest off balance, drifting sideways and being off the wanted speed (m/s)
+  calmTurn: 1.12, calmTrouble: 0.28, calmDrift: 0.56, calmLag: 0.49, calmBack: 1.5,
+  careful: { sink: 0.012, yaw: 0.2, peel: 0.681 },   // when careful: hips lower by (m), less effort against hip twist, smaller heel-off (and the `quick` steps)
+  stand: 0.997,                                // hip height while standing still (m): knees all but straight
+  clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
+  riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
+  heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
+  footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
   learn: 0.25, gainMax: 0.60,
 };
 
