@@ -34,6 +34,7 @@ export class Gait {
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
     this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
+    this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
@@ -102,6 +103,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
+    if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = max(now.duty, LEAP.duty); }  // come in lower, then stay on the ground longer
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = G.yaw; // take off without spinning
     const side = abs(b.vDes.dot(b.left));
@@ -234,7 +236,8 @@ export class Gait {
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
-    this.running = want; this.pick();
+    this.running = want; this.low = 0; this.pick();
+    if (!want) this.low = clamp(this.now.h - b.pelvisY, 0, 0.2);
     B.phase = this.now.duty + B.s * (1 - this.now.duty);
     this.phase = frac(B.phase - (B.i ? 0.5 : 0)); A.phase = frac(B.phase + 0.5);
   }

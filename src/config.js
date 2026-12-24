@@ -115,7 +115,7 @@ export const RUN = {
   footAcc: 52.4, footAccV: 4.356, airAcc: 25, airLegs: 0.5, heel: 0.8,
   half: 0.5, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
   crossShort: -0.02, crossLong: -0.003,
-  legInertia: 1, heelFrom: 0.5, heelTime: 0.2, toeEdge: 0.19, legMax: 0.845, heelKp: 900, heelKd: 60, tip: 1, lead: 1, ffGo: 0, ffTurn: 0.05, learnTrim: 0.03, landDown: 0.8, early: 0.01, airFade: 0.12, walkBelow: 2.1, sideAcc: 2.4, slowAcc: 3, runAbove: 1.3, slip: 0.12, ahead: 1.5,
+  legInertia: 1, heelFrom: 0.5, heelTime: 0.2, toeEdge: 0.19, legMax: 0.845, heelKp: 900, heelKd: 60, tip: 1, lead: 1, ffGo: 0, ffTurn: 0.05, learnTrim: 0.03, landDown: 0.8, early: 0.01, airFade: 0.12, walkBelow: 2.1, riseBy: 0.2, sideAcc: 2.4, slowAcc: 3, runAbove: 1.3, slip: 0.12, ahead: 1.5,
   learn: 0.25, gainMax: 0.50,
 };
 
