@@ -107,52 +107,68 @@ export class Jump {
 }
 
 // ── VAULT ────────────────────────────────────────────────────────────────────
-// A leap (or a two-footed hop) at a waist-high obstacle: the free knee drives up, hands plant on top and
-// carry part of the weight, and the legs are handed back to the running gait on the far side.
-// Clearing a wall leaves no room for error, so the hip support may "spot" the hips: it only pushes when
-// they are below the line they need to follow, and never with more than SPOT of the body weight.
-const SPOT = 0.75;
+// Run at a knee- to chest-high wall, take off from the last footfall, drive the knees up, touch the top with
+// both hands, let the legs drop on the far side and run on.
+//
+// A clean vault leaves no room for error, so the hip support "spots" it like a gym teacher would: it pushes the
+// hips along a smooth arc over the wall. It is a force like any other, limited to SPOT × body weight, and the
+// limbs still swing, brush and bump for real. Set `spot` to 0 to see how it goes without.
+const SPOT = 2.0;
 
 export class Vault {
   constructor(body) {
-    this.b = body; this.o = null; this.pending = false; this.t = 0; this.up = 2.3;
-    this.markA = 0.55; this.markB = 0.2; this.over = 0.5; this.lean = 0.15; this.righting = 260; this.steady = 0.45; this.twoFeet = 1.9;
-    this.edge = new Vector3(); this.dir = new Vector3();
-    this.hands = body.rig.parts.filter((p) => p.name.startsWith('forearm')).map((part) => ({ part, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.7, on: false, done: false }));
+    this.b = body; this.o = null; this.t = 0; this.near = false; this.spot = 1;
+    this.pending = false;                                 // running up to the wall
+    this.gather = false;                                  // stopping in front of it for a two-footed hop
+    this.over = 0.47; this.steady = 0.6; this.runUp = 2.9;
+    this.edge = new Vector3(); this.dir = new Vector3(); this.side = 0;
+    this.hands = [{ done: false }, { done: false }];
   }
 
   wants() {
-    const { b } = this, o = b.terrain.obstacleAhead(b, 1.0 + b.speed * 0.8);
+    const { b } = this, o = b.terrain.obstacleAhead(b, 1.4 + b.speed * 0.8);
     if (!o || o.depth > 0.95 || o.beyond > 0.5) return false;
     this.o = o; return true;
   }
 
   // is there something to vault right now? (the game shows "Vault" on the jump button)
-  look() { const { b } = this; this.near = (b.mode === 'stand' || b.mode === 'walk') && !this.pending && !!b.terrain.obstacleAhead(b, 1.0 + b.speed * 0.8); }
+  look() { const { b } = this; this.near = (b.mode === 'stand' || b.mode === 'walk') && !this.pending && !!b.terrain.obstacleAhead(b, 1.4 + b.speed * 0.8); }
 
   start() {
     const { b, o } = this;
-    this.dir.copy(b.fwd);
+    this.dir.copy(b.fwd); this.t = 0;
     this.edge.copy(b.pelvis.p).addScaledVector(b.fwd, o.dist); this.edge.y = o.y;
-    this.t = 0;
-    if (b.gait.running || o.dist > 0.8) { this.pending = true; return; }     // keep going until a foot lands at the right spot
-    this.#hop();
+    if (b.gait.running || o.dist > 1.5) this.pending = true; else this.gather = true;
+  }
+  cancel() { this.pending = this.gather = false; }
+
+  // what the approach wants from the steering: { speed } or null
+  pace() {
+    if (!this.pending && !this.gather) return null;
+    const gap = this.gap(this.b.pelvis.p);
+    if ((this.t += dt) > 3 || gap < 0.1 || this.b.input.move.dot(this.dir) < -0.1) { this.cancel(); return null; }
+    if (this.gather) {
+      if (gap > 0.55 && (this.b.mode === 'stand' || this.b.gait.canStop())) { this.#hop(); return null; }
+      return gap > 1.05 ? 0.7 : gap < 0.6 ? -0.5 : 0;                       // too close? the knees need room: step back
+    }
+    return clamp(this.b.speed, this.runUp, 3.6);
   }
 
   // from a walk or from standing: up with both feet
   #hop() {
     const { b, o } = this;
-    this.pending = false;
-    b.skills.jump.start(clamp(sqrt(2 * g * max(0.15, o.top + 0.45 - 0.95)), 2.3, 3.1));
-    b.skills.jump.fwd = 1.6; b.skills.jump.vault = this;
+    this.cancel();
+    b.skills.jump.start(this.#lift(o)); b.skills.jump.fwd = 0.35; b.skills.jump.vault = this;
   }
+  #lift(o) { return clamp(sqrt(2 * g * max(0.12, o.top + this.over - 1.0)), 1.9, 2.8); }  // take-off speed that would just do it
 
-  // how far is `p` in front of the obstacle's near edge? (− = already past it)
+  // how far is `p` in front of the wall's near edge? (− = already past it)
   gap(p) { return v1.copy(this.edge).sub(p).dot(this.dir); }
 
   // Where the last foot should land
-  get mark() { return this.markA + this.markB * clamp(this.b.balance.vel.dot(this.dir), 1.5, 5); }
+  get mark() { return 0.35 + 0.33 * clamp(this.b.balance.vel.dot(this.dir), 1.8, 4); }
 
+  // like a hurdler: shorten or stretch the strides to hit the mark
   adjustStride(p, step) {
     const stride = max(0.5, this.b.balance.vel.dot(this.dir) * step), D = this.gap(p), n = max(0, Math.round((D - this.mark) / stride));
     p.addScaledVector(this.dir, clamp((D - this.mark - n * stride) / (n + 1), -0.25, 0.25));
@@ -160,75 +176,69 @@ export class Vault {
 
   // called by the gait at every touch-down while a vault is pending
   approach(L) {
-    const { b } = this, D = this.gap(L.ankle), vx = b.balance.vel.dot(this.dir), stride = vx * b.gait.now.step;
-    if (D < 0.2 || D > 5) { this.pending = false; return; }
-    if (!b.gait.running) { if (D < 0.75) this.#hop(); return; }
-    if (D - stride > this.mark - 0.45) return;                               // one more stride fits in
-    b.gait.leap = { v: this.up, armed: false, vault: true };
+    const { b } = this, D = this.gap(L.ankle), stride = b.balance.vel.dot(this.dir) * b.gait.now.step;
+    if (D > 6) { this.cancel(); return; }
+    if (!b.gait.running || D - stride * 1.1 > this.mark - 0.25) return;      // one more stride fits in
     this.pending = false; this.t = 0;
-    for (const h of this.hands) h.on = h.done = false;
+    if (D < 0.35) return;                                                   // too late, brace yourself
+    b.gait.leap = { v: this.#lift(this.o), armed: false, vault: true };
+    this.r0 = min(this.gap(b.pelvis.p), 1.7); this.y0 = b.pelvis.p.y; this.hop = false;
+    for (const h of this.hands) h.done = false;
   }
 
-  // take-off stance: the free knee drives up over the obstacle while the hands go for its top
-  kneeUp(L) { hang(this.b, L, v1.set(0, -0.34, 0).addScaledVector(this.dir, 0.22), 18, 0.1); }
+  // take-off stance: the free knee drives up while the hands go for the top
+  kneeUp(L) { hang(this.b, L, v1.set(0, -0.32, 0).addScaledVector(this.dir, 0.24), 18, 0.1); }
   reachOut() {
     const { over } = this.b;
-    over.lean = 0.3;
+    over.lean = 0.25;
     over.arms = (A, Q) => { this.#plantHand(A, Q, 200, 26); return true; };
-    this.#spot();
+    this.#guide();
   }
 
   #plantHand(A, Q, kp, kd) {
     const { b, o } = this;
-    v2.copy(this.edge).addScaledVector(this.dir, min(0.16, o.depth * 0.5)).addScaledVector(b.left, A.side * 0.21 + v3.copy(b.pelvis.p).sub(this.edge).dot(b.left)); v2.y = o.y + 0.02;
+    v2.copy(this.edge).addScaledVector(this.dir, min(0.16, o.depth * 0.5)).addScaledVector(b.left, A.side * 0.22 + v3.copy(b.pelvis.p).sub(this.edge).dot(b.left)); v2.y = o.y + 0.03;
     Q.reach(A, v2, v3.copy(this.dir).multiplyScalar(-1).addScaledVector(b.left, A.side * 0.5), kp, kd);
   }
 
-  // the spotter: hips should be `need` high while they cross the obstacle
-  #spot() {
-    const { b, o } = this, P = b.pelvis, S = b.support, m = b.rig.totalMass, gap = this.gap(P.p), past = -gap - o.depth;
-    const vx = b.balance.vel.dot(this.dir);
-    if (gap > 1.1 || past > 0.4) { S.release(); return; }
-    const need = o.y + this.over, rise = lerp(b.groundY + 1.0, need, smooth((1.0 - gap) / 0.6)), vNeed = gap > 0.4 ? 1.2 : 0;
-    const up = clamp(m * (70 * (rise - P.p.y) + 12 * (vNeed - P.v.y) + 0.35 * g), 0, m * g * SPOT * 1.6);
-    S.force.copy(this.dir).multiplyScalar(clamp(m * 5 * (2.3 - vx), 0, m * 4)); S.force.y = P.p.y > rise + 0.05 || past > 0.15 ? 0 : up;
-    S.steer(euler(q1, b.heading, b.posture.lean * 0.6), 420, 55, this.righting);
+  // The spotter: a planned arc for the hips, followed by a damped spring with a force limit
+  #guide() {
+    const { b, o } = this, P = b.pelvis, S = b.support, m = b.rig.totalMass * this.spot, gap = this.gap(P.p), past = -gap - o.depth;
+    const vx = b.balance.vel.dot(this.dir), r0 = this.r0, r1 = 0.30, top = o.y + this.over, air = b.gait.legs.every((L) => L.air > 0.01);
+    // running: climb while closing in on the wall. From a hop: straight up first, then forward
+    const u = clamp(this.hop ? this.t / 0.34 : (r0 - gap) / (r0 - r1), 0, 1), rise = top - this.y0;
+    const y = this.y0 + rise * smooth(u), vy = u < 1 ? rise * 6 * u * (1 - u) * (this.hop ? 1 / 0.34 : vx / (r0 - r1)) : 0;
+    const go = this.hop ? lerp(0.1, 2.3, smooth((P.p.y - o.y - 0.22) / 0.2)) : u < 1 ? clamp((r0 - r1) / 0.38, 1, 2.6) : 2.4; // too close? take the time to rise
+    let up = 110 * (y - P.p.y) + 20 * (vy - P.v.y) + (air ? g : 0.25 * g);
+    if (past > 0) up = min(up, 14 * (-1.4 - P.v.y));                        // over it: let go, only soften the drop
+    const drift = b.balance.vel.dot(b.left);
+    S.force.copy(this.dir).multiplyScalar(m * clamp(5 * (go - vx), -5, 6)).addScaledVector(b.left, -m * clamp(5 * drift, -3, 3));
+    S.force.y = clamp(m * up, 0, m * g * SPOT);
+    S.steer(euler(q1, b.heading, lerp(0.32, 0.05, smooth((past + 0.2) / 0.4))), 600 * this.spot, 65 * this.spot, 320);
     S.push(); S.spotting = true;
   }
 
   // airborne: take over from the gait / the jump
   fly() {
-    const { b } = this; b.setMode('vault'); this.t = 0;
+    const { b } = this;
+    if (b.mode === 'jump') { this.hop = true; this.y0 = b.pelvis.p.y; }
+    b.setMode('vault'); this.t = 0;
     for (const L of b.gait.legs) if (L.state !== 'swing') L.off = null;
-    for (const h of this.hands) h.on = h.done = false;
+    for (const h of this.hands) h.done = false;
   }
 
   tick() {
-    const { b, o } = this, { gait, muscles, over, rig } = b, acc = muscles.wantAcc, P = b.pelvis;
+    const { b, o } = this, { gait, muscles, over, rig } = b, P = b.pelvis;
     this.t += dt;
     const past = -this.gap(P.p) - o.depth, vx = b.balance.vel.dot(this.dir), clear = smooth((past + 0.1) / 0.3);
-    muscles.contacts.length = 0;
-    acc.set(0, -g, 0);
-    this.#spot();
+    muscles.contacts.length = 0; muscles.wantAcc.set(0, -g, 0);
+    this.#guide();
 
-    // hands: reach for the top, and push while they really touch it
-    let on = 0;
-    for (const h of this.hands) {
-      h.p.set(0, -0.175, 0).applyQuaternion(h.part.q).add(h.part.p);
-      h.on = false;
-      if (!h.done) rig.world.contactPairsWith(h.part.collider, () => { h.on = true; });
-      h.on &&= abs(h.p.y - o.y) < 0.12;
-      if (h.on) { h.load = 1; muscles.contacts.push(h); on++; } else { h.f.set(0, 0, 0); h.w = 0; }
-    }
-    if (on) {
-      acc.y = clamp(40 * (o.y + 0.44 - P.p.y) - 9 * P.v.y, -g, 5);
-      v1.copy(this.dir).multiplyScalar(clamp(3 * (2.3 - vx), 0, 6)); acc.x = v1.x; acc.z = v1.z;
-    }
-    over.lean = lerp(this.lean, 0.05, clear); over.kp = 110; over.kd = 20; over.cap = 80;
+    over.lean = lerp(0.45, 0.10, clear); over.kp = 130; over.kd = 22; over.cap = 100;
     over.arms = (A, Q) => {
       const h = this.hands[A.i];
-      if (past > 0 || (h.on && v1.copy(A.upper.jointPos).sub(h.p).dot(this.dir) > 0.10)) h.done = true; // shoulder is past the hand: let go
-      if (h.done) Q.arm(A, lerp(-0.2, -0.6, clear), 0.6, 0.7); else this.#plantHand(A, Q, 420, 38);
+      if (this.gap(A.upper.jointPos) < -o.depth * 0.5 - 0.12) h.done = true;                    // shoulders are past the hands: let go
+      if (h.done) Q.arm(A, lerp(0.1, -0.5, clear), 0.5, 0.7); else this.#plantHand(A, Q, 380, 36);
       return true;
     };
     // knees stay up until the feet are over the far edge
@@ -236,20 +246,19 @@ export class Vault {
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false;
       for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; }
       rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1);
-      hang(b, L, v1.set(0, -0.30, 0).addScaledVector(this.dir, 0.13), 15, 0.25);
+      hang(b, L, v1.set(0, -0.27, 0).addScaledVector(this.dir, 0.12), 17, 0);
     }
     const feetPast = min(...gait.legs.map((L) => -this.gap(L.ankle) - o.depth));
-    if ((past > 0.10 && feetPast > 0.0) || this.t > 1.4) this.#handOver(vx);
+    if ((past > 0.12 && feetPast > 0.05) || this.t > 1.5) this.#handOver(vx);
   }
 
   #handOver(vx) {
     const { b } = this, gait = b.gait;
-    b.support.release(); b.support.steady = this.steady;
+    b.support.release(); b.support.steady = this.steady * this.spot;
     b.alert = 0.8; b.groundY = b.terrain.height(b.pelvis.p.x + this.dir.x * vx * 0.25, b.pelvis.p.z + this.dir.z * vx * 0.25, b.pelvis.p.y - 0.2, b.groundY);
     b.pelvisY = b.pelvis.p.y - b.groundY;
-    b.speed = clamp(vx, 0, 3.2);
-    if (vx > this.twoFeet) gait.resumeInAir();
-    else { b.setMode('jump'); b.skills.jump.phase = 'air'; b.skills.jump.t = 0.1; b.skills.jump.vault = null; }
+    b.speed = clamp(vx, 0, 3.2); b.events.push({ type: 'vaulted' });
+    gait.resumeInAir();
   }
 }
 
@@ -261,7 +270,7 @@ export class Fall {
     const { b } = this;
     if (b.mode === 'fall') return;
     b.setMode('fall'); this.phase = 'brace'; this.t = 0; this.still = 0;
-    b.gait.leap = null; b.skills.vault.pending = false; b.events.push({ type: 'fall' });
+    b.gait.leap = null; b.skills.vault.cancel(); b.events.push({ type: 'fall' });
     this.dir = v1.copy(b.balance.vel).setY(0).normalize().clone();
     this.#limp(1);
   }

@@ -50,7 +50,7 @@ export async function boot(saved = {}) {
     const k = set.stiff, d = Math.sqrt(k) * set.damp;      // damping follows √stiffness so the springs stay critically damped
     WALK.legKp = base.walk[0] * k; WALK.legKd = base.walk[1] * d; RUN.legKp = base.run[0] * k; RUN.legKd = base.run[1] * d;
     ANKLE.stiffness = base.ankle * k; SPINE.stiffness = base.spine * k;
-    view.x.visible = set.xray;
+    view.x.visible = set.xray; document.body.classList.toggle('xray', set.xray);
     for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) { $('r-' + id).value = set[id]; $('v-' + id).textContent = id === 'stiff' || id === 'damp' ? '×' + (+set[id]).toFixed(2) : Math.round(set[id] * 100) + '%'; }
     $('t-xray').setAttribute('aria-pressed', set.xray); $('t-slow').setAttribute('aria-pressed', set.time < 0.5);
   };
@@ -85,13 +85,16 @@ export async function boot(saved = {}) {
     else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : 'Walking';
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
     if (s !== shown) { $('state').textContent = shown = s; }
-    const t = v.toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
+    const t = (v < 0.12 ? 0 : v).toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
     const help = Math.round(Math.min(1, hero.support.force.length() / (hero.rig.totalMass * 9.81)) * (hero.support.active ? 100 : 0));
     $('help').textContent = help + '%'; $('helpbar').style.transform = `scaleX(${help / 100})`;
     const d = level.stations.filter((s) => s.done).length; if (d !== shownD) { shownD = d; $('done').textContent = d; }
     $('b-jump').textContent = hero.skills.vault.near ? 'Vault' : 'Jump';
     $('b-crouch').setAttribute('aria-pressed', input.crouch); $('b-aim').setAttribute('aria-pressed', input.aim); document.body.classList.toggle('aiming', input.aim);
   };
+
+  let toastTimer = 0;
+  const toast = (text, ms = 1900) => { const e = $('toast'); e.textContent = text; e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), ms); };
 
   // ── loop ──
   const ray = new THREE.Raycaster(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), eye = new THREE.Vector3();
@@ -148,7 +151,7 @@ export async function boot(saved = {}) {
     }
     hero.events.length = 0;
     const P = hero.pelvis.p;
-    level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
+    level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); const n = level.stations.filter((q) => q.done).length; toast(n === level.stations.length ? 'Yard cleared, all 8 done' : s.name + ' done', n === 8 ? 5000 : 1900); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
     view.dot.visible = input.aim && hero.mode !== 'fall' && shooter.ready; view.dot.position.copy(shooter.hit);
     if (tick % 6 < n) hero.skills.vault.look();
     if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);

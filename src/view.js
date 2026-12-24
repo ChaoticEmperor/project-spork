@@ -193,12 +193,13 @@ export class View {
 
   // ── x-ray: what the brain sees ──────────────────────────────────────────────
   #xray() {
-    const G = this.x = new THREE.Group(), flat = (geo, hex, o = 0.9) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: o, depthTest: false, fog: false })); m.renderOrder = 5; G.add(m); return m; };
-    G.com = flat(new THREE.SphereGeometry(0.05, 12, 8), CREAM); G.stem = flat(new THREE.BoxGeometry(0.008, 1, 0.008), CREAM, 0.6);
-    G.icp = flat(new THREE.CircleGeometry(0.075, 20), MUSTARD); G.icp.rotation.x = -Math.PI / 2;
-    G.feet = [0, 1].map(() => { const m = flat(new THREE.RingGeometry(0.09, 0.115, 24), '#ffffff', 0.8); m.rotation.x = -Math.PI / 2; return m; });
-    G.push = [0, 1].map(() => flat(new THREE.CylinderGeometry(0.012, 0.02, 1, 6), '#7ff0e0', 0.9));
-    G.hull = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(48), 3)), new THREE.LineBasicMaterial({ color: '#7ff0e0', depthTest: false, transparent: true, fog: false })); G.hull.renderOrder = 5; G.hull.frustumCulled = false; G.add(G.hull);
+    let order = 5; const G = this.x = new THREE.Group(), flat = (geo, hex, o = 0.9) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: o, depthTest: false, fog: false })); m.renderOrder = ++order; G.add(m); return m; };
+    G.stem = flat(new THREE.BoxGeometry(0.010, 1, 0.010), CREAM, 0.8);
+    G.com = new THREE.Group(); G.com.add(flat(new THREE.SphereGeometry(0.062, 14, 10), INK), flat(new THREE.SphereGeometry(0.046, 14, 10), CREAM)); G.add(G.com);
+    G.icp = new THREE.Group(); G.icp.add(flat(new THREE.CircleGeometry(0.095, 24), INK), flat(new THREE.CircleGeometry(0.075, 24), MUSTARD)); G.icp.rotation.x = -Math.PI / 2; G.add(G.icp);
+    G.feet = [0, 1].map(() => { const m = flat(new THREE.RingGeometry(0.085, 0.115, 24), INK, 0.95); m.rotation.x = -Math.PI / 2; return m; });
+    G.push = [0, 1].map(() => flat(new THREE.CylinderGeometry(0.014, 0.024, 1, 6), '#35b9a9', 0.95));
+    G.hull = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(48), 3)), new THREE.LineBasicMaterial({ color: '#145e56', depthTest: false, transparent: true, fog: false })); G.hull.renderOrder = 5; G.hull.frustumCulled = false; G.add(G.hull);
     G.visible = false; this.scene.add(G);
   }
   updateXray(ch) {

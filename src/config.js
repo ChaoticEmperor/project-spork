@@ -40,11 +40,11 @@ export const PARTS = [
     limits: [[-0.8, 0.8], [-1.2, 1.2], [-0.6, 0.6]], max: 45 },
 
   { name: 'upperArmL', parent: 'chest', mass: 2.1, half: [0.052, 0.150, 0.058], at: [0.245, 1.355, 0], joint: [0.245, 1.490, 0], type: 'ball',
-    limits: [[-3.0, 1.2], [-1.6, 1.6], [-0.4, 2.6]], max: 110 },
+    limits: [[-3.0, 1.2], [-1.6, 1.6], [-0.95, 2.6]], max: 110 },
   { name: 'forearmL',  parent: 'upperArmL', mass: 1.8, half: [0.044, 0.175, 0.050], at: [0.245, 1.045, 0], joint: [0.245, 1.210, 0], type: 'hinge',
     limits: [-2.5, 0.02], max: 80 },
   { name: 'upperArmR', parent: 'chest', mass: 2.1, half: [0.052, 0.150, 0.058], at: [-0.245, 1.355, 0], joint: [-0.245, 1.490, 0], type: 'ball',
-    limits: [[-3.0, 1.2], [-1.6, 1.6], [-2.6, 0.4]], max: 110 },
+    limits: [[-3.0, 1.2], [-1.6, 1.6], [-2.6, 0.95]], max: 110 },
   { name: 'forearmR',  parent: 'upperArmR', mass: 1.8, half: [0.044, 0.175, 0.050], at: [-0.245, 1.045, 0], joint: [-0.245, 1.210, 0], type: 'hinge',
     limits: [-2.5, 0.02], max: 80 },
 

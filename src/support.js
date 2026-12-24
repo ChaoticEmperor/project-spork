@@ -26,10 +26,11 @@ export class HipSupport {
     if (this.spotting) { this.spotting = false; return; }   // a skill has already set this tick's wrench
     const { b } = this, k = clamp(max(this.amount, this.help), 0, 1);
     this.help = max(0, this.help - b.dt / 0.8);
-    if (this.steady > 0) {
+    if (this.steady > 0) { // just after a vault: soften the drop, keep the hips upright, damp sideways drift
       this.steady -= b.dt;
-      this.force.set(0, 0, 0);
-      this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 420, 55, 260 * clamp(this.steady * 5, 0, 1));
+      const f = clamp(this.steady * 4, 0, 1), m = b.rig.totalMass, drift = b.balance.vel.dot(b.left);
+      this.force.copy(b.left).multiplyScalar(-m * 4 * drift * f); this.force.y = m * clamp(14 * (-1.4 - b.pelvis.v.y), 0, 1.2 * g) * f;
+      this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 500, 60, 280 * f);
       this.push(); return;
     }
     if (k < 0.002) { this.release(); return; }

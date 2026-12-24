@@ -17,7 +17,7 @@ export class Posture {
     this.n = n;
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
-    this.aimDir = new Vector3(0, 0, 1); this.grip = new Vector3();
+    this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
     this.breath = 0;
   }
 
@@ -93,16 +93,19 @@ export class Posture {
 
   // ── aiming ──────────────────────────────────────────────────────────────────
   #takeAim() {
-    const { b, n } = this;
-    const eye = v1.copy(n.upperArmR.jointPos).addScaledVector(b.left, 0.12);
-    this.aimDir.copy(b.aim).sub(eye).normalize();
-    this.grip.copy(eye).addScaledVector(this.aimDir, 0.5);
+    const { b, n } = this, F = n.forearmR, d = this.aimDir;
+    // the line of fire runs through the elbow, along the forearm: aim THAT line at the target
+    d.copy(b.aim).sub(F.jointPos).sub(v1.set(0, 0, 0.045).applyQuaternion(F.q)).normalize();
+    // Springs always sag a little. Like an eye watching the sights, slowly trim away what is left.
+    const now = v1.set(0, -1, 0).applyQuaternion(F.q);
+    if (now.dot(d) > 0.9) this.trim.addScaledVector(v2.copy(d).sub(now), 3 * b.dt).clampLength(0, 0.2); else this.trim.set(0, 0, 0);
+    this.sight.copy(d).add(this.trim).normalize();
   }
 
   // The gun is held in line with the right forearm, so the forearm must point exactly at the target.
   // That fixes the elbow; the left hand then reaches across to steady the grip.
   #aimArm(A) {
-    const T = this.b.muscles.targets, d = this.aimDir, { b } = this;
+    const T = this.b.muscles.targets, d = this.sight, { b } = this;
     if (A.side < 0) {
       const out = v2.copy(d).multiplyScalar(0.80).addScaledVector(UP, -0.30).addScaledVector(b.left, 0.34).normalize(); // shoulder → elbow
       const axis = v3.copy(d).cross(out).normalize();                       // hinge axis (points left when the elbow hangs below)
