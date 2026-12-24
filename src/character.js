@@ -141,6 +141,8 @@ export class Character {
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
     if (abs(lead) > 0.5 && lead * this.headingRate > 0) this.headingRate *= 0.5;
+    // running, the body keeps flying the old way for a while: wait for it, or the feet have to land out of reach
+    if (this.gait.running && this.headingRate * this.balance.vel.dot(this.left) < 0 && abs(this.balance.vel.dot(this.left)) > RUN.slip * max(1, this.balance.vel.dot(this.fwd))) this.headingRate *= 1 - 12 * dt;
     this.heading += this.headingRate * dt;
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
@@ -151,6 +153,7 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       wish *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
+      wish = min(wish, max(this.speed - 0.01, this.balance.vel.dot(this.fwd) + RUN.ahead));             // never ask for much more than the body has reached
       this.speed += clamp(wish - this.speed, -(this.gait.running ? RUN.slowAcc : 4.2) * dt, 2.8 * dt);
       this.vDes.copy(this.fwd).multiplyScalar(this.speed);
     }

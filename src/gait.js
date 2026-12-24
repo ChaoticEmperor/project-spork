@@ -230,7 +230,7 @@ export class Gait {
   #changeGait() {
     const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < G.walkBelow) : b.speed > RUN_FROM + 0.05;
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < G.walkBelow) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet)
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
