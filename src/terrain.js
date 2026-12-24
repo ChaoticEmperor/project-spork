@@ -108,6 +108,7 @@ export class Terrain {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
       if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) { out.edge = max(out.edge, abs(s)); } bend = n = 0; }
       else { // a slope only counts once it holds for half a metre: a lip or a tile is none
+        if (abs(s - bend) > 0.03) n = 0;                                      // uneven tiles go up and down: no slope either
         bend += (s - bend) * 0.4;
         if (++n > 4 && abs(bend / S) > abs(out.slope)) out.slope = bend / S;
         if (abs(h - y) < 0.4 || n > 4) y = h;                                 // the eyes follow the ground, so a long ramp stays in view
