@@ -18,6 +18,7 @@ export class HipSupport {
     this.amount = 0;                       // 0..1, the player's slider
     this.help = 0;                         // 0..1, borrowed by the get-up, fades out by itself
     this.steady = 0;                       // seconds of trunk-righting torque left (after a vault)
+    this.lift = 0; this.drag = 4; this.kpt = 1000; this.kdt = 70; this.lim = 550;
     this.force = new Vector3(); this.torque = new Vector3();
     this.active = false;
   }
@@ -36,8 +37,8 @@ export class HipSupport {
     if (k < 0.002) { this.release(); return; }
     const m = b.rig.totalMass, P = b.pelvis;
     // spring the hips toward their target height, damp sideways drift, keep the pelvis upright
-    this.force.set(-m * 3 * (b.balance.vel.x - b.vDes.x), clamp(m * (50 * (b.gait.hSmooth - b.pelvisY) - 8 * P.v.y + 0.5 * g), 0, m * g), -m * 3 * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
-    this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), 500, 50, 260 * k, k);
+    this.force.set(-m * this.drag * (b.balance.vel.x - b.vDes.x), clamp(m * (50 * (b.gait.hSmooth - b.pelvisY) - 8 * P.v.y + this.lift * g), 0, m * g), -m * this.drag * (b.balance.vel.z - b.vDes.z)).multiplyScalar(k);
+    this.steer(euler(q, b.heading, b.posture.lean * 0.6, b.posture.bank), this.kpt, this.kdt, this.lim * k, k);
     this.push();
   }
 

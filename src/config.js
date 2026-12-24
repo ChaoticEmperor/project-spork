@@ -94,8 +94,8 @@ export const WALK = {
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
   footAcc: 75.2, peel: 0.681,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
-  wait: 0.45, hurry: 0.5,                      // lead ξ needs before the rear foot may leave; how much a step may speed up
-  learn: 0.25, learnMax: 0.45,
+  wait: 0.6, hurry: 0.5, swap: 0.08,                      // lead ξ needs before the rear foot may leave; how much a step may speed up
+  learn: 0.25, gainMax: 0.40,
 };
 
 export const RUN = {
@@ -114,7 +114,7 @@ export const RUN = {
   footAcc: 52.4, footAccV: 4.356, airAcc: 1.816, heel: 0.607,
   half: 0.566, brake: 0.076,                    // touch-down point: ahead by half the stance travel + k·(speed error)
   crossShort: -0.02, crossLong: -0.003,
-  learn: 0.25, learnMax: 1.6,
+  learn: 0.25, gainMax: 0.50,
 };
 
 // The stride before a running jump: hips lower, foot planted further ahead, a little longer on the ground

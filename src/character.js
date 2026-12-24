@@ -21,7 +21,7 @@ import { Jump, Vault, Fall } from './skills.js';
 import { HipSupport } from './support.js';
 import { clamp, lerp, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
-const v1 = new Vector3();
+const v1 = new Vector3(), SLOW = +(globalThis.process?.env?.SLOW ?? 0.65);
 
 export class Character {
   constructor(RAPIER, world, position = new Vector3(), heading = 0) {
@@ -115,8 +115,9 @@ export class Character {
     if (this.crouch > 0.3) wish = min(wish, 1.15);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
     const run = this.skills.vault.pace();                 // running up to a wall? then the vault sets speed and direction
-    if ((this.look = (this.look ?? 0) - 1) <= 0) { this.look = 10; this.edge = this.terrain.edgeAhead(this, 0.7 + this.speed * 0.7); }
-    if (this.edge > 0 && run === null && !this.gait.leap) wish = min(wish, lerp(1.2, 0.75, clamp((this.edge - 0.06) / 0.1, 0, 1))); // watch your step
+    if ((this.look = (this.look ?? 0) - 1) <= 0) { this.look = 10; this.edge = this.terrain.edgeAhead(this, 0.8 + this.speed); }
+    this.rough = this.edge > 0 ? 1.2 : max(0, (this.rough ?? 0) - dt);   // seconds of rough ground left
+    if (this.edge > 0 && run === null && !this.gait.leap) wish = min(wish, lerp(1.2, SLOW, clamp((this.edge - 0.06) / 0.1, 0, 1))); // watch your step
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
 
@@ -184,7 +185,7 @@ export class Character {
   revive(heading = 0) {
     this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
     this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = 0; this.crouch = 0;
-    this.gait.leap = null; this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0);
+    this.gait.leap = null; this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
     this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1);
     this.setMode('stand');
