@@ -45,7 +45,7 @@ export class Gait {
       thigh: n['thigh' + s], shin: n['shin' + s], foot: n['foot' + s],
       state: 'stance',                  // stance | toeoff | swing
       phase: 0, s: 0, u: 0, late: 0,    // stride phase, swing progress, heel-off progress, overdue landing time
-      touch: false, air: 0, force: 0, floating: false,
+      front: SOLE.toe, touch: false, air: 0, force: 0, floating: false,
       ankle: new Vector3(), floor: 0,
       sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.8 })),
       toe: new Vector3(), footFwd: new Vector3(), peel: 0, peel0: 0, hit: 0, down: 1, floorY: 0,
@@ -82,7 +82,7 @@ export class Gait {
   #laySole(L) {
     const yaw = yawOf(L.foot.q), fx = sin(yaw), fz = cos(yaw);
     for (const c of L.sole) {
-      const z = c.sz < 0 ? -SOLE.heel : SOLE.toe, x = c.sx * SOLE.half;
+      const z = c.sz < 0 ? -SOLE.heel : L.front, x = c.sx * SOLE.half;
       c.p.set(L.ankle.x + fx * z + fz * x, L.ankle.y - ANKLE_H, L.ankle.z + fz * z - fx * x);
     }
   }
@@ -188,7 +188,7 @@ export class Gait {
         continue;
       }
       const wrapped = ph < now.duty;
-      if (L.touch && L.force > 20 && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || b.terrain.soleFits(L))) { // landed: this foot's stance begins now
+      if (L.touch && L.force > 20 && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
@@ -282,7 +282,7 @@ export class Gait {
       this.pick(); this.phase = frac(this.now.duty + 1e-4 + (L.i ? 0.5 : 0));          // its length was special: set the clock to a normal lift-off
       if (vault) this.b.skills.vault.fly();
     }
-    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.landY = ANKLE_H; L.off = null;
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
@@ -430,7 +430,7 @@ export class Gait {
     const e = max(1.35, exp(omega * left));
     const want = this.want.copy(end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
     const d = v3.copy(want).sub(S.ankle);
-    want.copy(S.ankle).addScaledVector(b.fwd, clamp(d.dot(b.fwd), G.copBack, G.copFront)).addScaledVector(b.left, clamp(d.dot(b.left), -G.copSide, G.copSide));
+    want.copy(S.ankle).addScaledVector(b.fwd, clamp(d.dot(b.fwd), G.copBack, min(G.copFront, S.front))).addScaledVector(b.left, clamp(d.dot(b.left), -G.copSide, G.copSide));
     if (N.state !== 'swing') {
       // Both feet down: the pressure may sit anywhere between the old toes and the new sole, by far the
       // best moment to steer ξ. Aim for where a steady walk would have it when the old foot lifts.
@@ -542,6 +542,8 @@ export class Gait {
     let tr = (1 - L.s) * Tsw / max(1, this.rate);
     if (this.running) tr = L.s > other.s || !flight ? (flight ? this.landIn : tr) : this.landIn + now.step;
     const p = this.#foothold(L, tr, Tst);
+    // Overdue on a slope: the body has already come further than planned, and the planned spot runs away with it. Put the foot down where it is
+    if (L.late > G.downNow && abs(b.ahead.slope) > 0.08 && !this.running) { const y = p.y; p.lerp(L.ankle, smooth((L.late - G.downNow) / 0.04)); p.y = y; }
     // a pitched foot touches heel (or toe) first, so its ankle is a little higher when it lands
     L.landY = ANKLE_H * cos(now.strike) + (now.strike < 0 ? -0.07 : 0.2) * sin(now.strike);
     p.y = b.terrain.foothold(p, b, L) + L.landY;

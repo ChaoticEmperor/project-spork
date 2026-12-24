@@ -29,9 +29,8 @@ export class Terrain {
   foothold(p, b, L) {
     const base = b.groundY, from = base + LOOK, H = (d) => this.height(p.x + b.fwd.x * d, p.z + b.fwd.z * d, from, base - 0.6, GROUPS.fixed);
     if ((this.tick++ & 7) < 2 || L.nudge === undefined || !L.aimed) {
-      // walking on? then never look for a spot behind the foot that is being lifted: he would step back over the kerb he has just passed
-      const back = b.speed > 0.3 ? (L.ankle.x - p.x) * b.fwd.x + (L.ankle.z - p.z) * b.fwd.z : -9;
       if (!L.aimed) L.tread = null;
+      const back = b.speed > 0.3 ? (L.ankle.x - p.x) * b.fwd.x + (L.ankle.z - p.z) * b.fwd.z : -9;       // how far behind the plan the foot is now
       L.nudge = this.#levelSpot(H, base, back, L);
     }
     p.addScaledVector(b.fwd, L.nudge);
@@ -46,7 +45,7 @@ export class Terrain {
   // How far to slide a foothold (− = shorter step) so that heel, arch and toes all rest on one level?
   // A slope counts as level: what matters is that the sole lies ON it, without a kink underneath.
   #levelSpot(H, base, back, L) {
-    const D = 0.06, N = 9, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
+    const D = 0.06, flat = (at, i) => {                 // samples from 6 cm behind the ankle to 18 cm ahead
       const c = at(i), tilt = (at(i + 3) - at(i - 1)) / 4;
       if (abs(tilt) > FLOOR.steepest * D) return false;
       for (const k of [3, -1, 1, 2]) if (abs(at(i + k) - c - k * tilt) > 0.015) return false;
@@ -54,15 +53,20 @@ export class Terrain {
     };
     const here = H(0);
     if (here < base + EASY && here > base - FLOOR.drop && !L.tread && flat((i) => H(i * D), 0)) return 0;   // the usual case
-    const row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
+    const N = here < base - FLOOR.drop ? 14 : 9, row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
     // nearest spot first. Best is the stair he has already chosen, then one stair up or down, and only then a big step
     for (let pass = L.tread ? 0 : 1; pass < 4; pass++) {
       const up = base + (pass === 3 ? STEP_UP : EASY), low = base - (pass === 1 ? FLOOR.drop : 0.45);
       for (let n = 0; n < 2 * N; n++) {
         const i = n & 1 ? -(n + 1) / 2 : n / 2, y = at(i);
-        if (i > 5 || i < 1 - N || i < 0 && i * D < back || pass === 1 && i < -FLOOR.back || pass === 0 && Math.abs(i) > (L.tread.y < base - 0.06 ? FLOOR.keepDown : FLOOR.keep)) continue;
-        if (pass === 0 ? abs(y - L.tread.y) < 0.03 && flat(at, i) : y < up && y > low && flat(at, i)) { L.tread = { y }; return i * D; }
+        if (i > 5 || i < 1 - N || !flat(at, i) || y > up || y < low) continue;
+        const higher = y > base + 0.06, lower = y < base - 0.06;
+        // Walking on, never look behind the foot: he would step back over the kerb he has just passed. Down a stair he may pull it back a little
+        if (i < 0 && i * D < back - (higher ? FLOOR.again : lower && (pass === 0 || y > here + 0.06) ? FLOOR.retreat : 0)) continue;
+        if (pass === 0 ? abs(y - L.tread.y) > 0.03 : pass === 1 && i < -FLOOR.back) continue;
+        if (lower) L.tread = { y };
+        return i * D;
       }
     }
     return 0;
@@ -84,11 +88,16 @@ export class Terrain {
 
   // Does the whole sole have floor under it, or did only the heel or the toes catch an edge?
   // Measured from the lowest point of the foot: a tipped foot on flat ground is fine, the ankle will level it.
-  soleFits(L) {
+  // Going down (`down`), toes over the edge will do, as people do on stairs. Then only the part up to the edge carries him (L.front).
+  soleFits(L, down = false) {
     const f = v.set(0, 0, 1).applyQuaternion(L.foot.q), { x, y, z } = L.ankle, low = y - SIZE.ANKLE_H * sqrt(1 - f.y * f.y) - max(0.05 * f.y, -0.18 * f.y);
     f.setY(0).normalize();
-    for (const d of [0, 0.13]) if (low - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) > 0.07) return false;
-    return true;
+    const under = (d) => low - this.height(x + f.x * d, z + f.z * d, y + 0.1, -9) < 0.07;
+    L.front = SIZE.SOLE.toe;
+    if (!under(0)) return false;
+    if (under(0.13)) return true;
+    for (let d = 0.10; down && d >= FLOOR.toesOver; d -= 0.02) if (under(d)) { L.front = d; return true; }
+    return false;
   }
 
   // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
@@ -97,7 +106,7 @@ export class Terrain {
     let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = 0;
     for (let d = 0.2; d < far; d += S) {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
-      if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) out.edge = max(out.edge, abs(s)); bend = n = 0; }
+      if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) { out.edge = max(out.edge, abs(s)); } bend = n = 0; }
       else { // a slope only counts once it holds for half a metre: a lip or a tile is none
         bend += (s - bend) * 0.4;
         if (++n > 4 && abs(bend / S) > abs(out.slope)) out.slope = bend / S;

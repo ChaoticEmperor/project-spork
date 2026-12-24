@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN } from './config.js';
+import { PHYSICS, SIZE, RUN, FLOOR } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -128,7 +128,7 @@ export class Character {
     const { edge, slope } = this.ahead;
     this.rough = edge > 0 || abs(slope) > 0.08 ? 1.2 : max(0, this.rough - dt);                       // seconds of rough ground left
     if (run === null && !this.gait.leap) {
-      if (edge > 0) wish = min(wish, lerp(1.2, 0.65, clamp((edge - 0.06) / 0.1, 0, 1)));
+      if (edge > 0) wish = min(wish, lerp(1.2, FLOOR.pace, clamp((edge - 0.06) / 0.1, 0, 1)));
       else if (abs(slope) > 0.1) wish = min(wish, 1.3);
     }
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
