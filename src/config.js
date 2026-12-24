@@ -20,6 +20,7 @@ export const GROUPS = {
   prop:    (0x0004 << 16) | 0xffff,
   bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character
+  fixed:   (0xffff << 16) | 0x0001, // …and loose things too
 };
 
 // ── The skeleton ─────────────────────────────────────────────────────────────

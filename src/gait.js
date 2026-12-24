@@ -509,7 +509,7 @@ export class Gait {
   // Upward acceleration that gets the sole over every edge between here and the landing spot in time.
   #clearEdges(L, P, Tsw) {
     const { terrain } = this.b;
-    if ((L.look = (L.look ?? 0) - 1) <= 0 || !L.floorPlan) { L.look = 5; terrain.profile(L, P.p, L.target); }
+    if ((L.look = (L.look ?? 0) - 1) <= 0 || !L.floorPlan) { L.look = 5; terrain.profile(L, P.p, L.target, this.b.groundY); }
     const F = L.floorPlan, here = v5.copy(P.p).sub(F.o).dot(F.dir), speed = max(P.v.dot(F.dir), 0.9);
     let a = -1e9;
     for (const { d, h } of F.s) {
