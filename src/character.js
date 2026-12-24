@@ -42,6 +42,7 @@ export class Character {
     this.speed = 0; this.vDes = new Vector3();
     this.crouch = 0; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
+    this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
     this.over = {};                      // pose overrides from the active skill
 
@@ -94,6 +95,7 @@ export class Character {
     const tilt = Math.acos(clamp(up.y, -1, 1)) - abs(this.posture.lean);
     const drift = abs(balance.vel.dot(this.left) - this.vDes.dot(this.left));
     const t = clamp(max(0, tilt - 0.12) * 0.9 + max(0, drift - 0.45) * 0.5, 0, 1);
+    this.alert = max(0, this.alert - dt);
     this.trouble += (t - this.trouble) * (1 - exp(-dt * (t > this.trouble ? 10 : 3)));
 
     // past the point of no return → let go
@@ -164,6 +166,7 @@ export class Character {
 
   // give the body a shove (tests, explosions, bumping into things)
   push(impulse, part = 'chest', point = null) {
+    this.alert = max(this.alert, 0.35);
     const body = this.rig.byName[part].body;
     if (point) body.applyImpulseAtPoint(impulse, point, true); else body.applyImpulse(impulse, true);
   }

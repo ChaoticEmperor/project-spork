@@ -90,6 +90,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
+    if (this.leap) { now.h -= this.leap.armed ? 0.07 : 0; now.duty = max(now.duty, 0.38); } // sink a little before take-off
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = G.yaw;
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
@@ -169,7 +170,8 @@ export class Gait {
   // other is passing it, which is the one instant both gaits have in common.
   #changeGait() {
     const { b } = this;
-    const want = this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < 2.7) : b.speed > RUN_FROM + 0.05;
+    if (this.leap && this.running) return;
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && b.balance.vel.length() < 2.7) : b.speed > RUN_FROM + 0.05;
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
@@ -197,6 +199,7 @@ export class Gait {
       L.liftYaw = yawOf(L.foot.q);
     }
     P.a.set(0, 0, 0);
+    if (this.leap && !this.leap.armed) { this.leap = null; this.b.events.push({ type: 'jump' }); }
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.clear = 0; L.landY = ANKLE_H;
     L.lift.copy(P.p);
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
@@ -207,6 +210,7 @@ export class Gait {
     const { b, G, bias } = this;
     L.state = 'stance'; L.s = 0; L.air = 0;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
+    if (this.leap?.armed && this.running) this.leap.armed = false;       // this is the stance that throws us up
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
     if (this.count > 20) {
@@ -344,12 +348,13 @@ export class Gait {
     const { now, G, b } = this, { com, vel } = b.balance;
     const u = clamp(L.phase / now.duty, 0, 1), Ts = now.step, Tf = Ts - Tst, t = u * Tst;
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
-    if (this.leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; }
+    const leap = this.leap && !this.leap.armed;
+    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
     const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
-    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (this.leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, this.leap ? 45 : 32);
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
     const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);

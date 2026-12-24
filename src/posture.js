@@ -37,7 +37,10 @@ export class Posture {
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
 
-    const kp = over.kp ?? G.trunkKp, kd = over.kd ?? G.trunkKd, cap = over.cap ?? G.trunkCap;
+    // tense up when in trouble or just after a landing
+    const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1));
+    const kp = over.kp ?? lerp(G.trunkKp, max(G.trunkKp, 170), tense), kd = over.kd ?? lerp(G.trunkKd, max(G.trunkKd, 26), tense);
+    const cap = over.cap ?? lerp(G.trunkCap, max(G.trunkCap, 120), tense);
     const set = (part, yaw, pitch, roll) => {
       const t = T[part.i];
       euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = cap;
