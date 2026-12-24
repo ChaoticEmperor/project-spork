@@ -23,11 +23,11 @@ const SPACE = {
   },
   run: () => {
     const G = RUN, s = [], row = (i, k, lo, hi) => s.push([G.table[i], k, lo, hi]), p = (k, lo, hi) => s.push([G, k, lo, hi]);
-    for (const [k, r] of Object.entries({ step: [[.29, .42], [.27, .39], [.21, .33]], duty: [[.30, .47], [.25, .45], [.20, .38]], h: [[.88, .98], [.88, .98], [.87, .98]], lift: [[.1, .32], [.15, .38], [.2, .45]], lean: [[-.05, .2], [-.05, .3], [0, .4]] })) r.forEach(([lo, hi], i) => row(i, k, lo, hi));
+    for (const [k, r] of Object.entries({ step: [[.29, .42], [.27, .39], [.21, .33]], duty: [[.30, .47], [.25, .45], [.20, .38]], h: [[.80, .96], [.80, .96], [.80, .96]], lift: [[.1, .32], [.15, .38], [.2, .45]], lean: [[-.05, .2], [-.05, .3], [0, .4]] })) r.forEach(([lo, hi], i) => row(i, k, lo, hi));
     p('legKp', 400, 1700); p('legKd', 35, 85); p('capThigh', 150, 500); p('capKnee', 300, 1000);
     p('trunkKp', 30, 260); p('trunkKd', 6, 40); p('trunkCap', 30, 160); p('heightKp', 20, 200); p('heightKd', 4, 32); p('tilt', .1, 6); p('yaw', .1, 5);
     p('copStart', -.04, .1); p('copEnd', .05, .165); p('copGain', 0, .15); p('land', -.2, 1); p('soonest', .04, .13); p('reach', .5, .8);
-    p('footAcc', 20, 100); p('footAccV', 0, 25); p('airAcc', 0, 40); p('heel', .2, 1.1); p('half', .3, .7); p('brake', 0, .2); p('crossShort', -.1, .08); p('crossLong', -.15, .06);
+    p('footAcc', 20, 100); p('footAccV', 0, 25); p('airAcc', 0, 45); p('airLegs', 0, 1); p('ffTurn', 0, .12); p('heel', .2, 1.1); p('half', .3, .7); p('brake', 0, .2); p('crossShort', -.1, .08); p('crossLong', -.15, .06);
     s.push([G.width, 0, .04, .2], [G.width, 1, .02, .18]);
     return s;
   },

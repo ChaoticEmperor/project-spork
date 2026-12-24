@@ -21,13 +21,21 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 
 ## What has been learned
 - Ankles need to bend 0.95 rad, or crouching brakes him.
-- Footholds must check the whole sole. Heel and toe alone let him stand on a bar.
+- Footholds must check the whole sole. Heel and toe alone let him stand on a bar. Plan them on fixed ground only; loose crates get kicked aside.
+- A foot stands only when it really touches. The engine also lists soles that hover up to 2 cm above the floor.
 - The step clock must never jump while both feet are in the air.
-- The heading may not run away from the hips when turning on the spot.
-- Swinging a leg fast needs a tilt torque from the floor. If the solver cannot give it, it steals forward push. This limits running speed, and it is what spins him backward in a running jump.
+- The heading may not run away from the hips, on the spot or in a fast turn.
+- A standing leg is not dead weight: at a run its own inertia costs up to a third of the push, so the plan has to count it (`legInertia`).
+- A dead straight knee kicks back. Lift the heel or end the push before the leg runs out of length.
+- For a jump, do not ask the feet for a steady chest. Ask for the whole-body spin that has the chest upright at landing (`muscles.spinGoal`).
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 
+## State (24 December 2026)
+Measured on seeds nobody tuned on (`FROM=941 node test/compare.mjs run|walk all 12`): 108 of 114 runs without a fall for running, 108 of 114 for walking. `npm test` 28 of 28. He runs 3.3 m/s and sprints 4.4 to 4.8 m/s.
+
 ## Next
-- Finish the tuning round for sprinting, running jumps, stairs without help.
-- Longer, more human muscle delays with `foresight`, then tiredness.
+- Weak spots: stopping or turning hard out of a sprint into a walk, turns at a walk while being shoved, the foot of the ramp, swinging bags. The walking vault is safe but slow, because he backs up before the hop.
+- Rough ground still borrows a steady hand (`support.roughHand` 0.75). Lower it as footwork improves.
+- `test/tune.mjs` has not been run since the running rewrite. A run of an hour on a machine with many cores should help.
+- Longer, more human muscle delays with more `foresight`, then tiredness.
 - Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and the licence quoted on Epic's forum is Unreal-only.

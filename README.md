@@ -88,7 +88,7 @@ group.quaternion.copy(part.q).slerp(bodyRotation, alpha);
 2. **Sense balance.** The capture point is the spot where a foot would have to be for the body to come to rest: `ξ = x + v·√(h/g)`.
 3. **Decide.** If ξ is inside the feet, the ankles can hold it. If it leaves the feet, take a step toward where ξ is heading. Walking is the same rule used on purpose: place each foot a little short of ξ and you keep falling forward at a steady speed.
 4. **Aim the limbs.** Each limb gets a target angle and a damped spring toward it. The swing foot follows a least-effort path that is planned again every step, so a shove bends it and never snaps it.
-5. **Pull.** The springs ask for accelerations. `muscles.js` works out the push from the floor those need, shares it between the soles that really touch (respecting friction and foot size), then sums torques from the tips of the limbs to the pelvis. Each torque is applied twice, plus on the child and minus on the parent.
+5. **Pull.** The springs ask for accelerations. `muscles.js` works out the push from the floor those need, shares it between the soles that really touch (respecting friction and foot size), then sums torques from the tips of the limbs to the pelvis. The named muscles in `strands.js` make those torques. Each one acts on two bones, plus on the child and minus on the parent.
 
 Step 5 is why the springs can stay soft. Gravity and floor contact are already accounted for, so the springs only correct errors.
 
@@ -96,7 +96,7 @@ Step 5 is why the springs can stay soft. Gravity and floor contact are already a
 
 The skeleton is 14 rigid bones with human weights and 13 joints. `muscles.js` works out the torque each joint needs, and `strands.js` makes it the way a body does: with 42 named strands (quads, hamstrings, glutes, calves, biceps and so on) that are fixed to two bones and can only pull. Each strand has a lever arm, a strength limit, a short delay before it tenses, and gets weaker the faster it shortens. If the strands cannot deliver a torque, the joint does not get it.
 
-The delay is the interesting knob. With instant muscles and with a 3 ms delay he is equally steady. At 15 ms he falls over at once, unless `foresight` lets the brain order force ahead of time. `STRAND` in `config.js` holds these numbers.
+The delay is the interesting knob. At 3 ms he is about as steady as with instant muscles, because `foresight` lets the brain order force a little ahead of time. At 15 ms without foresight he falls over at once. `STRAND` in `config.js` holds these numbers. Tap X-ray in the game to see every muscle light up as it pulls.
 
 ## Tuning without explosions or jitter
 
@@ -108,7 +108,7 @@ Work in this order: stand, step in place, walk, run. Start with hip support at 1
 | Fast buzzing | damping too high for the step | keep `kd · dt` well under 1 |
 | Slow wobble | damping too low | set `kd = 2·√kp`, then adjust by ±30% |
 | A knee or elbow snaps | a target jumped | re-plan from the current target, never from zero, and cap its acceleration |
-| A leg whips when straight | the knee is at its singular point | keep the leg at 98–99% of full length at most |
+| A leg whips or kicks when straight | the knee is at its singular point | keep the leg at 98–99% of full length at most, and end a push before it gets there |
 | Feet chatter | hard contact on box corners | round the feet, fade each foot's load in and out |
 | Character floats or drifts | torque without its opposite | child gets +τ, parent gets −τ, always |
 | Sags at a fixed angle | gravity is not compensated | add the gravity torque, do not raise stiffness |
@@ -123,15 +123,17 @@ More rules that paid off here:
 
 ## How honest is the physics?
 
-- Standing, walking, running, sprinting, jumping, crouching, aiming and catching a shove use joint torques only.
+- Standing, walking, running, sprinting, jumping, crouching, aiming and catching a shove use muscle force only.
 - **Rough ground:** on stairs, bars and ramps a steady hand on the hips switches on. Untick it in the Tune sheet to see the character cope alone. It falls much more often.
 - **Vaulting** and **getting up** also borrow that hand, like a gym teacher spotting you. The HUD shows how much is in use.
 - The only time a body is moved directly is "Back to start".
+- He still falls. In random play on settings nobody tuned on (joystick moves, shoves, stairs, vaults, jumps), about 95% of runs end without a fall. A hard enough shove will always win.
 
 ## Tests and tuner
 
 ```bash
 npm test                                # 28 flat-ground situations, headless
+node test/compare.mjs run all 12        # success rate over random situations
 npm run yard                            # bots play every station of the yard
 node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers
 node test/film.mjs run 4 0.7 20 10 both # draw a film strip (needs Python with cairocffi)
