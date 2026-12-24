@@ -3,7 +3,7 @@
 // Each one only changes what the body aims for; the muscles still have to do the work.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE } from './config.js';
+import { PHYSICS, SIZE, FALL } from './config.js';
 import { clamp, lerp, smooth, max, min, abs, sqrt, sin, cos, exp, atan2, PI, UP, X, yawOf, wrap, euler, rotationError } from './util.js';
 
 const { ANKLE_H, HIP_DROP } = SIZE;
@@ -300,6 +300,7 @@ export class Shove {
 }
 
 // ── FALL & GET UP ────────────────────────────────────────────────────────────
+const SPOTS = [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21].flatMap((d) => (d ? [[d, 0], [0, d]] : [[0, 0]]));   // ahead and to the left (m), nearest first
 export class Fall {
   constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.still = 0; }
 
@@ -335,9 +336,10 @@ export class Fall {
     this.t += dt;
     if (this.phase === 'brace' || this.phase === 'roll') this.#protect();
     else if (this.phase === 'limp') {
-      const quiet = b.balance.vel.length() < 0.35 && b.chest.w.length() < 1.2;
+      const keen = b.input.move.lengthSq() > 0.01;                              // the player is already pushing the stick: no lying about
+      const quiet = b.balance.vel.length() < (keen ? 0.7 : 0.35) && b.chest.w.length() < (keen ? 2.4 : 1.2);
       this.still = quiet ? this.still + dt : 0;
-      if (this.still > 0.45 || this.t > 5) this.#rise();
+      if (this.still > (keen ? FALL.keen : FALL.rest) || this.t > 5) this.#rise();
     } else this.#getUp();
   }
 
@@ -387,13 +389,25 @@ export class Fall {
     b.headingRate = 0; b.input.heading = b.heading;
     b.fwd.set(sin(b.heading), 0, cos(b.heading)); b.left.set(cos(b.heading), 0, -sin(b.heading));
     this.q0 = b.pelvis.q.clone(); this.c0 = b.chest.q.clone(); this.y0 = b.pelvis.p.y;
-    this.floor = b.terrain.height(b.balance.com.x, b.balance.com.z, b.pelvis.p.y + 0.35, b.pelvis.p.y - 0.12);
-    b.groundY = this.floor;
-    this.spot = v1.copy(b.balance.com).setY(this.floor).clone();
+    this.spot = b.balance.com.clone(); this.#findFloor(); b.groundY = this.floor;
     b.speed = 0; b.vDes.set(0, 0, 0); b.crouch = 1; b.posture.lean = 0.6;
     for (const p of b.rig.parts) b.rig.setTone(p, 0, 1.5);
     for (const L of b.gait.legs) { L.off = null; L.state = 'stance'; }
     b.gait.running = false; b.gait.pick();
+  }
+
+  // Where can both feet stand? Look around the middle of the body for a patch as big as two soles that is level:
+  // on stairs the spot right below him is often the edge between two of them, and one foot would hang in the air.
+  #findFloor() {
+    const { b } = this, c = b.balance.com, from = b.pelvis.p.y + 0.35, last = b.pelvis.p.y - 0.12;
+    const H = (f, l) => b.terrain.height(c.x + b.fwd.x * f + b.left.x * l, c.z + b.fwd.z * f + b.left.z * l, from, last);
+    this.floor = H(0, 0);
+    for (const [f, l] of SPOTS) {
+      let low = 9, high = -9;
+      for (const s of [-0.12, 0.12]) for (const d of [-0.09, 0.03, 0.14]) { const h = H(f + d, l + s); low = min(low, h); high = max(high, h); }
+      if (high - low < 0.07) { this.floor = (low + high) / 2; this.spot.addScaledVector(b.fwd, f).addScaledVector(b.left, l); break; }
+    }
+    this.spot.y = this.floor;
   }
 
   #getUp() {
@@ -418,10 +432,10 @@ export class Fall {
     let down = 0;
     for (const L of gait.legs) {
       for (const part of [L.thigh, L.shin, L.foot]) T[part.i].planted = false;
+      const flat = v3.set(0, 1, 0).applyQuaternion(L.foot.q).y > 0.85, stands = L.touch && flat && L.ankle.y - this.floor < 0.13;
       const goal = v2.copy(this.spot).addScaledVector(b.left, L.side * 0.12).addScaledVector(b.fwd, -0.03); goal.y = this.floor + ANKLE_H + 0.12 * sin(PI * clamp(this.t / 0.6, 0, 1));
       gait.hang(L, goal.sub(L.thigh.jointPos).clampLength(0.28, 0.84), lerp(4, 14, k), 0.25 * (1 - k));
-      const flat = v3.set(0, 1, 0).applyQuaternion(L.foot.q).y > 0.85;
-      if (L.touch && flat && L.ankle.y - this.floor < 0.13) { down++; for (const c of L.sole) { c.load = clamp((this.t - 0.45) * 3, 0.01, 1); muscles.contacts.push(c); } }
+      if (stands) { down++; for (const c of L.sole) { c.load = clamp((this.t - 0.45) * 3, 0.01, 1); muscles.contacts.push(c); } }
     }
     // hands push off the floor, then come up
     for (const A of b.posture.arms) {
@@ -432,7 +446,7 @@ export class Fall {
     muscles.solve(); support.addTorque(); rig.applyTorques();
 
     const up = v3.set(0, 1, 0).applyQuaternion(b.chest.q).y;
-    if ((this.t > 0.8 && down === 2 && up > 0.62 && P.p.y - this.floor > 0.40) || this.t > 2.2) {
+    if ((this.t > 0.8 && down === 2 && up > 0.62 && P.p.y - this.floor > 0.40) || (this.t > FALL.one && up > FALL.upright && P.p.y - this.floor > FALL.high && gait.legs.some((L) => L.touch)) || this.t > 2.2) {
       if (up < 0.4) { this.#limpAgain(); return; }
       gait.plantBoth(); gait.hSmooth = b.pelvisY = P.p.y - this.floor; gait.hRate = P.v.y;
       b.setMode('stand'); b.alert = 0.8; support.help = 1; b.events.push({ type: 'up' });

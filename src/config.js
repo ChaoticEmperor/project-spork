@@ -165,6 +165,12 @@ export const LEAP = {
   trail: { back: 0.45, down: 0.52 },           // where the push-off foot hangs in the air, seen from the hip (m)
 };
 
+// Falling and getting up
+export const FALL = {
+  rest: 0.45, keen: 0.15,                      // how long he lies still before he gets up (s): normally, and while the player pushes the stick
+  one: 0.9, upright: 0.7, high: 0.5,           // from this time on (s) one foot on the floor is enough, if the chest is this upright and the hips this high (m): the other foot takes a step
+};
+
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
 
