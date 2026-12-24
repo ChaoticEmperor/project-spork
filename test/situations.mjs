@@ -36,6 +36,8 @@ export const SITUATIONS = {
     [6, null, (R) => { const h = 0.6 + R() * 0.35, z = 6 + R() * 1.2; let done = false; return { boxes: [box(0, h / 2, z, 5, h, 0.34)], act: (t, b) => { go(b.input, 4.8, 0); if (!done && t > 1 && b.pelvis.p.z > z - 3.2) { done = true; b.input.jump = true; } } }; }],
     [7, 3.3, () => ({ act: (t, b) => go(b.input, 3.3, 0) })], [8, 4.8, () => ({ act: (t, b) => go(b.input, 4.8, 0) })], [6, 2.5, () => ({ act: (t, b) => go(b.input, 2.5, 0) })],
     [8, null, (R) => { const w = 0.4 + R() * 0.4; return { act: (t, b) => go(b.input, 3.3, t < 2.4 ? 0 : (t - 2.4) * w) }; }],
+    // the phone player's sprint: stick at the rim, 8 s flat out, then let go. Rocking that builds up slowly only shows here
+    [13, null, (R) => { const t0 = R(); return { act: (t, b) => { t -= t0; go(b.input, t < 0 || t > 9.4 ? 0 : t < 1.4 ? 3.3 : 4.8, 0); } }; }],
   ],
 };
 export const rng = (seed, i) => random(seed * 101 + i * 7919);

@@ -80,12 +80,17 @@ export class Posture {
   // Each arm swings with the OPPOSITE thigh, so its rhythm and size come for free from the legs.
   #swingArm(A) {
     const { b } = this, now = b.gait.now;
-    v1.set(0, -1, 0).applyQuaternion(b.gait.legs[A.side > 0 ? 1 : 0].thigh.q);
+    const thigh = b.gait.legs[A.side > 0 ? 1 : 0].thigh;
+    v1.set(0, -1, 0).applyQuaternion(thigh.q);
     const swing = atan2(v1.dot(b.fwd), -v1.y);
     // stumbling? spread the arms like a tightrope walker
     const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
     const pitch = -(now.arm * 0.75 * swing) + (b.gait.running ? 0.25 : 0.02);
     this.arm(A, lerp(pitch, -0.3, wobble), lerp(0.10, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
+    // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
+    const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
+    T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);
+    if (pitch < 0) T[A.fore.i].rate = 0.6 * rate;
   }
 
   // Point a hand at a world position (vaulting, bracing, supporting the gun)

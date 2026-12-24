@@ -35,6 +35,7 @@ export class Gait {
     this.vCmd = new Vector3(); this.pace = 0;
     this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
+    this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
@@ -106,6 +107,7 @@ export class Gait {
       now.lift = lerp(now.lift, 0.09, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, 1.2, c);
       now.step = lerp(now.step, 0.44, c);
     }
+    if (this.running && !this.leap) now.h = this.#withinReach(now.h);
     if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit
@@ -119,6 +121,16 @@ export class Gait {
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
     this.vCmd.copy(b.vDes).applyAxisAngle(UP, b.headingRate * now.step * (this.running ? G.lead : 1.5))
       .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : this.gain) * max(0, b.vDes.dot(b.fwd))).addScaledVector(b.left, this.bias.x);
+  }
+
+  // People run tall, but a tall runner has no leg to spare. A foot that must land far out (in a turn, when braking, after
+  // a shove) would hang in the air short of its mark, and he would drop onto it. So come down in time, as far as the next
+  // foothold needs. A foot out to the side counts extra: that leg still has to bend and push him round the corner.
+  #withinReach(h) {
+    const { legs, G } = this, N = legs[0].s > legs[1].s ? legs[0] : legs[1]; let need = h;
+    if (N.state === 'swing' && N.aimed) need = min(h, max(h - G.sink, sqrt(max(0.01, G.reachLeg ** 2 - N.far ** 2 - G.sideFar * N.aside ** 2)) + ANKLE_H + HIP_DROP));
+    this.sunk = clamp(h - need, this.sunk - G.riseRate * dt, this.sunk + G.sinkRate * dt);
+    return h - this.sunk;
   }
 
   // ── start and stop ──────────────────────────────────────────────────────────
@@ -304,7 +316,8 @@ export class Gait {
       bias.x = clamp(bias.x + G.learn * clamp(1 - abs(b.headingRate), 0, 1) * err.dot(b.left), -0.2, 0.2);
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd);
       if (this.running) { // only while the wish is steady: half-way through speeding up, being "too slow" is no mistake
-        if (abs(b.speed - this.asked) < 0.15) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+        if (b.speed < this.asked - 0.15) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
+        else if (b.speed < this.asked + 0.15 && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
         this.asked = b.speed;
       } else if (v > 0.4) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax);     // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
@@ -479,6 +492,11 @@ export class Gait {
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
     const leap = this.leap && !this.leap.armed;
     if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd); }
+    else { // the spin he leaves the ground with stays with him until he lands: leave with just enough to have the chest at its lean by then
+      const { muscles, chest, left, fwd } = b, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia / max(0.08, Tf);
+      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
+      muscles.spinHold = G.spinHold * smooth((u - G.spinFrom) / 0.3);
+    }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
@@ -542,6 +560,7 @@ export class Gait {
     let tr = (1 - L.s) * Tsw / max(1, this.rate);
     if (this.running) tr = L.s > other.s || !flight ? (flight ? this.landIn : tr) : this.landIn + now.step;
     const p = this.#foothold(L, tr, Tst);
+    L.far = this.stretch * G.reach; L.aside = v4.dot(b.left);
     // Overdue on a slope: the body has already come further than planned, and the planned spot runs away with it. Put the foot down where it is
     if (L.late > G.downNow && abs(b.ahead.slope) > 0.08 && !this.running) { const y = p.y; p.lerp(L.ankle, smooth((L.late - G.downNow) / 0.04)); p.y = y; }
     // a pitched foot touches heel (or toe) first, so its ankle is a little higher when it lands
@@ -578,7 +597,12 @@ export class Gait {
 
     // foot: from toe-off pitch, through level, to heel-strike; landing pointed where the body will face
     const level = b.ahead.edge > 0 && !this.running ? 0.25 : 0.5;           // near steps and bars the toes come up sooner
-    const pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / level)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
+    let pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / level)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
+    if (this.running) { // a runner's foot hangs from the shin, toes trailing. Only for the landing does it turn level
+      v4.set(0, -1, 0).applyQuaternion(L.shin.q);
+      const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
+      pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - G.trailFrom) / (0.95 - G.trailFrom)));
+    }
     const rate = clamp((pitch - (L.pitch ?? pitch)) / dt, -12, 12); L.pitch = pitch;
     const turn = wrap(b.heading + b.headingRate * (tr + Tst * 0.35) - L.liftYaw);
     const T3 = b.muscles.targets[L.foot.i];
