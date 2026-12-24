@@ -5,5 +5,5 @@ const start = src.indexOf(`export const ${which} = {`); let end = src.indexOf('\
 const f = (v) => { const s = Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(3); return String(+s); };
 d.table.forEach((r) => { const re = new RegExp(`\\{ v: ${r.v.toFixed(1)}, [^}]*\\}`); block = block.replace(re, `{ v: ${r.v.toFixed(1)}, ` + Object.keys(r).filter((k) => k !== 'v').map((k) => `${k}: ${f(r[k])}`).join(', ') + ' }'); });
 block = block.replace(/width: \[[^\]]*\]/, `width: [${d.width.map(f).join(', ')}]`);
-for (const k in d) { if (k === 'table' || k === 'width') continue; block = block.replace(new RegExp(`\\b${k}: -?[\\d.]+`), `${k}: ${f(d[k])}`); }
+for (const k in d) { if (k === 'width' || typeof d[k] !== 'number') continue; block = block.replace(new RegExp(`\\b${k}: -?[\\d.]+`), `${k}: ${f(d[k])}`); }
 writeFileSync('src/config.js', src.slice(0, start) + block + src.slice(end));
