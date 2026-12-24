@@ -49,7 +49,7 @@ export class Strands {
       const m = side === 'L' ? 1 : -1, part = (n) => rig.byName[n + side] ?? rig.byName[n], P = part(up), C = part(low), J = part(joint);
       const at = (p, v) => new Vector3(v[0] * m, v[1], v[2]).sub(p.at0);
       // sideways pulls mirror from left to right, forward/backward ones do not
-      this.list.push({ name: name + ' ' + side, joint: J, axis, dir: axis === 'z' ? dir * m : dir, arm, limit: torque / arm, pull: 0, wish: 0, upper: P, a: at(P, a), lower: C, b: at(C, b) });
+      this.list.push({ name: name + ' ' + side, joint: J, axis, dir: axis === 'z' ? dir * m : dir, arm, limit: torque / arm, size: max(0.5, Math.sqrt(torque / arm / 8000)), pull: 0, wish: 0, upper: P, a: at(P, a), lower: C, b: at(C, b) });
     }
     for (const s of this.list) s.rest = s.upper.at0.clone().add(s.a).distanceTo(s.lower.at0.clone().add(s.b));
     // strands per joint and axis; two that do the same job (left and right belly) share it

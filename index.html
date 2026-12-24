@@ -52,7 +52,7 @@ b,strong{font-weight:600}
 #read p{margin:3px 0 0;display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
 #helptrack{display:block;height:5px;margin-top:5px;border-radius:9px;background:#26232b26;overflow:hidden}#helpbar{display:block;height:100%;background:var(--coral);transform-origin:left;transform:scaleX(0)}
 #legend{display:none;margin:9px 0 0;padding:8px 0 0;list-style:none;border-top:1px solid #26232b33;font-size:14px}.xray #legend{display:block}
-#legend li{display:flex;align-items:center;gap:8px}#legend i{flex:none;width:13px;height:13px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #26232b66}#legend i.ring{background:none;border:3px solid var(--c)}#legend i.bar{height:4px;border-radius:2px}
+#legend li{display:flex;align-items:center;gap:8px}#legend i{flex:none;width:13px;height:13px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #26232b66}#legend i.ring{background:none;border:3px solid var(--c)}#legend i.bar{height:4px;border-radius:2px}#legend i.muscle{border-radius:50%/50%;height:8px;background:linear-gradient(90deg,#5d2a33,#ff4a2a)}
 #tools{right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;gap:8px}
 @media (orientation:portrait) and (max-width:700px){#tools{flex-direction:column}}
 #keys{left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:6px 18px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:min(94vw,980px);background:#26232bcc;color:var(--cream);border-radius:10px;padding:8px 14px;pointer-events:none}
@@ -72,9 +72,9 @@ b,strong{font-weight:600}
 </style>
 <div id="read" class="hud">
   <div id="state">Standing</div>
-  <p><span id="speed">0.0 m/s</span><span id="done">0 of 9 stations</span></p>
+  <p><span id="speed">0.0 m/s</span><span id="done">0 of 8 stations</span></p>
   <p><span>Hip support</span><span id="help">0%</span></p><span id="helptrack"><i id="helpbar"></i></span>
-  <ul id="legend"><li><i style="--c:#fff3df"></i>Centre of mass</li><li><i style="--c:#f3b229"></i>Capture point</li><li><i class="ring" style="--c:#26232b"></i>Next foothold</li><li><i class="bar" style="--c:#35b9a9"></i>Push from the floor</li></ul>
+  <ul id="legend"><li><i class="muscle"></i>Muscles, brighter = pulling</li><li><i style="--c:#fff3df"></i>Centre of mass</li><li><i style="--c:#f3b229"></i>Capture point</li><li><i class="ring" style="--c:#26232b"></i>Next foothold</li><li><i class="bar" style="--c:#35b9a9"></i>Push from the floor</li></ul>
 </div>
 <div id="tools" class="hud">
   <button id="t-tune" aria-expanded="false" aria-controls="sheet">Tune</button>

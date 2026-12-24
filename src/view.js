@@ -9,6 +9,7 @@ import { SIZE } from './config.js';
 
 export const INK = '#26232b', CORAL = '#d9573f', SAND = '#edc9a0', TEAL = '#1f6f78', CREAM = '#fff3df', MUSTARD = '#f3b229';
 const COLORS = { a: CORAL, b: SAND, c: TEAL, d: CREAM, e: MUSTARD, k: INK };
+const RELAXED = new THREE.Color('#5d2a33'), TENSE = new THREE.Color('#ff4a2a'), BONE = new THREE.MeshStandardMaterial({ color: '#fff3df', roughness: 0.7, flatShading: true });
 const mats = {};
 const mat = (hex) => (mats[hex] ??= new THREE.MeshStandardMaterial({ color: hex, roughness: 0.82, metalness: 0, flatShading: true }));
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
@@ -24,12 +25,12 @@ function taper(w0, d0, w1, d1, h, shiftTop = 0) {
   return g;
 }
 
-function part(group, geometry, color, x = 0, y = 0, z = 0) {
+function addPart(group, geometry, color, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geometry, mat(color));
   m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; group.add(m);
   return m;
 }
-const ball = (r) => new THREE.IcosahedronGeometry(r, 1);
+const part = addPart, ball = (r) => new THREE.IcosahedronGeometry(r, 1);
 
 function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -69,7 +70,8 @@ export class View {
 
   // ── the character ───────────────────────────────────────────────────────────
   addCharacter(ch, { left = TEAL, right = MUSTARD, body = CREAM, dark = INK, badge = CORAL, number = '07' } = {}) {
-    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null }, L = left, Rr = right, W = body, INK = dark;
+    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null, skin: {}, bones: [] }, L = left, Rr = right, W = body, INK = dark;
+    const part = (g, geo, hex, x = 0, y = 0, z = 0) => { const m = addPart(g, geo, hex, x, y, z); m.material = person.skin[hex] ??= mat(hex).clone(); return m; };
     this.people.push(person);
     for (const p of rig.parts) {
       const g = new THREE.Group(), [hx, hy, hz] = p.half, w = hx * 2, h = hy * 2, d = hz * 2;
@@ -79,13 +81,13 @@ export class View {
       if (base === 'chest') {
         part(g, taper(w * 0.78, d * 0.92, w * 1.0, d * 1.02, h), W);
         part(g, taper(0.10, 0.10, 0.09, 0.09, 0.10), INK, 0, hy + 0.03, 0);
-        this.#badge(g, 0, 0.02, hz * 0.985, number, badge);
-        this.#badge(g, 0, 0.02, -hz * 0.985, number, badge, true);
+        person.skin.front = this.#badge(g, 0, 0.02, hz * 0.985, number, badge);
+        person.skin.back = this.#badge(g, 0, 0.02, -hz * 0.985, number, badge, true);
       }
       if (base === 'head') {
         part(g, taper(w * 0.84, d * 0.86, w * 1.0, d * 1.0, h, 0.005), W);
         for (const s of [-1, 1]) part(g, new THREE.BoxGeometry(0.030, 0.042, 0.012), INK, s * 0.045, 0.012, hz * 0.96);
-        this.#marker(g, hx * 0.95, 0.0, 0, 1); this.#marker(g, -hx * 0.95, 0.0, 0, -1);
+        person.skin.markL = this.#marker(g, hx * 0.95, 0.0, 0, 1); person.skin.markR = this.#marker(g, -hx * 0.95, 0.0, 0, -1);
         part(g, taper(w * 1.02, d * 1.03, w * 0.9, d * 0.92, 0.045, 0.004), INK, 0, hy - 0.012, 0);
       }
       if (base === 'upperArm') { part(g, taper(w * 0.82, d * 0.82, w * 1.08, d * 1.08, h * 0.92), side); part(g, ball(0.068), INK, 0, 0.13, 0); }
@@ -102,21 +104,55 @@ export class View {
         for (let i = 0; i < P.count; i++) if (P.getY(i) > 0 && P.getZ(i) > 0.05) P.setY(i, P.getY(i) - 0.030); else if (P.getY(i) > 0 && P.getZ(i) < -0.05) P.setY(i, P.getY(i) + 0.012);
         shoe.computeVertexNormals(); part(g, shoe, INK, 0, 0.012, 0); part(g, new THREE.BoxGeometry(w * 1.1, 0.018, d * 1.02), side, 0, -hy + 0.009, 0);
       }
+      const bone = new THREE.Mesh(new THREE.BoxGeometry(w * (base === 'foot' ? 0.4 : 0.24), h * 0.96, d * (base === 'foot' ? 0.8 : 0.24)), BONE); bone.visible = false; g.add(bone); person.bones.push(bone);
+      if (p.anchorC) { const knob = new THREE.Mesh(ball(base === 'head' || p.name.startsWith('fore') ? 0.024 : 0.032), BONE); knob.position.copy(p.anchorC); knob.visible = false; g.add(knob); person.bones.push(knob); }
       this.scene.add(g); person.limbs.set(p, g);
     }
+    this.#muscles(person);
     return person;
+  }
+
+  // One spindle per named muscle, stretched between its two bones every frame. Brighter and thicker = pulling harder.
+  #muscles(person) {
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 6), P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) { const r = 0.28 + 0.72 * Math.sin(Math.PI * (P.getY(i) + 0.5)) ** 0.8; P.setX(i, P.getX(i) * r); P.setZ(i, P.getZ(i) * r); }
+    geo.computeVertexNormals();
+    const list = person.ch.muscles.strands.list, m = person.muscles = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.55, flatShading: true }), list.length);
+    m.frustumCulled = false; m.visible = false; list.forEach((s, i) => m.setColorAt(i, RELAXED)); this.scene.add(m);
+  }
+  #flex({ ch, limbs, muscles }) {
+    const M = this._m2 ??= new THREE.Matrix4(), a = this._a ??= new THREE.Vector3(), z = this._z ??= new THREE.Vector3(), d = this._d ??= new THREE.Vector3(), s3 = this._s ??= new THREE.Vector3(), tint = this._c ??= new THREE.Color();
+    ch.muscles.strands.list.forEach((s, i) => {
+      const U = limbs.get(s.upper), L = limbs.get(s.lower), k = Math.min(1, (s.pull / s.limit) * 1.6);
+      a.copy(s.a).applyQuaternion(U.quaternion).add(U.position); z.copy(s.b).applyQuaternion(L.quaternion).add(L.position);
+      const len = d.copy(z).sub(a).length(), r = (0.016 + 0.014 * k + 0.014 * THREE.MathUtils.clamp(s.rest / len - 1, 0, 1)) * s.size;
+      muscles.setMatrixAt(i, M.compose(a.add(z).multiplyScalar(0.5), q.setFromUnitVectors(UP, d.multiplyScalar(1 / len)), s3.set(r, len, r)));
+      muscles.setColorAt(i, tint.copy(RELAXED).lerp(TENSE, k));
+    });
+    muscles.instanceMatrix.needsUpdate = true; muscles.instanceColor.needsUpdate = true;
+  }
+
+  // x-ray: see through the skin to bones and muscles, and mark what the balance system is thinking
+  setXray(on) {
+    this.x.visible = on;
+    for (const p of this.people) {
+      p.muscles.visible = on; for (const o of p.bones) o.visible = on;
+      for (const k in p.skin) { const m = p.skin[k]; m.transparent = on || k.startsWith('mark'); m.opacity = on ? 0.20 : 1; m.depthWrite = !on; m.needsUpdate = true; }
+    }
   }
 
   #badge(g, x, y, z, text, color, back) {
     const t = canvasTexture(128, 128, (c, w) => { c.fillStyle = color; c.fillRect(0, 0, w, w); c.fillStyle = CREAM; c.font = '700 92px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, w / 2 + 6); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
     m.position.set(x, y, z + (back ? -0.004 : 0.004)); if (back) m.rotation.y = Math.PI; m.rotation.x = back ? 0.03 : -0.03; g.add(m);
+    return m.material;
   }
   // the quartered disc crash labs film to measure motion
   #marker(g, x, y, z, side) {
     this.markTex ??= canvasTexture(64, 64, (c) => { for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? INK : MUSTARD; c.beginPath(); c.moveTo(32, 32); c.arc(32, 32, 31, i * Math.PI / 2, (i + 1) * Math.PI / 2); c.fill(); } });
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.042, 16), new THREE.MeshStandardMaterial({ map: this.markTex, transparent: true, roughness: 0.8 }));
     m.position.set(x + side * 0.004, y, z); m.rotation.y = side * Math.PI / 2; g.add(m);
+    return m.material;
   }
   #gun(g, hy) {
     const G = new THREE.Group();
@@ -252,6 +288,7 @@ export class View {
       }
       gun.visible = !!c.aim && c.mode !== 'fall';
     }
+    if (this.x.visible) for (const p of this.people) this.#flex(p);
     for (const [b, m] of this.movers) if (!b.isSleeping()) { const t = b.translation(), r = b.rotation(); m.position.set(t.x, t.y, t.z); m.quaternion.set(r.x, r.y, r.z, r.w); }
     this.updateXray(ch);
 

@@ -54,7 +54,7 @@ export async function boot(saved = {}) {
     const k = set.stiff, d = Math.sqrt(k) * set.damp;      // damping follows √stiffness so the springs stay critically damped
     WALK.legKp = base.walk[0] * k; WALK.legKd = base.walk[1] * d; RUN.legKp = base.run[0] * k; RUN.legKd = base.run[1] * d;
     ANKLE.stiffness = base.ankle * k; SPINE.stiffness = base.spine * k;
-    view.x.visible = set.xray; document.body.classList.toggle('xray', set.xray);
+    if (view.x.visible !== set.xray) view.setXray(set.xray); document.body.classList.toggle('xray', set.xray);
     for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) { $('r-' + id).value = set[id]; $('v-' + id).textContent = id === 'stiff' || id === 'damp' ? '×' + (+set[id]).toFixed(2) : Math.round(set[id] * 100) + '%'; }
     $('t-xray').setAttribute('aria-pressed', set.xray); $('t-slow').setAttribute('aria-pressed', set.time < 0.5);
   };
