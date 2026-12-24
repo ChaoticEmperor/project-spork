@@ -19,7 +19,7 @@ import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Jump, Vault, Fall } from './skills.js';
 import { HipSupport } from './support.js';
-import { clamp, lerp, wrap, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
+import { clamp, lerp, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
 
 const v1 = new Vector3();
 
@@ -127,8 +127,11 @@ export class Character {
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
-    const fastest = min(this.speed < 0.3 ? 2.6 : 2.0, 3.4 / max(v, 0.6));
+    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, 3.4 / max(v, 0.6));
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
+    // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
+    const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
+    if (abs(lead) > 0.5 && lead * this.headingRate > 0) this.headingRate *= 0.5;
     this.heading += this.headingRate * dt;
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
@@ -160,8 +163,8 @@ export class Character {
       this.standTime += this.dt;
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
       const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = abs(d.dot(this.fwd));
-      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16 || gait.footTwist() > 0.5;
-      if (this.speed > 0.08 || balance.margin < 0.012 || (this.standTime > 0.5 && awkward)) {
+      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16, twisted = gait.footTwist() > 0.45;
+      if (this.speed > 0.08 || balance.margin < 0.012 || (this.standTime > 0.5 && awkward) || (this.standTime > 0.1 && twisted)) {
         this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {

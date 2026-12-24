@@ -143,7 +143,7 @@ export class Gait {
 
   canStop() {
     const { legs, b } = this;
-    if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running) return false;
+    if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running || abs(b.headingRate) > 0.5 || this.footTwist() > 0.35) return false;
     const d = v1.copy(legs[0].ankle).sub(legs[1].ankle), lat = d.dot(b.left);
     return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(d.dot(b.fwd)) < 0.14;
   }
