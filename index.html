@@ -114,7 +114,7 @@ const start = async (data) => {
   try {
     const { boot } = await import('./src/main.js');
     const game = await boot(data ?? {});
-    window.game = game;
+    window.yard = game;
     window.claude?.hot?.snapshot?.(() => game.snapshot());
     const hint = document.getElementById('hint'), shut = () => hint.remove();
     document.getElementById('h-ok').onclick = shut; document.getElementById('stick').addEventListener('pointerdown', shut, { once: true });

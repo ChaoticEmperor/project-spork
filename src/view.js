@@ -47,13 +47,13 @@ export class View {
     this.yaw = Math.PI + 0.55; this.pitch = 0.26; this.dist = 5.2; this.focus = new THREE.Vector3(0, 1, 0); this.zoom = 0;
 
     // late-afternoon light
-    S.fog = new THREE.Fog('#f6cfa6', 45, 150);
-    const sky = new THREE.SphereGeometry(200, 24, 12), col = [], a = new THREE.Color('#2f8f9d'), b = new THREE.Color('#f8d3a8'), c = new THREE.Color();
-    for (let i = 0; i < sky.attributes.position.count; i++) { const t = THREE.MathUtils.clamp(sky.attributes.position.getY(i) / 120, 0, 1); c.copy(b).lerp(a, Math.pow(t, 0.7)); col.push(c.r, c.g, c.b); }
+    S.fog = new THREE.Fog('#ffdfb3', 45, 170);
+    const sky = new THREE.SphereGeometry(200, 24, 24), col = [], stops = ['#ffdfb3', '#cfe3d3', '#6fbcc4', '#3f9aa8'].map((h) => new THREE.Color(h)), c = new THREE.Color();
+    for (let i = 0; i < sky.attributes.position.count; i++) { const t = THREE.MathUtils.clamp(sky.attributes.position.getY(i) / 150, 0, 0.999) * 3, n = Math.floor(t); c.copy(stops[n]).lerp(stops[n + 1], t - n); col.push(c.r, c.g, c.b); }
     sky.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     this.sky = new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })); S.add(this.sky);
-    S.add(new THREE.HemisphereLight('#ffe9cf', '#b9604d', 1.5));
-    const sun = this.sun = new THREE.DirectionalLight('#fff0d2', 2.9);
+    S.add(new THREE.HemisphereLight('#e9f3f4', '#e79a78', 2.3));
+    const sun = this.sun = new THREE.DirectionalLight('#fff0d2', 2.3);
     sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 });
     S.add(sun, sun.target);
@@ -180,8 +180,13 @@ export class View {
       A.setColorAt(i, new THREE.Color().setHSL(0.46 + rnd() * 0.05, 0.42, 0.26 + rnd() * 0.16));
     }
     A.castShadow = false; this.scene.add(A, B);
-    const hill = (x, z, r, h, hex) => { const g = new THREE.ConeGeometry(r, h, 7, 1); const o = new THREE.Mesh(g, mat(hex)); o.position.set(x, h / 2 - 1, z); o.rotation.y = rnd() * 6; this.scene.add(o); };
-    hill(-70, 95, 48, 26, '#c7775a'); hill(20, 125, 60, 34, '#b9654f'); hill(95, 70, 46, 24, '#cf8360'); hill(-105, 10, 40, 22, '#c7775a'); hill(100, -30, 50, 24, '#b9654f'); hill(-40, -95, 55, 26, '#cf8360');
+    // a ring of low mesas and ridges on the horizon
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * 6.283 + rnd() * 0.25, r = 118 + rnd() * 40, w = 26 + rnd() * 26, h = 9 + rnd() * 15, g = new THREE.CylinderGeometry(w * (0.25 + rnd() * 0.4), w, h, 7, 2), P = g.attributes.position;
+      const shift = [0, 1, 2].map(() => rnd() * 4 - 2);
+      for (let k = 0; k < P.count; k++) { const lvl = Math.round((P.getY(k) / h + 0.5) * 2); P.setX(k, P.getX(k) * (1 + 0.12 * Math.sin(P.getZ(k) + lvl)) + shift[lvl]); }
+      const o = new THREE.Mesh(g, mat(['#cf8a68', '#c27a5e', '#dba07a'][i % 3])); o.position.set(-3 + Math.cos(a) * r, h / 2 - 0.5, 16 + Math.sin(a) * r); o.rotation.y = rnd() * 6; this.scene.add(o);
+    }
     // bleachers along one side
     for (let i = 0; i < 4; i++) { const b = part(new THREE.Group(), new THREE.BoxGeometry(1.1, 0.5 * (i + 1), 22), [CREAM, TEAL, SAND, CREAM][i]); b.position.set(X1 + 1.6 + i * 1.1, 0.25 * (i + 1), 14); this.scene.add(b); }
   }

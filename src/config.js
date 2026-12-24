@@ -53,13 +53,13 @@ export const PARTS = [
   { name: 'shinL',  parent: 'thighL', mass: 3.4, half: [0.055, 0.210, 0.065], at: [0.095, 0.300, 0], joint: [0.095, 0.510, 0], type: 'hinge',
     limits: [0.0, 2.6], max: 560 },
   { name: 'footL',  parent: 'shinL',  mass: 1.2, half: [0.050, 0.040, 0.135], at: [0.095, 0.040, 0.065], joint: [0.095, 0.090, 0], type: 'ball',
-    limits: [[-0.6, 1.0], [-0.35, 0.35], [-0.5, 0.5]], max: 380 },
+    limits: [[-0.95, 1.0], [-0.35, 0.35], [-0.5, 0.5]], max: 380 },
   { name: 'thighR', parent: 'pelvis', mass: 7.6, half: [0.074, 0.215, 0.085], at: [-0.095, 0.725, 0], joint: [-0.095, 0.940, 0], type: 'ball',
     limits: [[-2.3, 0.7], [-0.8, 0.8], [-1.0, 0.5]], max: 450 },
   { name: 'shinR',  parent: 'thighR', mass: 3.4, half: [0.055, 0.210, 0.065], at: [-0.095, 0.300, 0], joint: [-0.095, 0.510, 0], type: 'hinge',
     limits: [0.0, 2.6], max: 560 },
   { name: 'footR',  parent: 'shinR',  mass: 1.2, half: [0.050, 0.040, 0.135], at: [-0.095, 0.040, 0.065], joint: [-0.095, 0.090, 0], type: 'ball',
-    limits: [[-0.6, 1.0], [-0.35, 0.35], [-0.5, 0.5]], max: 380 },
+    limits: [[-0.95, 1.0], [-0.35, 0.35], [-0.5, 0.5]], max: 380 },
 ];
 
 // Lengths the controller needs to know (must match PARTS)

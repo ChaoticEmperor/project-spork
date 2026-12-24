@@ -128,7 +128,7 @@ export async function boot(saved = {}) {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const real = Math.min(0.1, (now - last) / 1000); last = now;
+    const real = Math.min(0.1, Math.max(0, now - last) / 1000); last = now;
     control(real);
     bank += real * set.time;
     let n = 0;
