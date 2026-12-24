@@ -17,6 +17,7 @@ import { PHYSICS } from './config.js';
 const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3();
 const qa = new Quaternion(), qb = new Quaternion();
 const X = new Vector3(1, 0, 0);
+const TWIST = 0.07;  // m: twisting grip of each contact patch, relative to its sliding grip
 const MAX_ACC = 500; // rad/s² — no limb is ever asked to snap harder than this
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -44,6 +45,7 @@ export class Muscles {
     this.wantAcc = new Vector3(); // wanted linear acceleration of the whole body's centre of mass …
     this.pelvisHeight = false;    // … except that the vertical part is about the pelvis while this is true
     this.contacts = [];           // [{ part, p: world point, f: solved force, load: 0..1, mu }]
+    this.D = new Float64Array(16);
     this._d = new Vector3(); this._cu = new Vector3(); this._cn = new Vector3(); this._w0 = new Vector3(); this.K = new Float64Array(9);
     // which leg (if any) each part belongs to
     this.limbs = ['L', 'R'].map((s) => ({ root: rig.byName['thigh' + s], m: 0, c: new Vector3(), h: new Vector3(), g: new Vector3() }));
@@ -80,7 +82,7 @@ export class Muscles {
         p.angle = 2 * Math.atan2(qa.x, qa.w);
         if (p.angle > Math.PI) p.angle -= 2 * Math.PI; else if (p.angle < -Math.PI) p.angle += 2 * Math.PI;
         p.rate = t2.copy(p.w).sub(par.w).dot(axis);
-        const acc = clamp(T.kp * (T.angle - p.angle) + T.kd * (T.rate - p.rate), -MAX_ACC, MAX_ACC);
+        const acc = clamp(T.kp * (T.angle - p.angle) + T.kd * (T.rate - p.rate), -T.cap, T.cap);
         A.ang.copy(this.acc[par.i].ang).addScaledVector(axis, acc);
         A.ang.add(t2.copy(par.w).cross(t3.copy(axis).multiplyScalar(p.rate)));
       } else {
@@ -140,7 +142,7 @@ export class Muscles {
       const fs = A.fs.copy(A.f), ts = A.ts.copy(A.n).add(t1.copy(p.p).sub(p.jointPos).cross(A.f));
       for (const c of this.contacts) if (c.part === p) {
         fs.sub(c.f);
-        ts.sub(t1.copy(c.p).sub(p.jointPos).cross(c.f));
+        ts.sub(t1.copy(c.p).sub(p.jointPos).cross(c.f)); ts.y -= TWIST * c.w;
       }
       for (const ch of this.rig.children[i]) {
         const C = this.acc[ch.i];
@@ -233,11 +235,15 @@ export class Muscles {
         const px = s * (yy[0] + z * yy[4] - h * yy[5]);
         const pn = s * (yy[1] - z * yy[3] + x * yy[5]);
         const pz = s * (yy[2] + h * yy[3] - x * yy[4]);
-        const t = Math.hypot(px, pz);
-        if (t <= mu * pn) { c.zone = 1; c.f.set(px, pn, pz); }
-        else if (mu * t <= -pn || s === 0) { c.zone = 0; c.f.set(0, 0, 0); }
-        else { const k = (pn + mu * t) / (1 + mu * mu); c.zone = 2; c.tx = px / t; c.tz = pz / t; c.k = k; c.t = t; c.f.set(mu * k * c.tx, k, mu * k * c.tz); }
-        if (s > 0) phi += c.f.lengthSq() / (2 * s);
+        const pt = s * TWIST * yy[4];     // a sole is a patch, not a point: it can also resist twisting
+        const t = Math.hypot(px, pz, pt);
+        if (t <= mu * pn) { c.zone = 1; c.f.set(px, pn, pz); c.w = pt; }
+        else if (mu * t <= -pn || s === 0) { c.zone = 0; c.f.set(0, 0, 0); c.w = 0; }
+        else {
+          const k = (pn + mu * t) / (1 + mu * mu); c.zone = 2; c.tx = px / t; c.tz = pz / t; c.tw = pt / t; c.k = k; c.t = t;
+          c.f.set(mu * k * c.tx, k, mu * k * c.tz); c.w = mu * k * c.tw;
+        }
+        if (s > 0) phi += (c.f.lengthSq() + c.w * c.w) / (2 * s);
       }
       return phi;
     };
@@ -249,7 +255,7 @@ export class Muscles {
       for (const c of C) {
         const f = c.f;
         g[0] += f.x; g[1] += f.y; g[2] += f.z;
-        g[3] += c.y * f.z - c.z * f.y; g[4] += c.z * f.x - c.x * f.z; g[5] += c.x * f.y - c.y * f.x;
+        g[3] += c.y * f.z - c.z * f.y; g[4] += c.z * f.x - c.x * f.z + TWIST * c.w; g[5] += c.x * f.y - c.y * f.x;
       }
       let err = 0; for (let i = 0; i < 6; i++) err = Math.max(err, Math.abs(g[i]));
       if (err < 0.05) break;
@@ -258,18 +264,18 @@ export class Muscles {
       for (const c of C) {
         if (!c.zone) continue;
         const s = S * c.load, { x, y: h, z, mu } = c;
-        // rows of A for the (x, n, z) force components
-        const a = [[1, 0, 0, 0, z, -h], [0, 1, 0, -z, 0, x], [0, 0, 1, h, -x, 0]];
-        let D;
-        if (c.zone === 1) D = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-        else {
-          const q = 1 / (1 + mu * mu), r = mu * c.k / c.t, { tx, tz } = c, m2 = q * mu * mu;
-          D = [m2 * tx * tx + r * (1 - tx * tx), q * mu * tx, (m2 - r) * tx * tz,
-            q * mu * tx, q, q * mu * tz,
-            (m2 - r) * tx * tz, q * mu * tz, m2 * tz * tz + r * (1 - tz * tz)];
+        // rows of A for the (x, normal, z, twist) components
+        const a = [[1, 0, 0, 0, z, -h], [0, 1, 0, -z, 0, x], [0, 0, 1, h, -x, 0], [0, 0, 0, 0, TWIST, 0]];
+        const D = this.D; D.fill(0);
+        if (c.zone === 1) D[0] = D[5] = D[10] = D[15] = 1;
+        else { // derivative of the projection onto the friction cone
+          const q = 1 / (1 + mu * mu), r = mu * c.k / c.t, m2 = q * mu * mu, T = [c.tx, 0, c.tz, c.tw];
+          for (let p = 0; p < 4; p++) for (let q2 = 0; q2 < 4; q2++) {
+            D[p * 4 + q2] = p === 1 && q2 === 1 ? q : p === 1 ? q * mu * T[q2] : q2 === 1 ? q * mu * T[p] : (m2 - r) * T[p] * T[q2] + (p === q2 ? r : 0);
+          }
         }
-        for (let p = 0; p < 3; p++) for (let q2 = 0; q2 < 3; q2++) {
-          const d = s * D[p * 3 + q2]; if (!d) continue;
+        for (let p = 0; p < 4; p++) for (let q2 = 0; q2 < 4; q2++) {
+          const d = s * D[p * 4 + q2]; if (!d) continue;
           const ap = a[p], aq = a[q2];
           for (let i = 0; i < 6; i++) { const e = d * ap[i]; if (e) for (let j = 0; j < 6; j++) H[i * 6 + j] += e * aq[j]; }
         }
@@ -287,7 +293,7 @@ export class Muscles {
       y.set(trial);
     }
     const G = this.got; G.F.set(0, 0, 0); G.M.set(0, 0, 0);
-    for (const c of C) { G.F.add(c.f); G.M.add(t1.set(c.x, c.y, c.z).cross(c.f)); }
+    for (const c of C) { G.F.add(c.f); G.M.add(t1.set(c.x, c.y, c.z).cross(c.f)); G.M.y += TWIST * c.w; }
   }
 }
 

@@ -12,6 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const smoother = (t) => { t = clamp(t, 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
 const frac = (x) => x - Math.floor(x);
+const RUN_FROM = 2.0;            // m/s: below this we walk
 const UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0);
 
 const THIGH = 0.43, SHIN = 0.42, LEG = THIGH + SHIN;
@@ -99,6 +100,9 @@ export class Brain {
     this.wantMin = -0.02; this.wantMax = 0.13;   // keep some sole in reserve for posture
     this.vBias = new Vector3(); this.vSum = new Vector3(); this.vN = 0;
     this.runAcc = { air: 4, ground: 40 };
+    this.running = false; this.speed = 0;
+    this.turnLead = 1; this.cross = { run: 0.0, short: 0.11, long: -0.03 }; this.maxStep = { walk: 0.46, run: 0.62 };
+    this.legCap = { walk: [120, 250], run: [350, 700] };
     this.runK = { kp: 90, kd: 14 }; this.runFoot = { half: 0.5, k: 0.08 };
     this.landSpeed = 0.5; this.Tmin = 0.07; this.accMax = 40; this.swingK = { kp: 900, kd: 60 };
     this.trunkGain = { kp: 60, kd: 15, cap: 30, spine: 1000, spineD: 40 }; this.runTrunk = { kp: 120, kd: 22, cap: 70 };
@@ -113,7 +117,7 @@ export class Brain {
       lift: new Vector3(), liftPitch: 0, liftYaw: 0, path: { p: new Vector3(), v: new Vector3(), a: new Vector3() },
       target: new Vector3(), targetN: new Vector3(0, 1, 0), targetSet: false, yaw: 0,
       ankle: new Vector3(), force: 0,
-      sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), load: 0, mu: 0.75 })),
+      sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.8 })),
       ik: { thigh: new Quaternion(), knee: 0 }, ik2: { thigh: new Quaternion(), knee: 0 },
     }));
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, upper: n['upperArm' + s], fore: n['forearm' + s] }));
@@ -153,6 +157,7 @@ export class Brain {
           if (m.numSolverContacts() > 0) L.touch = true;
         });
       });
+      L.air = L.touch ? 0 : (L.air ?? 0) + this.dt; // seconds since this foot last felt the floor
       L.ankle.copy(L.foot.jointPos);
       // The sole we WANT to stand on: a flat rectangle under the ankle. Using this (not the raw contact
       // points) means a tipped foot is automatically pressed flat again. It is a little smaller than the
@@ -167,27 +172,45 @@ export class Brain {
   }
   #yawOf(part) { a2.set(0, 0, 1).applyQuaternion(part.q); return atan2(a2.x, a2.z); }
 
-  // ── desired velocity & heading, rate limited like a real body ───────────────
+  // ── steering: turn the player's wish into a speed and heading a body can follow ─
   #steer() {
     const { input, dt } = this;
-    const speedNow = this.vDes.length(), goal = input.move;
-    const accel = 3.2; // m/s²
-    a1.copy(goal).sub(this.vDes);
-    const d = a1.length(), step = accel * dt;
-    if (d <= step) this.vDes.copy(goal); else this.vDes.addScaledVector(a1, step / d);
+    const wish = input.move.length();
+    let speedGoal = wish, headGoal = input.strafe ? input.heading : wish > 0.05 ? atan2(input.move.x, input.move.z) : input.heading;
+    let e = headGoal - this.heading; e = atan2(sin(e), cos(e));
 
-    let e = input.heading - this.heading;
-    e = atan2(sin(e), cos(e));
-    const maxRate = 3.5;
-    const want = clamp(e * 5, -maxRate, maxRate);
-    this.headingRate += clamp(want - this.headingRate, -14 * dt, 14 * dt);
+    // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
+    // and a sharp turn makes the runner slow down first.
+    const v = max(this.speed, this.balance.vel.length() * 0.8);
+    const maxRate = min(this.speed < 0.3 ? 2.4 : 1.9, 3.4 / max(v, 0.6));
+    const want = clamp(e * 4, -maxRate, maxRate);
+    this.headingRate += clamp(want - this.headingRate, -9 * dt, 9 * dt);
     this.heading += this.headingRate * dt;
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
-    this.speed = max(this.vDes.length(), 0);
-    gaitAt(this.speed, this.gait);
-    this.running = this.gait.duty < 0.5;
-    this.stepWidth = lerp(0.24, 0.09, clamp(this.speed / 2.5, 0, 1));
+
+    if (input.strafe) { // facing one way, moving another (aiming)
+      a1.copy(input.move).sub(this.vDes);
+      const d = a1.length(), step = 2.4 * dt;
+      if (d <= step) this.vDes.copy(input.move); else this.vDes.addScaledVector(a1, step / d);
+      this.speed = this.vDes.length();
+    } else {
+      speedGoal *= clamp(1.25 - abs(e) * 0.75, 0.15, 1);
+      this.speed += clamp(speedGoal - this.speed, -4.2 * dt, 2.8 * dt);
+      this.vDes.copy(this.fwd).multiplyScalar(this.speed);
+    }
+    // velocity to walk for: turned half a step ahead, plus the learned correction
+    const lead = this.headingRate * this.gait.step * this.turnLead;
+    this.vCmd.copy(this.vDes).applyAxisAngle(UP, lead).addScaledVector(this.fwd, this.vBias.z).addScaledVector(this.left, this.vBias.x);
+    this.#pickGait();
+  }
+
+  // Walking and running are different machines; #changeGait decides when it is safe to swap them.
+  #pickGait() {
+    const v = this.speed;
+    gaitAt(this.running ? max(v, RUN_FROM + 0.2) : min(v, RUN_FROM - 0.1), this.gait);
+    const side = abs(this.vDes.dot(this.left));
+    this.stepWidth = max(lerp(0.24, 0.09, clamp(v / 2.5, 0, 1)), side * this.gait.step + 0.12);
   }
 
   // ── gait clock, lift-off and touch-down events ──────────────────────────────
@@ -226,12 +249,15 @@ export class Brain {
           this.phase = frac((L.i ? 0.5 : 0) + 0.0001); // this foot's stance begins now
           this.#touchDown(L);
           for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
+          break;
         } else if (wrapped) {        // late: hold the clock and keep reaching for the floor
           this.phase = frac(1 - 1e-4 + (L.i ? 0.5 : 0));
           L.phase = 1 - 1e-4; L.s = 1; L.late = (L.late ?? 0) + dt;
         } else L.s = clamp(s, 0, 1);
       }
     }
+
+    this.#changeGait();
 
     // stop when nothing asks us to move and the capture point is safely inside the feet
     if (this.speed < 0.05 && legs[0].state !== 'swing' && legs[1].state !== 'swing') {
@@ -295,17 +321,33 @@ export class Brain {
   }
   #touchDown(L) {
     L.state = 'stance'; L.t = 0; L.s = 0;
-    // once per step: learn the steady speed error (integral action, but only at walking-step rate)
+    // once per step: learn the steady speed error (integral action at step rate, in body axes so it turns with us)
     if (this.vN > 20) {
-      this.vBias.addScaledVector(a2.copy(this.vDes).sub(this.vSum.multiplyScalar(1 / this.vN)), 0.25).clampLength(0, this.running ? 1.6 : 0.45);
+      const avg = this.vSum.multiplyScalar(1 / this.vN), lim = this.running ? 1.6 : 0.45, B = this.vBias;
+      a2.copy(this.vDes).sub(avg);
+      const turning = clamp(1 - abs(this.headingRate), 0, 1);
+      B.x = clamp(B.x + 0.25 * turning * a2.dot(this.left), -0.2, 0.2);
+      B.z = clamp(B.z + 0.25 * a2.dot(this.fwd), -lim, lim);
       this.vSum.set(0, 0, 0); this.vN = 0;
     }
+  }
+
+  // Swap between walking and running half-way through a step: one leg is straight under the body and the
+  // other is passing it, which is the one instant both gaits have in common.
+  #changeGait() {
+    const want = this.running ? !(this.speed < RUN_FROM - 0.05 && this.balance.vel.length() < 2.7) : this.speed > RUN_FROM + 0.05;
+    if (want === this.running) return;
+    const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
+    if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
+    this.running = want; this.#pickGait();
+    B.phase = this.gait.duty + B.s * (1 - this.gait.duty);
+    this.phase = frac(B.phase - (B.i ? 0.5 : 0)); A.phase = frac(B.phase + 0.5);
   }
 
   // ── legs: stance pushes, swing reaches for the foothold ─────────────────────
   #legs() {
     const { legs, balance, gait, dt, muscles, rig } = this;
-    const stance = legs.filter((L) => L.state !== 'swing');
+    const stance = legs.filter((L) => L.state !== 'swing' && !(L.air > 0.012));
     const Tst = gait.duty * 2 * gait.step, Tsw = (1 - gait.duty) * 2 * gait.step;
 
     // floor height under the body, from the planted feet
@@ -359,10 +401,12 @@ export class Brain {
     // ── contacts offered to the muscle solver ──
     muscles.contacts.length = 0;
     for (const L of legs) {
-      const planted = L.state === 'stance';
+      // a "standing" foot that has lost the floor must not push: it reaches back down instead
+      const planted = L.state === 'stance' && L.air < 0.012;
+      L.floating = L.state === 'stance' && !planted;
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = planted;
       if (!planted) rig.setTone(L.foot, 0, 0.5);
-      if (L.state === 'swing') { for (const c of L.sole) c.f.set(0, 0, 0); continue; }
+      if (L.state === 'swing' || L.floating) { for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } continue; }
       if (planted) {
         const other = legs[1 - L.i];
         const load = this.running || other.state !== 'toeoff' ? 1 : smooth(0.1 + 0.9 * other.u);
@@ -377,7 +421,7 @@ export class Brain {
         rig.holdWorld(L.foot, q1, ANKLE_K, ANKLE_D);
       } else {
         for (const c of L.sole) { // only the toes still push, and they fade out
-          if (c.sz < 0) { c.f.set(0, 0, 0); continue; }
+          if (c.sz < 0) { { c.f.set(0, 0, 0); c.w = 0; } continue; }
           c.p.copy(L.toe).addScaledVector(this.left, c.sx * SOLE.half);
           c.load = 1 - smooth(L.u); muscles.contacts.push(c);
         }
@@ -387,6 +431,7 @@ export class Brain {
     for (const L of legs) {
       if (L.state === 'toeoff') this.#peel(L);
       else if (L.state === 'swing') this.#swing(L, Tsw, Tst);
+      else if (L.floating) this.#reachDown(L);
     }
   }
 
@@ -407,7 +452,7 @@ export class Brain {
     this.swapIn = tr;
     const e = max(1.35, exp(omega * tr));
     // where ξ should be at that moment for a steady walk at the wanted velocity
-    const vc = this.vCmd.copy(this.vDes).add(this.vBias);
+    const vc = this.vCmd;
     const end = a2.copy(p0).addScaledVector(vc, T + T / (E - 1)).addScaledVector(this.left, N.side * (W - W / (1 + E)));
     const want = this.want.copy(end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
     // clip to the sole
@@ -444,7 +489,6 @@ export class Brain {
     acc.y = aFF + this.runK.kp * (yRef - pelY) + this.runK.kd * (vRef - pelV);
     acc.y = clamp(acc.y, -g * 0.9, 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
-    this.vCmd.copy(this.vDes).add(this.vBias);
     const err = a1.copy(this.vCmd).sub(vel);
     const f = clamp(lerp(0.03, 0.14, smooth(u)) - 0.06 * err.dot(this.fwd), -SOLE.heel, SOLE.toe);
     const l = clamp(-0.06 * err.dot(this.left), -SOLE.half, SOLE.half);
@@ -476,11 +520,13 @@ export class Brain {
     // never cross the legs, never over-reach
     const base = other.state === 'stance' ? other.ankle : a5.copy(com).addScaledVector(this.left, -L.side * W * 0.5);
     const lat = a4.copy(p).sub(base).dot(this.left) * L.side;
-    const minLat = this.running ? 0.05 : 0.12;
+    // (a long step may land a little across the midline, as people do in a turn; a short one may not)
+    const apart = abs(a6.copy(p).sub(base).dot(this.fwd));
+    const minLat = this.running ? this.cross.run : lerp(this.cross.short, this.cross.long, smooth((apart - 0.15) / 0.25));
     if (other.state === 'stance' && lat < minLat) p.addScaledVector(this.left, L.side * (minLat - lat));
     const hip = a5.copy(L.thigh.jointPos).addScaledVector(vel, tr);
     a4.set(p.x - hip.x, 0, p.z - hip.z);
-    const maxD = this.running ? 0.62 : 0.46, dd = a4.length();
+    const maxD = this.running ? this.maxStep.run : this.maxStep.walk, dd = a4.length();
     if (dd > maxD) p.set(hip.x + a4.x * maxD / dd, p.y, hip.z + a4.z * maxD / dd);
     return p;
   }
@@ -501,6 +547,13 @@ export class Brain {
     Tft.w.copy(this.left).multiplyScalar(dth); Tft.kp = 900; Tft.kd = 60;
   }
 
+  #reachDown(L) {
+    const P = L.path, T = this.muscles.targets[L.foot.i];
+    P.p.copy(L.ankle); P.p.y -= 0.03 + L.air * 0.6; P.v.set(0, -0.5, 0);
+    this.#aimLeg(L);
+    T.q.setFromAxisAngle(UP, this.#yawOf(L.foot)); T.w.set(0, 0, 0); T.kp = 900; T.kd = 60;
+  }
+
   // Thigh and knee targets that put the ankle on its path, including the speed of the path
   #aimLeg(L) {
     const { muscles, dt } = this, P = L.path;
@@ -513,6 +566,7 @@ export class Brain {
     Tth.q.copy(L.ik.thigh); rotationError(L.ik2.thigh, L.ik.thigh, Tth.w).multiplyScalar(1 / dt).clampLength(0, 14);
     const K = this.swingK; Tth.kp = K.kp; Tth.kd = K.kd;
     Tsh.angle = L.ik.knee; Tsh.rate = clamp((L.ik2.knee - L.ik.knee) / dt, -18, 18); Tsh.kp = K.kp; Tsh.kd = K.kd;
+    const C = this.running ? this.legCap.run : this.legCap.walk; Tth.cap = C[0]; Tsh.cap = C[1];
   }
 
   #swing(L, Tsw, Tst) {
@@ -543,7 +597,8 @@ export class Brain {
 
     // foot pitch: toe-off → level → heel-strike
     const pitchAt = (s) => s < 0.5 ? lerp(L.liftPitch, 0.0, smooth(s / 0.5)) : lerp(0.0, gait.strike, smooth((s - 0.5) / 0.4));
-    let dy = this.heading - L.liftYaw; dy = atan2(sin(dy), cos(dy));
+    // land pointing where the body will face halfway through the next stance
+    let dy = this.heading + this.headingRate * (tr + Tst * 0.35) - L.liftYaw; dy = atan2(sin(dy), cos(dy));
     const yaw = L.liftYaw + dy * smooth(L.s / 0.8);
     Tft.q.setFromAxisAngle(UP, yaw).multiply(q1.setFromAxisAngle(X, pitchAt(L.s)));
     Tft.w.copy(this.left).multiplyScalar(clamp((pitchAt(L.s + dt / Tsw) - pitchAt(L.s)) / dt, -12, 12));
@@ -559,15 +614,16 @@ export class Brain {
     const yawPelvis = -0.10 * moving * c, yawChest = 0.09 * moving * c;
     const accF = clamp(a1.copy(this.vDes).sub(this.balance.vel).dot(this.fwd), -1.5, 1.5);
     const lean = gait.lean + 0.03 * accF;
+    const bank = clamp(this.speed * this.headingRate / 9.81, -0.35, 0.35) * 0.8; // lean into the turn
     const set = (part, yaw, pitch, roll, kp, kd) => {
       const t = T[part.i];
       t.q.setFromAxisAngle(UP, this.heading + yaw).multiply(q1.setFromAxisAngle(X, pitch)).multiply(q2.setFromAxisAngle(a1.set(0, 0, 1), roll));
       t.w.set(0, this.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = this.running ? this.runTrunk.cap : this.trunkGain.cap;
     };
     const G = this.running ? { ...this.trunkGain, ...this.runTrunk } : this.trunkGain;
-    set(n.pelvis, yawPelvis, lean * 0.6, 0, G.kp, G.kd);
-    set(n.abdomen, (yawPelvis + yawChest) * 0.5, lean * 0.85, 0, G.kp, G.kd);
-    set(n.chest, yawChest, lean, 0, G.kp, G.kd);
+    set(n.pelvis, yawPelvis, lean * 0.6, bank, G.kp, G.kd);
+    set(n.abdomen, (yawPelvis + yawChest) * 0.5, lean * 0.85, bank, G.kp, G.kd);
+    set(n.chest, yawChest, lean, bank, G.kp, G.kd);
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
     const rel = this._rel ??= new Quaternion();
     rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), G.spine, G.spineD);
