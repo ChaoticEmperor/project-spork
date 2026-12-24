@@ -33,6 +33,7 @@ export class Gait {
     this.gain = 0;                      // …and learned "ask for this much more speed than you want"
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
+    this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
@@ -92,6 +93,7 @@ export class Gait {
   pick() {
     const { b } = this, G = this.G = this.running ? RUN : WALK, T = G.table, now = this.now;
     this.pace += (b.balance.vel.dot(b.fwd) - this.pace) * 0.03;
+    this.aWish.lerp(v1.copy(b.vDes).sub(this.was).multiplyScalar(1 / dt), 0.05).clampLength(0, 4); this.was.copy(b.vDes);
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
     const c = b.crouch;
@@ -294,7 +296,7 @@ export class Gait {
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
     const acc = muscles.wantAcc.set(0, 0, 0);
     muscles.legInertia = this.running ? G.legInertia : 0;
-    muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / 0.12) : 0;
+    muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / G.airFade) : 0;
 
     if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
     else if (this.running) this.#bounce(acc, down[0], Tst);
@@ -454,7 +456,7 @@ export class Gait {
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), G.brake);
       p.addScaledVector(b.left, L.side * W * 0.5);
-      p.addScaledVector(b.fwd, -this.trim);
+      p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.fwd, -G.ffGo * this.aWish.dot(b.fwd)).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // turning or changing speed: land on the outside, or ahead, by just that much
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
@@ -488,7 +490,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, G.soonest), P = L.path, vf = G.land;
+    const T = max(tr - (this.running ? G.early : 0.01), G.soonest), P = L.path, vf = G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
