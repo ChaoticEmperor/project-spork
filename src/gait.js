@@ -98,7 +98,7 @@ export class Gait {
       now.step = lerp(now.step, 0.44, c);
     }
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then stay on the ground longer
-    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = this.leap && !this.leap.armed ? LEAP.tilt : G.tilt; W.Myaw = this.leap && !this.leap.armed ? LEAP.yaw : G.yaw; // take off without spinning
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = G.tilt; W.Myaw = G.yaw;
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -272,8 +272,9 @@ export class Gait {
     L.state = 'stance'; L.s = 0; L.air = 0; this.flying = false;
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
-    // this is the stance that throws us up (pressed too late to get the foot out in front? then the next one is)
-    if (this.leap?.armed && this.running && v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.least) this.leap.armed = false;
+    if (this.leap?.armed && this.running) { // this is the stance that throws us up. Pressed too late to get the foot out in front? Then the next one is
+      if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.least * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
+    }
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
     if (this.count > 20) {
@@ -291,7 +292,7 @@ export class Gait {
     const { legs, now, b, G } = this, { rig, muscles } = b;
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
-    const acc = muscles.wantAcc.set(0, 0, 0); muscles.spinHold = 0;
+    const acc = muscles.wantAcc.set(0, 0, 0);
     muscles.legShare = this.running && !down.length ? G.airLegs * smooth(this.landIn / 0.12) : 0;
 
     if (!down.length) { acc.y = -g; this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y; } // airborne: nothing to push on
@@ -415,7 +416,7 @@ export class Gait {
     const u = clamp(L.phase / now.duty, 0, 1), Ts = now.step, Tf = Ts - Tst, t = u * Tst;
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
     const leap = this.leap && !this.leap.armed;
-    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.#aimSpin(u); }
+    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd); }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
@@ -433,11 +434,11 @@ export class Gait {
   }
 
   // The spin we leave the ground with is the spin we keep until we land. So ask the take-off foot for just enough of
-  // it to have the chest upright by then, plus a bit nose down, because the push-off leg folding up tips us back.
-  #aimSpin(u) {
-    const { b } = this, { spinGoal } = b.muscles, up = v1.set(0, 1, 0).applyQuaternion(b.chest.q), k = LEAP.inertia / (2 * this.leap.v / g);
-    spinGoal.copy(b.left).multiplyScalar(k * (LEAP.lean - asin(up.dot(b.fwd))) + LEAP.fold).addScaledVector(b.fwd, k * asin(up.dot(b.left)));
-    b.muscles.spinHold = smooth((u - LEAP.from) / (LEAP.till - LEAP.from));
+  // it to have the chest upright by then. `fold` makes up for the legs: folding them in the air turns the chest too.
+  aimSpin(u, v, fold = LEAP.fold) {
+    const { muscles, chest, left, fwd } = this.b, W = muscles.weights, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia * g / (2 * v);
+    muscles.spinGoal.copy(left).multiplyScalar(k * (LEAP.lean - asin(up.dot(fwd))) + fold).addScaledVector(fwd, k * asin(up.dot(left)));
+    muscles.spinHold = smooth((u - LEAP.from) / (LEAP.till - LEAP.from)); W.Mtilt = LEAP.tilt; W.Myaw = LEAP.yaw;
   }
 
   // ── where should the foot come down? ────────────────────────────────────────

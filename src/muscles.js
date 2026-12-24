@@ -133,6 +133,7 @@ export class Muscles {
     // About to take off? Then the ground must give us the right spin NOW: in the air nothing can change it any more.
     this.ask.M.copy(M);
     if (this.spinHold > 0) this.ask.M.lerp(this.#spin().sub(this.spinGoal).multiplyScalar(-TEST.rate), this.spinHold);
+    this.spinHold = 0;            // (has to be asked for again every tick)
 
     // 3 ─ share it between contact points
     this._share();
