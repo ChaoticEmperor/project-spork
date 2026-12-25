@@ -47,7 +47,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why whatever looks worse plays again on fresh seeds before it counts.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 - A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
-- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
+- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`). Tried again with the firm stop: 9 falls in 144 with a wait of 0.05, 0 in 288 with 0.14.
 - 24 sprints that all start and stop at the same time are one sprint, 24 times. Vary the moment of starting and letting go.
 - In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
@@ -87,7 +87,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
 
 ## State (25 December 2026, evening)
-Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
+Falls on seeds from 20301 on: walking 1 in 222, running 0 in 246, hard stick play 10 in 480, obstacles 10 in 360, letting go of a sprint at a random moment 0 in 192, tapping the stick at running strength 4 in 500. `npm test` all well. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.35 / 3.3 / 4.8 m/s in about 0.6 / 2.1 / 4.9 m, and his first foot is up 0.26 s after the stick (`test/stop.mjs`). Steered at a walk his weight swings past the new way by about 7°.
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
