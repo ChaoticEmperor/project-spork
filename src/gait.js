@@ -146,7 +146,7 @@ export class Gait {
   // catch a shove. So he bounces only while he runs straight on, and is quick on his feet as soon as something is up.
   #brisk() {
     const { b, G, now } = this, slide = abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left));
-    const hard = b.alert > 0 || b.braking ? 1 : clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1);
+    const hard = b.alert > 0 || b.braking || b.rough > 0 || b.skills.vault.pending || this.leap || this.flying ? 1 : clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1);
     this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
     now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk);
   }
@@ -702,7 +702,7 @@ export class Gait {
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
-      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, this.brisk)).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, max(this.brisk, min(1, abs(b.vDes.dot(b.fwd) - this.pace) / G.evenWithin)))).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
       p.addScaledVector(b.left, L.side * W * (this.leap ? LEAP.width : 0.5));
       p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // in a turn, land on the outside
       if (this.halt > 0) { // never so far out that the body would stop short of the foot and tip over backwards

@@ -217,7 +217,7 @@ export const RUN = {
   foldHigh: 0.42,                               // a big swing cut short (he brakes): the ankle rises no higher than this any more (m), or the knee flies up to the chest
   foldLean: 0.2,  foldLeanRate: 8,              // two legs thrown forward so hard pitch the chest forward too. Ask for this much less lean (rad) then, and he gets the lean he should have. How fast that follows (1/s)
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
-  half: 0.477, brake: 0.068, brakeEven: 0.12,     // touch-down point: ahead by half the stance travel + k·(speed error). brakeEven = that k while he runs straight on: too small and his speed swings up and down for ever
+  half: 0.477, brake: 0.068, brakeEven: 0.12, evenWithin: 0.5,     // touch-down point: ahead by half the stance travel + k·(speed error). brakeEven = that k while he runs straight on and is close to the wanted speed (fading out until he is evenWithin m/s off it): too small and his speed swings up and down for ever
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
   learnTrim: 0.02, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
