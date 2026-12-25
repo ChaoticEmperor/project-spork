@@ -110,6 +110,8 @@ export const WALK = {
   goBack: -0.045, goHurry: 1.3, goAcc: 12,
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
+  stopFront: 0.145, stopFirm: 0.05, stopWide: [0.07, 0.18],   // coming to a stop: how far forward under the sole the pressure may go (up on the toes, m), how much further ahead the foot lands than it has to (m), least step width of the braking foot and of the last one (m)
+  stopAcc: 12, stopHurry: 1.3, stopLead: 0, stopDip: 0.07,               // …how fast the asked speed drops (m/s²), how much quicker that foot comes down, and how much lower the hips go, so that the leg reaches out (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
   commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
   lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
@@ -179,8 +181,8 @@ export const RUN = {
   stopWait: 0.14, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
   stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
-  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
-  stopSink: 0.02, stopLean: 0.04,               // per m/s² of braking: hips lower (m), chest further back (rad)
+  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.36, stopFly: 0.05, stopRate: 40, stopLeg: 0.825, stopLead: 1, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
+  stopSink: 0.02, stopLean: 0.015,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
@@ -198,6 +200,7 @@ export const STAND = {
   lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
   h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
   lean: [0.13, 0.24], shift: [5, 15], move: 1.6,   // weight off the middle by this share (from … to), changing legs after so many seconds, how briskly (1/s)
+  settle: 0.9,                                 // just stopped, he takes this long (s) to shift his weight to the middle
   middle: 0.03,                                // the balance point is this far in front of the ankles (m). A foot that points outward reaches less far forward
   sway: 0.006,                                 // nobody stands like a post: slow drift of the balance point (m)
   hips: -0.03, belly: 0.03, chest: 0.15, head: 0.05,   // tilt forward from hips to head (rad): the back curves a little
