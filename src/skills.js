@@ -107,7 +107,7 @@ export class Jump {
     const { b } = this, gait = b.gait;
     b.groundY = min(...gait.legs.filter((L) => L.touch).map((L) => L.ankle.y - ANKLE_H), b.pelvis.p.y - 0.6);
     b.pelvisY = b.pelvis.p.y - b.groundY;
-    gait.plantBoth(); this.phase = 'soft'; this.t = 0; this.low = 0; this.plan = min(-0.3, b.pelvis.v.y); this.brake = clamp(this.plan ** 2 / (2 * max(0.1, b.pelvisY - JUMP.soft)), 5, JUMP.brake); gait.lead = this.lead;
+    gait.plantBoth(); this.phase = 'soft'; this.t = 0; this.low = 0; this.plan = min(-0.3, b.pelvis.v.y); this.brake = clamp(this.plan ** 2 / (2 * max(0.1, b.pelvisY - (b.input.move.lengthSq() > 0.01 ? JUMP.softGo : JUMP.soft))), 5, JUMP.brake); gait.lead = this.lead;
     b.events.push({ type: 'land', v: -b.pelvis.v.y });
     b.speed = clamp(b.balance.vel.dot(b.fwd), 0, 2);
   }

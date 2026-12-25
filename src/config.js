@@ -214,6 +214,7 @@ export const JUMP = {
   apart: 0.32,                                 // the feet land this far apart, front to back (m)
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
   soft: 0.58, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)
   wobble: 0.02,                                // off balance by this much (m) he gives up the pose and takes a step
   rise: 0.55,                                  // …and comes up again this fast (m/s)
 };
@@ -237,6 +238,7 @@ export const CROUCH = {
   knee: [15, 4], foot: 240, kneeFoot: 1,                   // how firmly the knees are kept pointing forward down there, and the feet kept where they are (N·m/rad, N·m·s/rad)
   glide: 9,                                    // how hard he shifts his weight between the feet down there (m/s²)
   near: 0.2,                                   // getting down, this far off `apart` is good enough (m). Asking for more made him step out twice and lose his balance
+  over1: 0.03,                                 // the first foot steps out only once his weight is this far in front of the other ankle (m)
   stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
   goOver: 0.03,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
   goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
