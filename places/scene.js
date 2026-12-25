@@ -237,7 +237,7 @@ export class Scene {
     const g = this.sky.geometry, P = g.attributes.position, C = g.attributes.color, stops = [0, 1, 2, 3].map((i) => mix(PLAIN.sky[i], L.sky[i], new THREE.Color()));
     for (let i = 0; i < P.count; i++) { const t = clamp(P.getY(i) / 150, 0, 0.999) * 3, n = Math.floor(t); c.copy(stops[n]).lerp(stops[Math.min(3, n + 1)], t - n); C.setXYZ(i, c.r, c.g, c.b); } C.needsUpdate = true;
     if (!this.lamps || this.lamps.some((l) => !l.parent)) { this.lamps = (this.place.light.lamps ?? []).slice(0, 3).map((l) => { const o = new THREE.PointLight(l.colour ?? '#ffcf8a', 0, l.range ?? 9, 1.6); o.position.set(l.x, l.y, l.z); o.userData.power = l.power ?? 12; this.root.add(o); return o; }); }
-    for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? 1); this.real?.light(k);
+    for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? 1); this.real?.light(k); if (this.real) for (const l of this.lamps) l.color.lerp(c.set('#ffffff'), l.userData.pale ? 0 : 0.35), l.userData.pale = true;
   }
 
   // ── "Watch it grow" ────────────────────────────────────────────────────────

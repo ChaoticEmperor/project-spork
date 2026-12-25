@@ -8,6 +8,7 @@ import { GROUPS, PLACES, load } from './list.js';
 import { Place } from './place.js';
 import { Scene } from './scene.js';
 import { Look } from './look.js';
+import { LEVEL_NAMES } from './real.js';
 import { clamp } from './kit.js';
 import { Editor } from './editor.js';
 
@@ -33,6 +34,17 @@ for (const [g, name] of GROUPS.entries()) {
   $('places').append(h, ul);
 }
 
+// ── how finely the picture is drawn: the button says it, or the page finds out by itself ──
+// By itself: a phone begins at Phone, a computer at High. If the pictures come too slowly it first draws fewer dots, then goes one level down, and remembers that. It never climbs by itself:
+// a picture can only be late, never early, so from below nobody can see whether there is room for more
+const ORDER = ['high', 'phone', 'simple'], small = Math.min(innerWidth, innerHeight) < 560 || matchMedia('(pointer: coarse)').matches, best = small ? 'phone' : 'high', drawer = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* then only until the page closes */ } } };
+const forced = new URLSearchParams(location.search).get('look'); let wish = ORDER.includes(forced) ? forced : drawer.get('places/look') ?? 'auto', found = drawer.get('places/look-found') ?? best; if (![...ORDER, 'auto'].includes(wish)) wish = 'auto'; if (!ORDER.includes(found)) found = best;
+function useLook() { const l = wish === 'auto' ? found : wish; $('look').textContent = wish === 'auto' ? 'Auto' : LEVEL_NAMES[wish]; $('look').title = `Drawn at: ${LEVEL_NAMES[l]}`; if (scene.level !== l) { scene.setLevel(l); eased = performance.now() + 2500; slow = 16; } }
+$('look').onclick = () => { const all = ['auto', ...ORDER]; wish = all[(all.indexOf(wish) + 1) % all.length]; if (wish === 'auto') found = best; drawer.set('places/look', wish); drawer.set('places/look-found', found); useLook(); say(wish === 'auto' ? `Auto, now ${LEVEL_NAMES[found]}` : wish === 'simple' ? 'Simple: plain colours, for weak phones' : `${LEVEL_NAMES[wish]}${app.place && !app.place.world.real ? ', but this place has only the simple look so far' : ''}`, 1800); };
+function tooSlow(now) { // twice in a row, with a pause: one hiccup means nothing
+  if (scene.real && wish === 'auto' && view.renderer.getPixelRatio() <= 1.05) { found = ORDER[ORDER.indexOf(found) + 1]; drawer.set('places/look-found', found); useLook(); } else view.easeOff();
+}
+
 // ── opening and closing ──
 let sayTimer = 0; function say(text, ms = 2600) { const e = $('say'); e.textContent = text; e.hidden = !text; clearTimeout(sayTimer); if (text && ms) sayTimer = setTimeout(() => { e.hidden = true; }, ms); }
 let asked = 0;
@@ -40,7 +52,7 @@ async function open(id, recipe = {}) {
   const info = PLACES.find((p) => p.id === id) ?? { id, name: id.slice(0, 20) }, mine = ++asked; if (!/^[a-z]+$/.test(id)) return menu(); stopWalk(); say('Building ' + info.name, 0); body.classList.remove('home');
   let world; try { world = await load(id); } catch (e) { console.warn(e); if (mine === asked) { menu(); say(/fetch|import|load/i.test(e.message) ? `${info.name} is not built yet` : `${info.name} has a mistake in it: ${e.message}`, 5000); } return; }
   if (mine !== asked) return;
-  const from = performance.now(); app.place = new Place(world, recipe); app.place.given = Object.keys(recipe).length > 0; scene.show(app.place); app.buildTime = performance.now() - from; say('');
+  useLook(); const from = performance.now(); app.place = new Place(world, recipe); app.place.given = Object.keys(recipe).length > 0; scene.show(app.place); app.buildTime = performance.now() - from; say('');
   const drawn = app.place.onchange; app.place.onchange = (c) => { drawn(c); if (c.all) show(); };       // undo can move the sliders too
   look.reset(world.camera); $('name').textContent = info.name; fit(); document.title = info.name + ' · Places'; show(); app.onopen.forEach((f) => f(app.place));
 }
@@ -103,7 +115,7 @@ function frame(now) {
   requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.1), took = now - last; last = now; if (!app.place) return;
   cook(performance.now()); const place = app.place, name = scene.tick(real) ?? ''; if (name !== stage) { stage = name; $('grow').textContent = stage ? 'Skip' : 'Watch it grow'; say(stage, 0); }
   app.onframe.forEach((f) => f(real));
-  slow += (took - slow) * 0.03; if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }      // before drawing: a new size wipes the canvas, and after drawing that would show as one blank picture
+  slow += (took - slow) * 0.03; if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; slow = 20; tooSlow(now); }      // before drawing: a new size wipes the canvas, and after drawing that would show as one blank picture
   if (app.walking) {
     steer(real); const W = app.walk, n = W.tick(real, scene.t); if (n === -2) { stopWalk(); forget(); return say('His physics broke down. Press Walk for a new one', 5000); } if (n < 0) say('Back to the start'); const h = W.hero;
     for (const e of h.events) if (e.type === 'land' || e.type === 'step' && e.v > 2.4) view.kick(e.type === 'land' ? h.pelvis.p.clone().setY(h.groundY) : e.p.setY(e.p.y - 0.09), e.type === 'land' ? 7 : 2, 0.05, 0.8); h.events.length = 0;
@@ -113,6 +125,5 @@ function frame(now) {
   // readout twice a second. Pictures per second, not work: a phone that keeps up shows its screen's own rhythm
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span>`; seen = now; times.length = 0; }
 }
-const asked_look = new URLSearchParams(location.search).get('look'); if (asked_look) scene.setLevel(asked_look);
 app.editor = new Editor(app);
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');

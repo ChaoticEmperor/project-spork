@@ -42,7 +42,7 @@ export default {
   }),
   // the new look (README): a night after hours of rain. `mirror` draws the street a second time, upside down and small, for the wet ground to look into
   real: {
-    air: { sun: [205, 52], own: 1, light: 0.13, sunlight: 0.5, sunColour: '#9fb8d8', clouds: 0, fog: [10, 90, 14], ground: '#3a3f4a', lamp: 0.16, glow: 1.5, rooms: 1.1, spill: 7 }, wet: 0.8, rain: 1, mirror: true,
+    air: { sun: [205, 52], own: 1, light: 0.17, sunlight: 0.5, sunColour: '#9fb8d8', clouds: 0, fog: [10, 90, 14], ground: '#3a3f4a', lamp: 0.16, glow: 1.5, rooms: 1.1, spill: 7 }, wet: 0.8, rain: 1, mirror: true,
     stuff: { [DARK]: 'metal', '#2b3040': 'roof', '#4d5a6a': 'metal', '#5c6a7a': 'metal', [C.bark]: 'wood', '#8a5a44': 'boards', [C.cream]: 'cloth', [C.ink]: 'metal', '#6a3f46': 'cloth', [C.coral]: 'painted', [C.teal]: 'painted', [C.brick]: 'painted', [C.deep]: 'painted', [C.stone]: 'metal' }, colours: { [DARK]: '#23262b', '#8a5a44': '#6f5540', '#5c6a7a': '#5a6068', '#4d5a6a': '#4b5158' },
   },
   weather: (p) => [{ count: round(lerp(120, 760, p.rich)), colour: '#a9cfe0', size: [0.014, 0.55, 0.014], fall: 10, drift: 0.1, top: 10, opacity: 0.4 }],

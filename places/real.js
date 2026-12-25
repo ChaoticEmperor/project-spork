@@ -51,7 +51,7 @@ export class Real {
     if (place.world.ground) this.#paints(); const g = this.look.grass; if (place.paints.some((p, i) => this.u.uQ.value[i]?.x > 0)) { const [side, blades, fine] = level.grass; const M = this.grass = new THREE.Mesh(shade.grassPatch(side, blades, fine), this.mats.grass ??= shade.grass(this.u, { uStep: { value: 0.2 }, uSide: { value: side }, uMid: { value: new THREE.Vector2() }, uTall: { value: 0.11 }, uGrow: { value: 1 } })); this.g = null; M.frustumCulled = false; M.receiveShadow = true; this.tall = g?.tall ?? 0.11; this.side = side; this.host.root.add(M); }
     this.setDots();
   }
-  setDots() { const most = min(devicePixelRatio || 1, this.level.dots); if (this.view.renderer.getPixelRatio() > most || this.view.renderer.getPixelRatio() < most * 0.99 && !this.eased) { this.view.renderer.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
+  setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
   stop() {
     this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
     const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;

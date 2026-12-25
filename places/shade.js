@@ -74,7 +74,7 @@ const HOLE = /* glsl */`
   #ifdef HOLE
   if (-vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
   #endif`;
-const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); irradiance += around; irradiance *= seen; iblIrradiance *= seen; float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
+const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
   mat.defines = { ...mat.defines, ...defines };
