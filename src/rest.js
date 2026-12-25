@@ -26,6 +26,8 @@ export class Rest {
   dice() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return (this.seed >> 8) / 0x7fffff; }
 
   // Calm, on good ground and nobody wants anything from him?
+  // In the middle of the one easy step? Then that foot comes down first, whatever else is asked
+  get busy() { return this.step?.state === 'swing' && this.b.mode === 'stand'; }
   get idle() { const { b } = this; return b.speed < 0.05 && b.wish < 0.05 && !(b.rough > 0) && b.crouch < 0.05 && !b.aim && !(b.alert > 0) && b.trouble < 0.25; }
 
   tick() {
@@ -33,6 +35,7 @@ export class Rest {
     if (b.mode !== 'stand') this.settled = this.settled && b.speed < 0.05;
     this.ease = clamp(this.ease + (on ? S.ease[0] : -S.ease[1]) * dt, 0, 1); this.k = smooth(this.ease);
     if (this.wantsStep) { this.settled = true; this.step = b.gait.legs[this.dice() < 0.5 ? 0 : 1]; this.stepTime = 0; }
+    if (this.step && !on && !this.busy) this.step = null;                        // not lifted yet, and something else is wanted: never mind
     if (this.step) this.stepTime += dt;
     if (this.ease <= 0) { this.weight = this.goal = 0.5; this.rate = 0; this.shiftIn = 1 + this.dice(); this.lookIn = 1.5; this.yaw = this.nod = 0; this.sight = null; this.away = false; this.time = 0; return; }
     this.time += dt;

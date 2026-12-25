@@ -108,9 +108,9 @@ export class Rig {
   }
 
   // Same implicit spring, but aimed at a WORLD orientation (used to keep a planted sole glued flat).
-  holdWorld(part, qWorld, stiffness, damping) {
+  holdWorld(part, qWorld, stiffness, damping, qParent = null) {   // qParent: where the parent SHOULD point. The spring then pulls the parent there too
     const parent = this.parts[part.parentIndex], j = part.jointHandle;
-    const rel = _r.copy(parent.q).conjugate();
+    const rel = _r.copy(qParent ?? parent.q).conjugate();
     const w = _w.copy(parent.w).negate().applyQuaternion(rel); // turn against the shin to stay still in the world
     rel.multiply(qWorld);
     const s = rel.w < 0 ? -2 : 2;                              // Rapier measures ball joints as 2·asin(quaternion part)

@@ -47,6 +47,9 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
 - Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
 - 24 sprints that all start and stop at the same time are one sprint, 24 times. Vary the moment of starting and letting go.
+- In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
+- Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
+- The physics itself is sound (checked: 9.81 in the air, no outside pull, no spin out of nothing, grip never above the soles' 1.1). What feels wrong is what the planner asks for.
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
 
 ## State (25 December 2026)

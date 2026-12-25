@@ -146,6 +146,7 @@ node test/golden.mjs                    # did the motion change at all since the
 node test/gate.mjs --quick              # worse than the last commit? A few minutes. It can say no, never yes
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
 node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
+node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
 node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers

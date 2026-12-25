@@ -1,5 +1,5 @@
 // Compare settings over many random situations.
-//   node test/compare.mjs run|walk <situations e.g. 0,1,4> <seeds> '<json>' '<json>' …      json: {"RUN.airLegs":0.3,"LEAP.tilt":8,"jump.dive":0.3}
+//   node test/compare.mjs run|walk <situations e.g. 0,1,4> <seeds> '<json>' '<json>' …      json: {"RUN.airLegs":0.3,"LEAP.tilt":8,"LEAP.dive":0.3}
 // Prints, per setting: runs without a fall / runs, and for steady-speed situations the speed reached and mean chest tilt error.
 import { makeSim, run, fallen, frozen, Vector3 } from './harness.mjs'; import { SITUATIONS, rng } from './situations.mjs'; import * as C from '../src/config.js';
 // one run of one situation → when he fell (s, or null) and, for steady-speed situations, speed and tilt. `settle` = seconds he stands first
