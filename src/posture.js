@@ -102,7 +102,7 @@ export class Posture {
     const pitch = -(now.arm * 0.75 * swing) + G.armBack;
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
     const { rest } = b, r = rest.k, a = STAND.arms, f = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], f), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
-    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(G.armOut, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(now.elbow + max(0, -pitch) * 0.6, mixed(a.elbow) + drift, r));
+    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(now.out ?? G.armOut, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(now.elbow + max(0, -pitch) * 0.6, mixed(a.elbow) + drift, r));
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
     const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);
