@@ -35,7 +35,7 @@ export class Climb {
     this.path = { a: new Vector3(), v: new Vector3(), top: 0, wait: 0, pitch: 0, at: C.topAt };
     this.end = new Vector3(); this.want = new Vector3();   // where the balance point should be when the next foot takes over, and the pressure point that brings it there
     this.flat = false;                   // both soles full on the floor
-    this.halting = this.turning = this.stop = this.behind = false; this.falls = 0; this.lean = 0; this.fast = Infinity;
+    this.halting = this.turning = this.stop = this.behind = false; this.falls = 0; this.slant = this.askew = 0; this.wide = C.wide; this.far = C.reachStair; this.lean = 0; this.fast = Infinity;
   }
 
   // how much of the steady hand he needs: none while he comes to a halt with both feet on one stair
@@ -76,6 +76,15 @@ export class Climb {
     return { lo: min(lo, hi), hi, best: clamp(best, min(lo, hi), hi), y: s.y };
   }
 
+  // Does he meet the stairs at an angle? Under a sole of some width an edge then takes up a longer piece of the way (k: how much of the new look counts).
+  // Going up askew, a wide walk puts one foot far ahead and the other far behind on every stair. So he keeps his feet closer together and reaches a little further (not going down: there a long step ends on the edge)
+  #slanted(k, list) {
+    let sum = 0, n = 0, up = 0;
+    if (k) for (let i = 1; i < list.length; i++) { const w = list[i].a - list[i - 1].b, d = list[i].y - list[i - 1].y1; if (w < 0.1 && abs(d) > C.least) { sum += w; n++; up += d > 0 ? 1 : -1; } }
+    if (!k) this.slant = this.askew = 0; else { const now = n && sum / n / (2 * C.half); this.slant += (now - this.slant) * k; this.askew += ((up > 0 ? now : 0) - this.askew) * k; }
+    const s = smooth((this.askew - C.askew[0]) / (C.askew[1] - C.askew[0])); this.wide = lerp(C.wide, C.askew[2], s); this.far = lerp(C.reachStair, C.askew[3], s);
+  }
+
   // The next foothold after a foot at `o` (level y), in the lane `side` metres to the left of it
   #next(o, side, out, scan) {
     const { b } = this, F = scan ?? this.#read(o, side), { list } = F, y = o.y - ANKLE_H;
@@ -85,7 +94,7 @@ export class Climb {
       const here = this.#spot(list, c); let i = c + 1, there = null;
       while (i < list.length && !(there = this.#spot(list, i))) i++;
       // far too fast for steps this short? Then two low stairs at once, as people do, rather than a stumble
-      if (there && this.rush > C.twoAtOnce && i + 1 < list.length) { const more = this.#spot(list, i + 1); if (more && more.best < C.reachStair + 0.08 && abs(more.y - y) < 0.24) there = more; }
+      if (there && this.rush > C.twoAtOnce && i + 1 < list.length) { const more = this.#spot(list, i + 1); if (more && more.best < this.far + 0.08 && abs(more.y - y) < 0.24) there = more; }
       const most = C.highest + 0.06;                                                          // (a foot that has just come down on its toes still stands a little high)
       if (there && abs(there.y - y) > most) there = null;      // a wall or a ledge is no stair
       if (this.stop || this.falls) { // next to the other foot, or, falling back, on the stair below: whatever spot is nearest to where he is going
@@ -93,7 +102,7 @@ export class Climb {
         for (let j = 0; j < list.length; j++) { const s = this.#spot(list, j); if (!s || abs(s.y - y) > C.highest + 0.06) continue; const at = clamp(to, s.lo, max(s.lo, s.hi - (this.falls ? 0 : 0.03))), cost = abs(at - to) + (abs(s.y - y) < 0.03 ? 0 : 0.05); if (cost < best) { best = cost; x = at; out.y = s.y; out.lo = s.lo; out.hi = s.hi; } }
         out.kind = out.y > y + 0.03 ? 'up' : out.y < y - 0.03 ? 'down' : 'flat';
       }
-      else if (there && there.best <= C.reachStair + this.stretch) { x = max(there.best, min(there.hi, 0.1)); out.kind = abs(there.y - y) < 0.03 ? 'flat' : there.y > y ? 'up' : 'down'; out.y = there.y; out.lo = there.lo; out.hi = there.hi; }
+      else if (there && there.best <= this.far + this.stretch) { x = max(there.best, min(there.hi, 0.1)); out.kind = abs(there.y - y) < 0.03 ? 'flat' : there.y > y ? 'up' : 'down'; out.y = there.y; out.lo = there.lo; out.hi = there.hi; }
       else {
         const gap = there ? there.best : 9, n = ceil(gap / (C.reach + this.stretch));
         x = there ? gap / n : min(C.reach, max(0.12, b.speed * this.T));
@@ -115,15 +124,16 @@ export class Climb {
     if (b.wish >= 0.05 && abs(wrap(atan2(b.input.move.x, b.input.move.z) - b.heading)) > C.turnTill || abs(b.headingRate) > 0.35) return false;
     // out of a walk only when that walk is in order. Half-way through a turn or a stumble (going sideways, feet crossed or far apart, hips low) the ordinary steps catch him better
     if (!stood) {
-      const V = b.balance.vel, apart = v1.copy(N.ankle).sub(S.ankle).dot(b.left) * N.side;
-      if (V.dot(b.fwd) < C.steady.go || abs(V.dot(b.left)) > C.steady.aside || apart < C.steady.feet[0] || apart > C.steady.feet[1] || b.pelvis.p.y - min(S.ankle.y, N.ankle.y) < C.steady.tall || v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd) < C.steady.over) return false;
+      const V = b.balance.vel, apart = v1.copy(N.ankle).sub(S.ankle).dot(b.left) * N.side, behind = -v1.dot(b.fwd);
+      if (V.dot(b.fwd) < C.steady.go || abs(V.dot(b.left)) > C.steady.aside || apart < C.steady.feet[0] || apart > C.steady.feet[1] || behind > C.steady.long || b.pelvis.p.y - min(S.ankle.y, N.ankle.y) < C.steady.tall || v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd) < C.steady.over) return false;
     }
     this.stop = false; this.T = C.step; this.rush = this.stretch = 0;
-    const q = this.#next(S.ankle, N.side * C.wide, this.plan[0]);
+    this.#slanted(0); const q = this.#next(S.ankle, N.side * C.wide, this.plan[0]);
     if (this.#firstEdge(q.scan.list, S.ankle.y - ANKLE_H) > C.from || abs(S.ankle.y - N.ankle.y) > 0.25) return false;
+    this.#slanted(1, q.scan.list); if (this.slant > C.steepest) return false;            // almost along the stairs: the ordinary small steps are better at that
     this.active = true; this.dir = 0; this.lean = b.posture.lean;
     this.hip = this.to = b.pelvis.p.y; this.hipRate = b.pelvis.v.y;
-    this.aside = C.wide; this.omega = b.balance.omega; this.rate = this.pulse = 1; this.Tds = this.T * C.both;
+    this.aside = this.wide; this.omega = b.balance.omega; this.rate = this.pulse = 1; this.Tds = this.T * C.both;
     this.S = S; this.N = N; N.state = 'stance'; S.state = 'stance';
     this.#land(S, false);
     if (stood) { this.flat = true; N.state = 'stance'; N.peel = 0; }      // from a stand both soles stay flat until his weight has moved over the first foot
@@ -189,13 +199,13 @@ export class Climb {
 
   // ── plan the next three steps ───────────────────────────────────────────────
   #look() {
-    const { b, S, N, plan } = this, W = C.wide, s = N.side;
+    const { b, S, N, plan } = this, W = this.wide, s = N.side;
     this.scanIn = 8;
     const off = abs(wrap(atan2(b.input.move.x, b.input.move.z) - b.heading));
     const still = b.input.move.length() < 0.05, was = this.stop, q = plan[0], { kind: k0, x: x0, y: y0, lo, hi, edge } = q; this.turning = off > C.turnFirst && !still || still && abs(b.headingRate) > 0.4; this.stop = still || this.turning;
     // his weight has gone far behind the foot he stands on: no way forward now, step back to catch it
     const back = v4.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); this.behind = back < -C.backStep && (N.state === 'swing' || this.flat && v3.copy(b.balance.icp).sub(N.ankle).dot(b.fwd) < -0.02); this.falls = this.behind ? max(-0.45, back * 1.7) : this.stop && back > C.oneMore ? min(0.45, back * 1.6) : 0;      // (or he wants to stop but still goes too fast: one more step)
-    this.#next(S.ankle, s * (this.aside ?? W), plan[0]); this.falls = 0;
+    this.#next(S.ankle, s * (this.aside ?? W), plan[0]); this.falls = 0; this.#slanted(0.3, q.scan.list);
     // the foot is on its way already and he still wants the same? Then it keeps its stair. A foothold that jumps to another stair in the middle of the swing is one he never reaches
     if (N.state === 'swing' && !this.behind && was === this.stop && abs(q.y - y0) > 0.03) { q.kind = k0; q.x = x0; q.y = y0; q.lo = lo; q.hi = hi; q.edge = edge; q.p.copy(S.ankle).addScaledVector(b.fwd, x0).addScaledVector(b.left, s * (this.aside ?? W)); q.p.y = y0 + ANKLE_H; }
     const { rush, stretch } = this; this.rush = this.stretch = 0; this.#next(plan[0].p, -s * W, plan[1]); this.#next(plan[1].p, s * W, plan[2]); this.rush = rush; this.stretch = stretch;
@@ -209,7 +219,7 @@ export class Climb {
   // Where must the balance point be when the next foot takes over? Work back from the last planned step: each step lets it run away
   // from its foot by a known factor, so it has to start that much closer to it
   #ahead(omega) {
-    const { b, S, N, plan } = this, s = N.side, E = exp(omega * this.T), W = C.wide, foot = (q, side, out) => out.copy(q).addScaledVector(b.fwd, C.press).addScaledVector(b.left, -side * C.inside);
+    const { b, S, N, plan } = this, s = N.side, E = exp(omega * this.T), W = this.wide, foot = (q, side, out) => out.copy(q).addScaledVector(b.fwd, C.press).addScaledVector(b.left, -side * C.inside);
     if (this.stop) return this.end.copy(plan[0].p).add(S.ankle).multiplyScalar(0.5).addScaledVector(b.fwd, C.press);
     const e = this.end.copy(foot(plan[2].p, s, v1)).addScaledVector(b.fwd, plan[2].x / (E - 1)).addScaledVector(b.left, -s * W / (1 + E));
     foot(plan[1].p, -s, v1); e.sub(v1).multiplyScalar(1 / E).add(v1);
@@ -299,7 +309,7 @@ export class Climb {
   // draw the foot back a little, and to go a little higher
   #route(N) {
     const { b, S, plan } = this, P = this.path, q = plan[0];
-    const F = this.#read(v3.copy(S.ankle), v4.copy(N.target).sub(S.ankle).dot(b.left), 0.75, 0.9), at = (d) => { let y = -9; for (const g of F.list) if (d > g.a - 0.004 && d < g.b + 0.004) y = max(y, g.y1); return y; };
+    const F = this.#read(v3.copy(S.ankle), v4.copy(N.target).sub(S.ankle).dot(b.left), 0.75, 0.9), at = (d) => { let y = -9, was = null; for (const g of F.list) { if (d > g.a - 0.004 && d < g.b + 0.004) y = max(y, g.y1); else if (was && d >= was.b && d <= g.a) y = max(y, was.y1, g.y1); was = g; } return y; };     // (between two level pieces, an edge he meets at an angle or a crack: as high as the higher one)
     const x0 = v4.copy(P.a).sub(S.ankle).dot(b.fwd), x1 = v4.copy(N.target).sub(S.ankle).dot(b.fwd), low = max(P.a.y, N.target.y) + 0.01;
     const from = N.ankle.y - ANKLE_H * cos(N.liftPitch) - (N.liftPitch > 0 ? 0.17 : -0.055) * sin(N.liftPitch);
     let best = 1e9; P.top = low + 0.1; P.wait = 0.15;
@@ -349,7 +359,7 @@ export class Climb {
     // 2 ─ height of the hips, one stair per step
     const tau = clamp(this.t / this.T, 0, 1); let goal = lerp(this.from, this.to, lerp(tau, smooth(tau), 0.5)) - (N.state === 'swing' ? min(0.1, N.late * 0.5) : 0);
     // both feet down: no higher than the rear leg reaches, or it hangs in the air and has nothing to push with
-    if (N.state !== 'swing') { const p = this.flat ? N.ankle : N.path.p, h = N.thigh.jointPos; goal = min(goal, p.y + Math.sqrt(max(0.1, C.legPush ** 2 - (h.x - p.x) ** 2 - (h.z - p.z) ** 2)) + SIZE.HIP_DROP); }
+    if (N.state !== 'swing') { const p = this.flat ? N.ankle : N.path.p, h = N.thigh.jointPos; goal = max(goal - C.legSink, min(goal, p.y + Math.sqrt(max(0.1, C.legPush ** 2 - (h.x - p.x) ** 2 - (h.z - p.z) ** 2)) + SIZE.HIP_DROP)); }
     this.hipRate += (C.hipK * (goal - this.hip) - 2 * Math.sqrt(C.hipK) * this.hipRate) * dt; this.hip += this.hipRate * dt;
     acc.set(com.x - want.x, 0, com.z - want.z);
     acc.multiplyScalar(omega * omega).clampLength(0, 6);
@@ -405,7 +415,7 @@ export class Climb {
     // still time to choose: sideways follow the balance, along the tread give way a little
     if (s < 0.85) {
       const { icp } = b.balance, E = exp(this.omega * this.T), xi = v1.copy(icp).sub(this.want).multiplyScalar(exp(this.omega * (tr + this.Tds / 2 / max(1, this.pulse)))).add(this.want);
-      const off = v2.copy(xi).sub(S.ankle), W = C.wide, aside = this.stop ? clamp(off.dot(b.left) * L.side + C.beside, C.stand, C.widest) : clamp(off.dot(b.left) * L.side + W / (1 + E) + C.inside, C.narrowest - clamp((v3.copy(icp).sub(S.ankle).dot(b.left) * -L.side - 0.03) * 2.5, 0, 0.35), C.widest);
+      const off = v2.copy(xi).sub(S.ankle), W = this.wide, aside = this.stop ? clamp(off.dot(b.left) * L.side + C.beside, C.stand, C.widest) : clamp(off.dot(b.left) * L.side + W / (1 + E) + C.inside, C.narrowest - clamp((v3.copy(icp).sub(S.ankle).dot(b.left) * -L.side - 0.03) * 2.5, 0, 0.35), C.widest);
       this.aside += (aside - this.aside) * (1 - exp(-dt * 25));
       const x = clamp(q.x + clamp((off.dot(b.fwd) - v3.copy(this.end).sub(S.ankle).dot(b.fwd)) * (q.kind === 'flat' ? 1 : 0.7), q.kind === 'flat' ? -0.3 : -C.nearer, q.kind === 'flat' ? 0.2 : q.kind === 'up' ? C.furtherUp : C.further), min(q.lo, q.x), max(q.hi, q.x));
       v4.copy(S.ankle).addScaledVector(b.fwd, x).addScaledVector(b.left, L.side * this.aside); v4.y = q.y + ANKLE_H * cos(P.pitch) + 0.17 * sin(P.pitch);
