@@ -113,5 +113,6 @@ function frame(now) {
   // readout twice a second. Pictures per second, not work: a phone that keeps up shows its screen's own rhythm
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span>`; seen = now; times.length = 0; }
 }
+const asked_look = new URLSearchParams(location.search).get('look'); if (asked_look) scene.setLevel(asked_look);
 app.editor = new Editor(app);
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');

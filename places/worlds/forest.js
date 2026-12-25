@@ -1,5 +1,6 @@
 // Forest clearing: soft hills, a stream with stones and a plank, a fallen trunk. The example for places on height ground.
 import { C, hypot, lerp, step, line, clamp } from '../kit.js';
+import { spruce, broadleaf, rosette, tuft } from '../leaves.js';
 
 const START = [0, -9, 0];
 export default {
@@ -19,7 +20,8 @@ export default {
   ground: {
     cell: 0.25,                                                         // finer than usual (0.5), so that the path has clean edges
     paints: [ // the first one is what "as yet unpainted" looks like while it grows
-      { name: 'grass', colour: '#7f9f58' }, { name: 'moss', colour: '#5f8650' }, { name: 'path', colour: C.earth }, { name: 'bank', colour: '#a98760' }, { name: 'pebbles', colour: C.stone }, { name: 'leaves', colour: '#b98a52' },
+      { name: 'grass', colour: '#7f9f58', real: { stuff: 'grass', colour: '#55602f', blades: 0.8, steep: 'bank' } }, { name: 'moss', colour: '#5f8650', real: { stuff: 'moss', colour: '#4a5527', blades: 0.12, steep: 'bank' } }, { name: 'path', colour: C.earth, real: { stuff: 'soil', colour: '#7a6249' } },
+      { name: 'bank', colour: '#a98760', real: { stuff: 'soil', colour: '#5d4a37', blades: 0.1 } }, { name: 'pebbles', colour: C.stone, real: { stuff: 'gravel', colour: '#7c756a' } }, { name: 'leaves', colour: '#b98a52', real: { stuff: 'litter', colour: '#6e4f33', steep: 'bank' } },
     ],
     height(x, z, p) {
       const { stream, path, hills } = p.plan, r = hypot(x, z), s = stream.near(x, z).d;
@@ -39,17 +41,22 @@ export default {
   water: (p) => ({ y: lerp(-0.05, -0.16, p.hard), colour: '#4f9fa3', clear: 0.35, wave: 0.012, area: [0, 6, 90, 34] }),
 
   light: { sky: ['#dcead9', '#cfe3d3', '#8fcac8', '#5aaab2'], hemi: ['#e4f0e4', '#8a6a4a', 2.1], sun: ['#fff0c8', 2.6, 235, 34], fog: ['#dcead9', 16, 62] },
+  // the new look (README): late morning after rain, sun through the trees
+  real: {
+    air: { sun: [235, 38], haze: 2.2, clouds: 0.45, fog: [6, 70, 9], ground: '#5a5a38' }, grass: { tall: 0.13 },
+    water: { deep: '#16302b', shallow: '#4f6a4d', murk: 1.6, dark: 2.2, waves: 0.8, flow: [0.12, 0.02] },
+  },
   weather: (p) => ({ count: Math.round(14 + 60 * p.rich), colour: '#e0a24f', size: [0.09, 0.07], flat: true, fall: 0.45, drift: 0.7, spin: 1.6, top: 7 }),
 
   kinds: {
     pine: { r: 0.8, variants: 3, tints: ['#2c7f6f', '#2f7a5e', '#3b8a68', '#256b62'], make(b, d) {
       const h = d.range(0, 4.2, 6), n = 3 + (d(1) > 0.5); b.post(0.17, 0.09, h * 0.8, C.bark, { sides: 5, solid: true });
       for (let i = 0; i < n; i++) b.cone(lerp(1.35, 0.55, i / (n - 1)), h * 0.42, 'tint', { at: [0, h * (0.2 + 0.56 * i / (n - 1)), 0], turn: i, sides: 7, sway: 0.5 });
-    } },
+    }, real: { far: true, tints: ['#3d5230', '#465a33', '#4d5f38', '#364a2e'], make: (b, d, i, far) => spruce(b, d, { h: d.range(0, 4.2, 6) * 1.04, r: 1.4, far }) } },
     oak: { r: 1.1, variants: 2, tints: ['#8fae5d', '#c9a04a', '#a9b45a', '#d9824a'], make(b, d) {
       b.post(0.2, 0.13, 2, C.bark, { sides: 6, solid: true }); b.post(0.09, 0.05, 1.1, C.bark, { at: [0.05, 1.7, 0], lean: [0, -0.7], sides: 4 }); b.post(0.09, 0.05, 1.1, C.bark, { at: [-0.05, 1.6, 0], lean: [0.4, 0.6], sides: 4 });
       for (let i = 0; i < 4; i++) { const a = i * 1.7 + d(i); b.ball(d.range(9 + i, 0.75, 1.05), 'tint', { at: [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0], squash: [1.1, 0.82, 1.1], rough: 0.14, sway: 0.35 }); }
-    } },
+    }, real: { far: true, tints: ['#5d6e2f', '#9a7a30', '#75762f', '#9c5c30'], make: (b, d, v, far) => broadleaf(b, d, { trunk: 0.18, fork: 1.75, far, crown: [0, 1, 2, 3].map((i) => { const a = i * 1.7 + d(i); return [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0, d.range(9 + i, 0.8, 1.1)]; }) }) } },
     log: { r: 1.2, make(b) { // the landmark: 0.6 m thick, right for a vault
       b.post(0.31, 0.25, 6.5, C.bark, { at: [-3.25, 0.26, 0], lean: [0, -Math.PI / 2], sides: 8, solid: true }); b.post(0.26, 0.26, 0.02, C.earth, { at: [-3.27, 0.26, 0], lean: [0, Math.PI / 2], sides: 8 });
       for (const [x, a] of [[-1.4, 0.7], [0.6, -0.6], [1.9, 0.5]]) b.post(0.07, 0.03, 0.8, C.bark, { at: [x, 0.42, 0], lean: [a, a * 0.5], sides: 4 });
@@ -59,8 +66,8 @@ export default {
     rock: { r: 0.6, variants: 3, tints: [C.stone, '#b5aa9c', '#8f8a88'], make: (b, d) => b.ball(0.55, 'tint', { at: [0, 0.16, 0], squash: [1.1, d.range(1, 0.6, 0.85), 0.9], rough: 0.22, solid: true }).ball(0.26, '#5f8650', { at: [0.16, 0.4, 0.1], squash: [1, 0.35, 1] }) },
     slab: { r: 0.6, tints: [C.stone, '#b5aa9c'], make: (b) => b.post(0.62, 0.56, 0.5, 'tint', { sides: 7, solid: true }) },
     root: { r: 0.5, stage: 'small', shadow: true, make: (b) => b.post(0.07, 0.04, 1.7, C.bark, { at: [-0.85, 0.02, 0], lean: [0, -Math.PI / 2], sides: 5, solid: true }).post(0.05, 0.03, 0.8, C.bark, { at: [0, 0.02, 0], lean: [1.4, 0.6], sides: 4 }) },
-    fern: { r: 0, stage: 'small', variants: 2, tints: ['#4f8a55', '#6f9f4f', '#3b7f63'], make(b, d) { for (let i = 0; i < 6; i++) b.sheet(0.2, d.range(i, 0.4, 0.62), 'tint', { turn: i * 1.05 + d(i + 9), lean: [0.85, 0], tip: 0, sway: 0.5 }); } },
-    grass: { r: 0, stage: 'small', tints: ['#8fae5d', '#a5b860', '#7f9f58'], make(b, d) { for (let i = 0; i < 4; i++) b.sheet(0.06, d.range(i, 0.16, 0.3), 'tint', { at: [0.1 * (d(i + 5) - 0.5), 0, 0.1 * (d(i + 9) - 0.5)], turn: i * 1.6, lean: [0.3, 0], tip: 0, sway: 0.6 }); } },
+    fern: { r: 0, stage: 'small', variants: 2, tints: ['#4f8a55', '#6f9f4f', '#3b7f63'], make(b, d) { for (let i = 0; i < 6; i++) b.sheet(0.2, d.range(i, 0.4, 0.62), 'tint', { turn: i * 1.05 + d(i + 9), lean: [0.85, 0], tip: 0, sway: 0.5 }); }, real: { tints: ['#54692f', '#637336', '#4b602c'], make: (b, d) => rosette(b, d, { leaf: 'fern', n: 9, long: 0.72 }) } },
+    grass: { r: 0, stage: 'small', tints: ['#8fae5d', '#a5b860', '#7f9f58'], make(b, d) { for (let i = 0; i < 4; i++) b.sheet(0.06, d.range(i, 0.16, 0.3), 'tint', { at: [0.1 * (d(i + 5) - 0.5), 0, 0.1 * (d(i + 9) - 0.5)], turn: i * 1.6, lean: [0.3, 0], tip: 0, sway: 0.6 }); }, real: { tints: ['#66742f', '#7b7d3c', '#58682c'], make: (b, d) => tuft(b, d, { h: 0.34, w: 0.36 }) } },
     mushroom: { r: 0, stage: 'small', tints: [C.coral, C.coral, C.mustard], make(b) { for (const [x, z, s] of [[0, 0, 1], [0.13, 0.05, 0.7], [-0.04, 0.13, 0.55]]) b.post(0.025 * s, 0.02 * s, 0.13 * s, C.cream, { at: [x, 0, z], sides: 5 }).cone(0.085 * s, 0.08 * s, 'tint', { at: [x, 0.11 * s, z], sides: 7 }); } },
     flower: { r: 0, stage: 'small', tints: [C.cream, C.mustard, '#e79a78'], make: (b) => b.sheet(0.015, 0.22, C.moss, { sway: 0.6 }).ball(0.045, 'tint', { at: [0, 0.23, 0], squash: [1, 0.6, 1], sway: 0.6 }) },
   },

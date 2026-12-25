@@ -1,0 +1,309 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// shade.js — how the chip paints the new look. Four materials for everything, made out of Three.js' own physical material with a few steps exchanged:
+//   thing   whatever Model builds: a picture and a relief from stuff.js, worn edges, dirt at the foot, light that comes from inside
+//   leaf    cards with a leaf or a twig cut out (leaves.js), light through them, wind
+//   land    the ground: up to two materials per spot, the higher one wins at the border; wet, under water, steep
+//   water   depth, waves, foam
+// Every one of them shares: the sun with TWO shadow pictures (the place, drawn once; and him, drawn small in every picture), the light of the sky (scene.environment),
+// the dark of corners (bake.js) and the haze (air.js).
+//
+// Reads of pictures per pixel, the number a phone pays for (a shadow lookup of 5 taps counts as 5):
+//   thing 3 + corners 1 + sky light 2 + haze 1 + shadows 5 + 5 near him = 12 to 17      leaf 1 less      land 9 to 14 + the same      water 7 + 9
+// ─────────────────────────────────────────────────────────────────────────────
+import * as THREE from 'three';
+import { SKY } from './air.js';
+import { NAMES, number } from './stuff.js';
+
+const N = NAMES.length, chunk = THREE.ShaderChunk;
+export const PAINTS = 40;                                     // so many paints fit into the table of the ground
+
+// one sun, two shadows: replaces the loop over directional lights
+const SUN = /* glsl */`
+#if NUM_DIR_LIGHTS > 0
+  float sunSeen = 1.0; getDirectionalLightInfo(directionalLights[0], directLight);
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  if (receiveShadow) { DirectionalLightShadow ds = directionalLightShadows[0]; sunSeen = getShadow(directionalShadowMap[0], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[0]);
+    #if NUM_DIR_LIGHT_SHADOWS > 1
+    vec3 him = vDirectionalShadowCoord[1].xyz; if (him.x > 0.0 && him.x < 1.0 && him.y > 0.0 && him.y < 1.0) { ds = directionalLightShadows[1]; sunSeen *= getShadow(directionalShadowMap[1], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[1]); }
+    #endif
+  }
+  #endif
+  vec3 sunLight = directLight.color; directLight.color *= sunSeen; RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+#else
+  float sunSeen = 0.0; vec3 sunLight = vec3(0.0);
+#endif
+`;
+const from = chunk.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), to = chunk.lights_fragment_begin.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
+if (from < 0 || to < 0) throw new Error('Three.js has changed: shade.js cannot find the loop over the sun');
+const LIGHTS = chunk.lights_fragment_begin.slice(0, from) + SUN + chunk.lights_fragment_begin.slice(to);
+
+const WIND = /* glsl */`
+  #ifdef USE_INSTANCING
+  if (sway > 0.0) { float a = uTime * 1.6 + instanceMatrix[3].x * 0.5 + instanceMatrix[3].z * 0.3; float gust = 0.6 + 0.5 * sin(uTime * 0.37 + instanceMatrix[3].x * 0.11 + instanceMatrix[3].z * 0.07); transformed.x += sway * gust * 0.09 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)); transformed.z += sway * gust * 0.05 * cos(a * 1.3);
+    #ifdef LEAF
+    transformed += normal * sway * gust * 0.025 * sin(uTime * 5.0 + position.x * 9.0 + position.z * 7.0 + instanceMatrix[3].x);
+    #endif
+  }
+  vec4 spot = modelMatrix * instanceMatrix * vec4(transformed, 1.0); vBase = spot.y - instanceMatrix[3].y;
+  #else
+  vec4 spot = modelMatrix * vec4(transformed, 1.0); vBase = spot.y;
+  #endif
+  vW = spot.xyz;`;
+
+// what every fragment shader of the new look knows
+const SHARED = /* glsl */`
+  precision highp sampler2DArray;
+  uniform sampler2DArray uColour, uRelief; uniform vec4 uA[${N}], uB[${N}], uC[${N}]; uniform sampler2D uCorners; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
+  varying vec3 vW; varying float vBase; ${SKY}
+  // how much of the sky a spot still sees: corners and the foot of things (bake.js), and right under him
+  float corners(vec3 w, vec3 n) {
+    vec2 c = texture2D(uCorners, w.xz / 34.0 + 0.5).rg; float a = mix(c.r, 1.0, clamp((w.y - c.g) * 0.9, 0.0, 1.0)); if (max(abs(w.x), abs(w.z)) > 17.0) a = 1.0;
+    for (int i = 0; i < 3; i++) { vec3 d = uBody[i].xyz - w; float l = length(d) + 0.001, r = min(uBody[i].w, l); a *= 1.0 - 0.85 * max(0.0, dot(n, d / l)) * r * r / (l * l); }
+    return a;
+  }
+  // which way the picture runs on this surface, from how it moves across the screen
+  mat2x3 along(vec3 n, vec2 uv) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 a = dFdx(uv), b = dFdy(uv); vec3 x = cross(q1, n), y = cross(n, q0), T = x * a.x + y * b.x, B = x * a.y + y * b.y; float k = max(dot(T, T), dot(B, B)); k = k > 0.0 ? inversesqrt(k) : 0.0; return mat2x3(T * k, B * k); }
+  float noise3(vec2 p) { return texture(uColour, vec3(p, 18.0)).r * 2.5 - 1.0; }
+`;
+const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
+const HOLE = /* glsl */`
+  #ifdef HOLE
+  if (-vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
+  #endif`;
+const occlude = (more = '') => `#include <lights_fragment_maps>\n reflectedLight.indirectDiffuse *= seen; float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance *= dull; ${more}`;
+
+function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
+  mat.defines = { ...mat.defines, ...defines };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms); for (const [a, b] of vertex) { if (!sh.vertexShader.includes(a)) throw new Error('shade.js: ' + a); sh.vertexShader = sh.vertexShader.replace(a, () => b); }
+    for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => b); }
+  };
+  mat.customProgramCacheKey = () => 'real ' + name + JSON.stringify(mat.defines); return mat;
+}
+const std = (o) => new THREE.MeshStandardMaterial({ fog: false, roughness: 1, ...o });
+
+/** u: all shared uniforms. flags: { CUT, ROOMS, clear } */
+export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
+  const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
+  return patch(mat, 'thing', u, [
+    ['#include <common>', `#include <common>
+      attribute vec4 fx, tex, col; attribute vec2 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff; flat varying float vDie;`],
+    ['#include <begin_vertex>', `#include <begin_vertex>
+      float sway = fx.z; vStuff = int(kind.x + 0.5); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
+      #ifdef USE_INSTANCING_COLOR
+      vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
+      #endif
+      #ifdef USE_INSTANCING
+      vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      if (kind.y >= 100.0) { int ax = int(kind.y - 99.5); vEdge *= vec4(sc[ax % 3], sc[ax / 3], sc[ax % 3], sc[ax / 3]); } else vEdge *= sc.y;      // things that are stretched keep the picture at its real size
+      vDie = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233)) + (kind.y >= 100.0 ? instanceMatrix[3].y * 7.1 : floor(kind.y) * 3.7)) * 437.5453);
+      #endif
+      if (uA[vStuff].w > 0.5 && vEdge.z > vEdge.w) vEdge = vEdge.yxwz;             // grain runs along the longest side
+      vUv2 = vEdge.xy + vec2(fract(vDie * 7.13), fract(vDie * 3.71)) * 5.0;
+      #if defined(CUT) && defined(USE_INSTANCING)
+      if (fx.w > 1.5) transformed.y += 0.04 / length(instanceMatrix[1].xyz);
+      #endif
+      ${WIND}`],
+  ], [
+    ['#include <common>', `#include <common>\n${SHARED}
+      varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet;
+      ${rooms ? ROOM : ''}`],
+    ['#include <clipping_planes_fragment>', `
+      #ifdef CUT
+      if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(9.0, uKnee, smoothstep(-1.2, 0.5, near))) discard; }
+      #endif
+      ${HOLE}
+      vec4 A = uA[vStuff], B = uB[vStuff], C = uC[vStuff]; vec2 at = vUv2 * A.y; vec4 pic = texture(uColour, vec3(at, A.x)), rel = texture(uRelief, vec3(at, A.x)); float stain = noise3(vW.xz * 0.13 + vW.y * 0.17 + vDie);
+      vec2 toEdge = vEdge.zw - abs(vEdge.xy); float rim = vEdge.z > 0.0 ? min(toEdge.x, toEdge.y) : 1.0, small = min(vEdge.z, vEdge.w);
+      vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain);
+      float rub = B.w * smoothstep(0.014 * (0.7 + 1.3 * stain + rel.b), 0.0, rim) * step(0.02, small); paint = mix(paint, paint * 1.35 + 0.03, 0.55 * rub);                                    // edges are rubbed lighter
+      float dirt = B.w * smoothstep(0.42 + 0.4 * stain, 0.0, vBase) * (1.0 - 0.4 * rel.b); paint = mix(paint, paint * vec3(0.52, 0.47, 0.4), 0.75 * dirt);                                      // the foot of things is dirty
+      diffuseColor.rgb = paint; float glowing = vGlow * uGlow;`],
+    ['#include <color_fragment>', ''],
+    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5);'],
+    ['#include <metalnessmap_fragment>', 'float metalnessFactor = B.z * (1.0 - dirt);'],
+    ['#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal); float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
+      #ifdef DOUBLE_SIDED
+      normal *= faceDirection;
+      #endif
+      vec3 nonPerturbedNormal = normal; mat2x3 TB = along(normal, vUv2); vec2 tilt = (rel.xy * 2.0 - 1.0) * A.z; float bev = min(0.02, small * 0.45);
+      if (vEdge.z > 0.0) tilt += sign(vEdge.xy) * smoothstep(vec2(bev), vec2(0.0), toEdge) * 0.8;                                                                                                // rounded edges, without a single extra triangle
+      normal = normalize(normal + TB * tilt);`],
+    ['#include <normal_fragment_maps>', `float seen = vShade * rel.a * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);`],
+    ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp;
+      ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
+      #ifdef CUT
+      if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.01); totalEmissiveRadiance = vec3(0.012, 0.01, 0.011); roughnessFactor = 1.0; seen = 0.2; }
+      #endif`],
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
+  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}) });
+}
+
+// A room behind a window: the ray goes on behind the glass until it meets a wall, the floor or the ceiling of a box ("interior mapping", van Dongen 2008). No picture, no geometry
+const ROOM = /* glsl */`
+  float die(float a) { return fract(sin(a * 91.7) * 4375.85); }
+  vec4 room(vec4 e, mat2x3 TB, vec3 n, float k, vec3 lit, float on) {
+    vec3 ray = -normalize(vViewPosition), d = vec3(dot(ray, TB[0]), dot(ray, TB[1]), max(0.03, -dot(ray, n))); vec2 up = normalize(vec2(dot(TB[0], viewMatrix[1].xyz), dot(TB[1], viewMatrix[1].xyz)) + 1e-5);
+    vec2 p = vec2(e.x * up.y - e.y * up.x, dot(e.xy, up)), hs = abs(up.y) > 0.5 ? e.zw : e.wz; d.xy = vec2(d.x * up.y - d.y * up.x, dot(d.xy, up));
+    float id = floor(k * 97.0), deep = 2.2 + 1.6 * die(id); vec2 a = vec2(-hs.x - 0.35 - die(id + 1.0), hs.x + 0.35 + die(id + 2.0)), b = vec2(-hs.y - 0.75, hs.y + 0.45);
+    float tx = ((d.x > 0.0 ? a.y : a.x) - p.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), ty = ((d.y > 0.0 ? b.y : b.x) - p.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), tz = deep / d.z, t = min(tx, min(ty, tz)); vec3 h = vec3(p, 0.0) + d * t;
+    vec3 wall = mix(vec3(0.75, 0.62, 0.45), vec3(0.45, 0.55, 0.52), die(id + 3.0)), c = t == ty ? (d.y > 0.0 ? vec3(0.8) : vec3(0.3, 0.2, 0.13)) : wall; if (t == tz) { vec2 q = vec2(h.x + die(id + 4.0) - 0.4, h.y - b.x); if (abs(q.x) < 0.5 && q.y < 1.9 && die(id + 5.0) > 0.4) c = vec3(0.16, 0.1, 0.07) * (0.7 + 0.5 * step(0.5, fract(q.y * 3.1))); else if (abs(q.x + 0.9) < 0.32 && abs(q.y - 1.5) < 0.25) c = vec3(0.5, 0.25, 0.18); }
+    vec3 lamp = vec3(mix(a.x, a.y, 0.35 + 0.3 * die(id + 6.0)), b.y - 0.28, deep * 0.5); vec3 l = lamp - h; float I = 1.5 / (0.5 + dot(l, l)) + 0.22; c *= I * lit;
+    if (length(cross(lamp - vec3(p, 0.0), d)) < 0.14 && lamp.z < t * d.z) c = lit * 2.6;                                                   // the lamp itself
+    float cur = die(id + 7.0), edge = hs.x * (0.25 + 0.5 * cur); if (cur > 0.35 && abs(p.x) > hs.x - edge) c = mix(c, lit * mix(vec3(0.5, 0.2, 0.14), vec3(0.62, 0.52, 0.36), die(id + 8.0)) * (0.35 + 0.2 * sin(p.x * 70.0)), 0.88);      // curtains
+    return vec4(c * on, 1.0);
+  }`;
+
+export function leaf(u) {
+  // (soft edges come from the four samples of each dot. The picture's own alpha must stay 1, or the page behind it shines through: that is what the odd blending says)
+  return patch(std({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 'leaf', u, [
+    ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec2 kind; uniform float uTime; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;'],
+    ['#include <begin_vertex>', `#include <begin_vertex>
+      float sway = fx.z; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vUv3 = vec3(tex.xy, kind.x);
+      #ifdef USE_INSTANCING_COLOR
+      vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
+      #endif
+      ${WIND}`],
+  ], [
+    ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol; varying float vShade; varying vec3 vUv3; uniform sampler2DArray uLeaves; uniform float uWet;`],
+    ['#include <clipping_planes_fragment>', `${HOLE}
+      vec4 pic = texture(uLeaves, vUv3); vec2 dot1 = fwidth(vUv3.xy) * 256.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - mix(0.45, 0.33, small)) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
+      float stain = noise3(vW.xz * 0.09 + vW.y * 0.05); diffuseColor.rgb = vCol * pic.rgb * 2.0 * (1.0 + 0.3 * stain);`],
+    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.3, uWet);'],
+    ['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'],
+    ['#include <normal_fragment_maps>', 'float seen = vShade * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);'],
+    ['#include <lights_fragment_begin>', LIGHTS],
+    ['#include <lights_fragment_maps>', occlude(`radiance *= 0.6;
+      #if NUM_DIR_LIGHTS > 0
+      { vec3 L = directionalLights[0].direction; float through = 0.55 * saturate(-dot(normal, L) * 0.7 + 0.3) + 0.9 * pow(saturate(-dot(geometryViewDir, L)), 4.0); reflectedLight.directDiffuse += sunLight * sunSeen * vShade * through * diffuseColor.rgb * vec3(1.15, 1.1, 0.5) * RECIPROCAL_PI; }      // the sun shines through a leaf, and that light is yellower
+      #endif`)], ['#include <opaque_fragment>', END],
+  ], { LEAF: 1 });
+}
+/** the shadow of leaves has their holes too */
+export function leafShadow(u) {
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { sh.uniforms.uLeaves = u.uLeaves; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tex; attribute vec2 kind; varying vec3 vUv3;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vUv3 = vec3(tex.xy, kind.x);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vUv3;').replace('#include <clipping_planes_fragment>', 'if (texture(uLeaves, vUv3).a < 0.45) discard;'); }; m.customProgramCacheKey = () => 'real leaf shadow'; return m;
+}
+
+// ── the ground ───────────────────────────────────────────────────────────────
+// uLand: one dot per corner of the ground: number of the paint, height, how firmly locked. uFar: the same for 150 m around, coarser
+export const LAND = /* glsl */`
+  uniform sampler2D uLand, uFar; uniform float uCell, uCorner;
+  vec4 landAt(vec2 xz, out vec4 id) { // the four corners round a spot: numbers in id, their share is returned
+    bool in30 = max(abs(xz.x), abs(xz.y)) < 15.0; vec2 p = in30 ? (xz + 15.0) / uCell : (xz + 75.0) / 150.0 * 95.0; int n = in30 ? int(uCorner) - 1 : 95; p = clamp(p, vec2(0.0), vec2(float(n)) - 0.001); ivec2 c = ivec2(p); vec2 f = fract(p);
+    if (in30) id = vec4(texelFetch(uLand, c, 0).r, texelFetch(uLand, c + ivec2(1, 0), 0).r, texelFetch(uLand, c + ivec2(0, 1), 0).r, texelFetch(uLand, c + ivec2(1, 1), 0).r); else id = vec4(texelFetch(uFar, c, 0).r, texelFetch(uFar, c + ivec2(1, 0), 0).r, texelFetch(uFar, c + ivec2(0, 1), 0).r, texelFetch(uFar, c + ivec2(1, 1), 0).r);
+    return vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  }
+  float highAt(vec2 xz) { return max(abs(xz.x), abs(xz.y)) < 15.0 ? texture2D(uLand, ((xz + 15.0) / uCell + 0.5) / uCorner).g : texture2D(uFar, ((xz + 75.0) / 150.0 * 95.0 + 0.5) / 96.0).g; }`;
+
+export function land(u) {
+  return patch(std({}), 'land', u, [
+    ['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;'],
+  ], [
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}
+      uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
+      #ifdef MIRROR
+      uniform sampler2D uMirror; uniform vec2 uScreen;
+      #endif
+      struct Coat { vec3 c; float h; vec2 n; float rough, deep, wet; };
+      Coat coat(int p, vec2 xz, vec2 dx, vec2 dy, float big) { // one material of the ground at one spot
+        vec4 P = uP[p]; int s = int(P.w + 0.5); vec4 A = uA[s], B = uB[s], C = uC[s]; Coat o; vec2 at = xz * A.y; vec4 a = textureGrad(uColour, vec3(at, A.x), dx * A.y, dy * A.y), r = textureGrad(uRelief, vec3(at, A.x), dx * A.y, dy * A.y);
+        vec3 wide = textureGrad(uColour, vec3(at.yx * 0.171 + 0.37, A.x), dx.yx * A.y * 0.171, dy.yx * A.y * 0.171).rgb;                                 // the same picture six times as large breaks the repeat
+        o.c = P.rgb * mix(vec3(1.0), a.rgb * C.rgb, C.w) * mix(vec3(1.0), wide * C.rgb, 0.45 * C.w) * (1.0 + 0.3 * big); o.h = a.a; o.n = (r.xy * 2.0 - 1.0) * A.z; o.rough = mix(B.y, B.x, r.b); o.deep = r.a; o.wet = uQ[p].y; return o;
+      }
+      vec3 rings(vec2 p, float t) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p) - 0.5; float k = fract(sin(dot(vec2(c), vec2(12.9, 78.2))) * 437.5), s = fract(t + k), r = length(f + 0.3 * vec2(k - 0.5, fract(k * 7.0) - 0.5)); float w = sin((r - s * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(r - s * 0.42)) * (1.0 - s); return vec3(normalize(f + 1e-4) * w, 0.0); }`],
+    ['#include <clipping_planes_fragment>', `
+      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); vec4 id, w = landAt(vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz), id);
+      // which paint has the largest share here, and which comes second?
+      vec4 sum = w + vec4(id.y == id.x ? w.y : 0.0, id.x == id.y ? w.x : 0.0, id.x == id.z ? w.x : 0.0, id.x == id.w ? w.x : 0.0) + vec4(id.z == id.x ? w.z : 0.0, id.z == id.y ? w.z : 0.0, id.y == id.z ? w.y : 0.0, id.y == id.w ? w.y : 0.0) + vec4(id.w == id.x ? w.w : 0.0, id.w == id.y ? w.w : 0.0, id.w == id.z ? w.w : 0.0, id.z == id.w ? w.z : 0.0);
+      float m = max(max(sum.x, sum.y), max(sum.z, sum.w)), one = sum.x == m ? id.x : sum.y == m ? id.y : sum.z == m ? id.z : id.w; vec4 rest = sum * vec4(notEqual(id, vec4(one))); float m2 = max(max(rest.x, rest.y), max(rest.z, rest.w)), two = m2 <= 0.0 ? one : rest.x == m2 ? id.x : rest.y == m2 ? id.y : rest.z == m2 ? id.z : id.w;
+      int p1 = int(one + 0.5), p2 = int(two + 0.5); vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
+      Coat k = coat(p1, vW.xz, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, vW.xz, dx, dy, big); float t = smoothstep(-0.09, 0.09, (m2 + 0.55 * q.h + uQ[p2].w) - (m + 0.55 * k.h + uQ[p1].w)); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
+      // wet: near the water, in the rain, in puddles. Water darkens what drinks it, fills the low spots and makes them a mirror
+      float over = vW.y - uSea, soak = max(k.wet, smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42, soak * step(0.3, k.rough)); k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
+      if (uRain > 0.0 && film > 0.05) { float t = uTime * 1.3; k.n += film * uRain * 0.35 * (rings(vW.xz * 4.0, t).xy + rings(vW.zx * 5.3 + 0.5, t * 1.17 + 0.4).yx); }
+      if (over < 0.0) { float t = uTime * 0.035; vec2 q = vW.xz * 0.42; float ca = min(texture(uColour, vec3(q + t, 17.0)).r, texture(uColour, vec3(q * 1.31 - t * 1.2 + 0.3, 17.0)).r) * 2.5; k.c *= 1.0 + (ca * 1.5 - 0.5) * smoothstep(0.0, -0.12, over) * smoothstep(-2.5, -0.4, over) * uSunE.g * 0.35; }      // the net of light on the bottom
+      if (uMarks > 0.5 && max(abs(vW.x), abs(vW.z)) < 15.0) { float lock = texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).b; if (fract((vW.x + vW.z) * 1.4) < 0.5) k.c = mix(k.c, vec3(0.9, 0.45, 0.03), lock); }
+      diffuseColor.rgb = k.c;`],
+    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = k.rough;'],
+    ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0; vec3 Tx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), Tz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz); normal = normalize(normal + Tx * k.n.x + Tz * k.n.y);'],
+    ['#include <normal_fragment_maps>', 'float seen = k.deep * corners(vW, up);'],
+    ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * (1.6 - 1.4 * k.h) * uGlow : vec3(0.0);'],
+    ['#include <lights_fragment_begin>', LIGHTS],
+    ['#include <lights_fragment_maps>', occlude(`
+      #ifdef MIRROR
+      if (soak > 0.3) { vec2 s = gl_FragCoord.xy / uScreen, j = (vec4(normal, 0.0) * viewMatrix).xz * 0.09; s.x += j.x; float blur = 0.004 + 0.09 * k.rough; vec4 r = vec4(0.0); for (int i = 0; i < 5; i++) r += texture2D(uMirror, s + vec2(0.0, j.y + (float(i) - 1.6) * blur)); r *= 0.2; radiance = mix(radiance, r.rgb, r.a); }      // the lights of the street, drawn out downwards as on a wet road
+      #endif`)], ['#include <opaque_fragment>', END],
+  ]);
+}
+
+// ── water ────────────────────────────────────────────────────────────────────
+export function water(u, w, own) {
+  return patch(std({ transparent: true, depthWrite: false }), 'water', { ...u, ...own }, [
+    ['#include <common>', '#include <common>\nuniform float uTime, uWave; varying vec3 vW; varying float vBase;'],
+    ['#include <begin_vertex>', `#include <begin_vertex>
+      vec2 wp = (modelMatrix * vec4(position, 1.0)).xz; transformed.y += uWave * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9)); vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;`],
+  ], [
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow;
+      vec3 ripple(vec2 p) { vec4 a = texture(uRelief, vec3(p, 17.0)); return vec3(a.xy * 2.0 - 1.0, a.b); }`],
+    ['#include <clipping_planes_fragment>', `
+      float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05;
+      vec3 r1 = ripple(vW.xz * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple(vW.xz * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 tilt = (r1.xy * 0.6 + r2.xy * 0.5 + r3.xy * 0.8) * uWater.x / (1.0 + far * 0.03) * smoothstep(0.0, 0.12, depth + 0.03);
+      vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * uWater.z)); float murk = 1.0 - exp(-depth * uWater.y);
+      // foam: where it runs out on the shore, a line that comes and goes, torn by noise
+      float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam, 0.0, 1.0);
+      diffuseColor.rgb = mix(body * murk, vec3(0.82), foam); float seeThrough = (1.0 - murk);`],
+    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.07 + 0.0035 * min(far, 60.0), 0.9, foam);'],
+    ['#include <normal_fragment_begin>', 'vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz); float faceDirection = 1.0;'],
+    ['#include <normal_fragment_maps>', 'float seen = 1.0;'],
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()],
+    ['#include <opaque_fragment>', `float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0); diffuseColor.a = clamp(max(max(murk, foam), fres), 0.0, 1.0) * smoothstep(0.0, 0.012, depth); outgoingLight = (totalDiffuse + totalSpecular) / max(diffuseColor.a, 0.05); outgoingLight = min(outgoingLight, vec3(30.0));
+      diffuseColor.a = mix(diffuseColor.a, 1.0, smoothstep(30.0, 90.0, far)); ${END.replace('#include <opaque_fragment>', '')} diffuseColor.a *= see;\n#include <opaque_fragment>`],
+  ]);
+}
+
+/** he is lit by the same sun: his own shadow map and the place's. Only the pictures of this page change, not the game */
+export function person(mat) {
+  if (mat.userData.real) return; mat.userData.real = true; const old = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { old?.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', () => LIGHTS); }; mat.customProgramCacheKey = () => 'real person'; mat.needsUpdate = true;
+}
+
+/** short grass round the middle of attention. side: tufts along one edge of the patch, blades per tuft, fine: 1 or 3 triangles per blade */
+export function grass(u, own) {
+  const m = patch(std({ side: THREE.DoubleSide }), 'grass', { ...u, ...own }, [
+    ['#include <common>', `#include <common>\nuniform float uTime, uStep, uTall, uGrow; uniform int uSide; uniform vec2 uMid; uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform sampler2D uCorners; varying vec3 vW, vCol; varying float vBase;\n${LAND}
+      float r1(vec2 p, float s) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973) + s * 0.317); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`],
+    ['#include <begin_vertex>', `
+      vec2 cell = floor(uMid / uStep) + vec2(float(gl_InstanceID % uSide), float(gl_InstanceID / uSide)) - 0.5 * float(uSide); float blade = floor(position.z + 0.5); vec2 at = (cell + vec2(r1(cell, 1.0), r1(cell, 2.0))) * uStep, k = vec2(r1(cell, 3.0 + blade), r1(cell, 23.0 + blade)); vec3 transformed = vec3(0.0); vW = vec3(0.0); vBase = 0.0; vCol = vec3(0.0);
+      at += uStep * 0.9 * (vec2(r1(cell, 43.0 + blade), r1(cell, 63.0 + blade)) - 0.5); float R = 0.5 * float(uSide) * uStep, far = length(at - uMid), tall = 0.0; vec3 lie = vec3(0.0, 1.0, 0.0);
+      if (max(abs(at.x), abs(at.y)) < 15.0 && far < R) {
+        int id = int(texelFetch(uLand, ivec2((at + 15.0) / uCell + 0.5), 0).r + 0.5); float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
+        float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.025) tall *= 0.0;
+        float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
+        if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
+        vCol = uP[id].rgb * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);
+      }`],
+    ['#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0.0, 1.0, 0.0);'],
+  ], [
+    ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol;`], ['#include <clipping_planes_fragment>', 'diffuseColor.rgb = vCol;'], ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = 0.7;'],
+    ['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'], ['#include <normal_fragment_maps>', 'float seen = mix(0.45, 1.0, vBase) * corners(vW, vec3(0.0, 1.0, 0.0));'],
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude(`radiance *= 0.35; reflectedLight.directSpecular *= 0.4;
+      #if NUM_DIR_LIGHTS > 0
+      reflectedLight.directDiffuse += sunLight * sunSeen * vBase * 0.7 * pow(saturate(-dot(geometryViewDir, directionalLights[0].direction)), 3.0) * diffuseColor.rgb * vec3(1.1, 1.1, 0.5) * RECIPROCAL_PI;
+      #endif`)], ['#include <opaque_fragment>', END],
+  ]); m.userData.u = own; return m;
+}
+export function grassPatch(side, blades, fine) {
+  const g = new THREE.InstancedBufferGeometry(), P = []; for (let b = 0; b < blades; b++) if (fine) { const l = [-1, 0, b], r = [1, 0, b], l2 = [-0.8, 0.5, b], r2 = [0.8, 0.5, b], t = [0, 1, b]; P.push(...l, ...r, ...r2, ...l, ...r2, ...l2, ...l2, ...r2, ...t); } else P.push(-1.1, 0, b, 1.1, 0, b, 0, 1, b);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.instanceCount = side * side; return g;
+}
+
+/** the street seen in a wet road: only colour and light, everything upside down */
+export function mirrored(u) {
+  return new THREE.ShaderMaterial({ uniforms: { uGlow: u.uGlow, uLamp: u.uLamp, uLampRoom: u.uLampRoom, uSoft: u.uSoft }, vertexShader: `attribute vec4 fx, col; attribute vec2 kind; varying vec3 vC; uniform float uGlow, uLamp, uLampRoom; uniform vec3 uSoft; void main() { vec3 c = pow(col.rgb, vec3(2.2)); vec4 p = vec4(position, 1.0);
+      #ifdef USE_INSTANCING_COLOR
+      c *= mix(vec3(1.0), instanceColor.rgb, fx.y);
+      #endif
+      #ifdef USE_INSTANCING
+      p = instanceMatrix * p;
+      #endif
+      vC = int(kind.x + 0.5) == ${number('room')} ? c * fx.x * uLampRoom * 0.5 : c * (uSoft + fx.x * fx.x * uGlow * uLamp); gl_Position = projectionMatrix * modelViewMatrix * p; }`, fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' });
+}
