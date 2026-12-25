@@ -20,7 +20,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | Jump or vault | Space | Jump (reads "Vault" near a wall) |
 | Crouch | C | Crouch |
 | Aim, fire | hold right mouse, left click | Aim, Fire |
-| Shove | G | "Shove him" when he is near enough for your hands to reach, otherwise "Shove me" |
+| Shove | G | "Shove him" when he is in front of you, near enough for your hands and not on his way out of reach. Otherwise "Shove me" |
 | X-ray, slow motion | X, T | X-ray, Slow |
 | Back to start | R | Tune → Back to start |
 
@@ -129,21 +129,22 @@ More rules that paid off here:
 - Standing, walking, running, sprinting, jumping, crouching, aiming and catching a shove use muscle force only.
 - **Rough ground:** on stairs, bars and ramps a steady hand on the hips switches on. Untick it in the Tune sheet to see the character cope alone. It falls much more often. This hand is not a rare helper: over the yard's obstacles it is on about 70% of the time and pushes with 12% of his weight on average (bots that play the whole yard: 55% and 11%). It stays on for a second after the last step, so part of that is on level ground. On flat ground it is off.
 - **Vaulting** and **getting up** also borrow that hand, like a gym teacher spotting you. The HUD shows how much is in use.
-- **Shoving** the other character only works while a hand really touches him. He gets the push at the point of touch and you get the same push back, in the opposite direction. "Shove me" is a push from nowhere, there for you to test his balance.
+- **Shoving** the other character only works while a hand really touches his chest. He steps in as he pushes, or the arms would soon be too short. From close up a shove throws the other one over about half the time or more, at the edge of your reach it only sends him back a few steps. He gets the push at the point of touch and you get the same push back, in the opposite direction. "Shove me" is a push from nowhere, there for you to test his balance.
 - The only time a body is moved directly is "Back to start".
 - He still falls. In random play on settings nobody tuned on (joystick moves, shoves, stairs, vaults, jumps), about 98% of runs end without a fall. A thumb that works the stick hard is another matter: over seven patterns he falls in about 1 of 9 runs of 8 seconds, and in about 1 of 4 when it zigzags. On single obstacles about 1 try in 10 ends in a fall or gets stuck. A hard enough shove will always win.
 
 ## Tests and tuner
 
 ```bash
-npm test                                # 32 checks, headless
+npm test                                # 33 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
 node test/stick.mjs                     # a player who works the stick: circles, zigzags, jumps in a turn
 node test/sprint.mjs                    # 8 seconds flat out, 24 times
 node test/obstacles.mjs all 12          # every obstacle of the yard from many starts
 node test/golden.mjs                    # did the motion change at all since the last commit?
-node test/gate.mjs --quick              # better or worse than the last commit? A few minutes
+node test/gate.mjs --quick              # worse than the last commit? A few minutes. It can say no, never yes
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
+node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
 node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers

@@ -191,10 +191,13 @@ export const FALL = {
 
 // Shoving the other character. He only gets pushed while a hand really touches him
 export const SHOVE = {
-  force: 420,                                  // most push per hand (N)
-  time: 0.18,                                  // the push swells and fades within this time after the first touch (s)
-  reach: 0.80,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off his hands no longer get there
-  lean: 0.45, over: 0.75,                      // how far he leans in (rad), and when the whole move ends (s)
+  force: 520, time: 0.26,                      // most push per hand (N). It swells and fades while the hand has been on his chest for this long (s)
+  reach: 0.75,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off a shove has little force left…
+  soon: 0.3,                                   // … and he must still be that near after this long, if he is just walking or stumbling away (s)
+  wind: 0.08, throw: 0.16,                     // elbows go back until here (s), then the arms fly out within this time (s)
+  through: 0.30, arm: 900,                     // aim this far behind the front of his chest (m) with arms this stiff (1/s²): hands that only aim at it lose him at once
+  step: 0.6, stepMost: 1.3, follow: 0.3,       // step in: this much faster than he gives way, never faster than that (m/s), and only this long (s)
+  lean: 0.30, over: 0.75,                      // how far he leans in (rad), and when the whole move ends (s)
 };
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs

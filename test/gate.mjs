@@ -1,25 +1,27 @@
 // The gate: is the new version at least as good as the old one? Both play the same tests from the same seeds.
 //   node test/gate.mjs [old] [new] [--quick] [--film] [--cost=0.3]
 //       old, new = folders or git versions. Default: HEAD against the files on disk
-//       --quick  a few minutes instead of a long coffee. It only finds big mistakes: never merge on it alone
+//       --quick  a few minutes instead of a long coffee. It can say no, but never yes: it misses more than half of the medium-sized mistakes
 //       --film   also draws film strips, old above new, into out/gate/ (needs Python with cairocffi). Look at them yourself
 //       --cost   how much more of a desktop core one character may use (per cent)
 //   FROM=20001 first seed (every work package has its own block)    JOBS=4 helpers    SECRET=<file> extra stick patterns, see stick.mjs
 //
-// It says no if: npm test fails · one pattern is worse with p < 0.05 · one group (all stick play, say) or everything together is worse with
-// p < 0.02 · everything together falls over 3 in 100 more · too expensive · a run crashes.
-// p = how often plain luck would show a difference this big. Between 0.05 and 0.2 the gate plays 60 more runs of that pattern (36 in a quick look) and judges the sum.
-// A frozen body, and never getting there, count as a fall. Ends with exit code 0 for yes and 1 for no.
+// It says no if: npm test fails · one pattern is proven worse (see below) · one group (all stick play, say) or everything together is worse with
+// p < 0.02 · everything together falls over 3 in 100 more (quick: 5) · too expensive · a run crashes.
+// p = how often plain luck would show a difference this big. With over 20 patterns, luck makes one of them look bad (p < 0.05) in every third or
+// fourth gate. So a pattern that looks worse (p < 0.2) is only a suspect: it plays again on fresh seeds, and only that second look can prove it worse
+// (p < 0.05 on the fresh seeds alone, or p < 0.005 for both looks together). gate-odds.mjs works out how often the gate is wrong.
+// A frozen body, and never getting there, count as a fall. Exit code 0 = yes, 1 = no, 2 = the gate itself broke, 3 = a quick look saw nothing bad, which is no yes.
 import { fork } from 'node:child_process'; import { availableParallelism } from 'node:os'; import { performance } from 'node:perf_hooks';
-import { mkdirSync, rmSync } from 'node:fs'; import { join } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'; import { join } from 'node:path';
 import { copyOf, ROOT } from './copies.mjs';
 
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith('--')), [oldV = 'HEAD', newV = ROOT] = args.filter((a) => !a.startsWith('--'));
 for (const f of flags) if (!/^--(quick|film|cost=[\d.]+)$/.test(f)) { console.error(`unknown option ${f}`); process.exit(2); }
 const quick = flags.includes('--quick'), film = flags.includes('--film'), costMost = +(flags.find((f) => f.startsWith('--cost='))?.slice(7) ?? 0.3);
 const FROM = +(process.env.FROM ?? 20001), JOBS = +(process.env.JOBS ?? availableParallelism());
-const RUNS = quick ? { stick: 24, walk: 4, run: 4, sprint: 6, obstacles: 4, yard: 0 } : { stick: 60, walk: 24, run: 24, sprint: 24, obstacles: 48, yard: 8 };
-const MORE = quick ? 36 : 60, SURE = 0.05, SUREALL = 0.02, UNSURE = 0.2, MOST = 3;            // runs added when unsure, p limits for one pattern, for a whole group or everything, and for playing more; falls per 100 runs that all together may cost
+const RUNS = quick ? { stick: 36, walk: 2, run: 2, sprint: 4, obstacles: 4, yard: 0 } : { stick: 60, walk: 24, run: 24, sprint: 24, obstacles: 48, yard: 8 };
+const MORE = quick ? 36 : 120, SUSPECT = 0.2, SURE = 0.05, SUREBOTH = 0.005, SUREALL = 0.02, MOST = quick ? 5 : 3;   // fresh runs for a suspect; p that makes a pattern a suspect, that proves it on the fresh seeds, that proves it on both looks; p for a whole group or everything; falls per 100 runs that all together may cost (few runs = much noise, so a quick look allows more)
 const LABEL = { stick: 'Stick play', walk: 'Walking, random play', run: 'Running, random play', sprint: 'Long sprint', obstacles: 'Obstacles', yard: 'Yard bots' };
 
 // ── statistics ──
@@ -54,9 +56,18 @@ async function playBoth(crew, row, from, n) {
     const seeds = Array.from({ length: Math.min(step, from + n - k) }, (_, i) => k + i);
     jobs.push(crew.play({ root: roots[side], group: row.group, name: row.name, seeds }).then((r) => { row[side].push(...r); played += r.length; }));
   }
-  await Promise.all(jobs); row.p = fisher(count(row.old), row.old.length, count(row.new), row.new.length);
+  await Promise.all(jobs);
 }
-const worse = (row) => count(row.new) / row.new.length > count(row.old) / row.old.length;
+
+// ── the rules. They only see numbers, so gate-odds.mjs can try them out on dice ──
+// a look = { a, n, b, m }: a of n runs fell before, b of m fall now
+const add = (x, y) => ({ a: x.a + y.a, n: x.n + y.n, b: x.b + y.b, m: x.m + y.m }), worseThan = ({ a, n, b, m }) => b / m > a / n, p = ({ a, n, b, m }) => fisher(a, n, b, m);
+export const isSuspect = (first) => worseThan(first) && p(first) < SUSPECT;
+export const isProven = (first, fresh) => (worseThan(fresh) && p(fresh) < SURE) || (worseThan(add(first, fresh)) && p(add(first, fresh)) < SUREBOTH);
+export const sumIsWorse = (looks) => { const all = looks.reduce(add); return worseThan(all) && p(all) < SUREALL; };   // first looks only: the suspects' extra runs would tilt the sum
+export const extraFalls = (looks) => looks.reduce((s, x) => s + x.b / x.m - x.a / x.n, 0) / looks.length * 100;        // in 100 runs. Every pattern counts the same
+export { RUNS, MORE, MOST };
+const look = (row, seedFrom = -Infinity, seedTo = Infinity) => { const of = (l) => l.filter((r) => r.seed >= seedFrom && r.seed < seedTo), o = of(row.old), n = of(row.new); return { a: count(o), n: o.length, b: count(n), m: n.length }; };
 
 // ── what one character costs: both versions in this one process, taking turns ──
 async function cost() {
@@ -105,39 +116,41 @@ async function main() {
   if (crash || bad.length > good) { if (crash) console.log(crash); clearInterval(ticker); crew.stop(); console.log(`\nVERDICT: NO. The new version ${crash ? 'does not even run' : 'fails most of npm test'}, so nothing else was played (${since()}).`); process.exitCode = 1; return; }
   if (bad.length || !good) no.push(`npm test: ${bad.length} of ${good + bad.length} fail`);
 
-  // 2. all patterns, then more runs wherever luck and harm cannot be told apart yet
+  // 2. all patterns, then the suspects once more on fresh seeds. Whatever the sums already prove needs no second look
   await Promise.all(rows.map((r) => playBoth(crew, r, r.group === 'yard' ? 0 : FROM, RUNS[r.group])));
-  const sum = (group) => { const R = rows.filter((r) => r.group === group), o = R.flatMap((r) => r.old), n = R.flatMap((r) => r.new); return { group, old: o, new: n, p: fisher(count(o), o.length, count(n), n.length) }; };
-  const lost = rows.some((r) => worse(r) && r.p < SURE) || Object.keys(RUNS).some((g) => RUNS[g] && worse(sum(g)) && sum(g).p < SUREALL);   // the answer is no already: save the time
-  const again = lost ? [] : rows.filter((r) => r.group !== 'yard' && worse(r) && r.p >= SURE && r.p < UNSURE); for (const r of again) r.first = `${count(r.old)} → ${count(r.new)} of ${r.old.length}`;
-  await Promise.all(again.map((r) => playBoth(crew, r, FROM + RUNS[r.group], MORE)));
+  for (const r of rows) r.first = look(r);
+  const sum = (group) => rows.filter((r) => !group || r.group === group).map((r) => r.first), groups = Object.keys(RUNS).filter((g) => RUNS[g]);
+  const lost = groups.some((g) => sumIsWorse(sum(g))) || sumIsWorse(sum()) || extraFalls(sum()) > MOST;
+  const suspects = rows.filter((r) => isSuspect(r.first)), again = lost ? [] : suspects;
+  await Promise.all(again.map((r) => { const from = r.group === 'yard' ? RUNS.yard : FROM + RUNS[r.group]; return playBoth(crew, r, from, MORE).then(() => { r.fresh = look(r, from); }); }));
   clearInterval(ticker); crew.stop();
 
   // 3. the report
   const mean = (list, k) => list.reduce((s, r) => s + (r[k] ?? 0), 0) / list.length, pct = (x) => (x * 100).toFixed(0) + '%';
-  const line = (label, o, n, p, extra = '') => console.log(`  ${label.padEnd(24)} ${(count(o) + ' → ' + count(n)).padStart(9)} of ${String(o.length).padEnd(5)} p ${p < 0.01 ? '<.01' : p.toFixed(2)} ${extra}`);
+  const line = (label, x, extra = '') => console.log(`  ${label.padEnd(24)} ${(x.a + ' → ' + x.b).padStart(9)} of ${String(x.n).padEnd(5)} p ${p(x) < 0.01 ? '<.01' : p(x).toFixed(2)} ${extra}`), say = (x) => `${x.a} → ${x.b} falls of ${x.n}, p ${p(x).toFixed(3)}`;
   for (const group of Object.keys(RUNS)) {
     const R = rows.filter((r) => r.group === group); if (!R.length) continue;
-    const { old: o, new: n, p } = sum(group); console.log(`\n${LABEL[group]}: falls, old → new`);
+    const o = R.flatMap((r) => r.old), n = R.flatMap((r) => r.new); console.log(`\n${LABEL[group]}: falls, old → new`);
     let quiet = 0;
     for (const r of R) {
-      const say = worse(r) && r.p < UNSURE ? (r.p < SURE ? '← WORSE' : '← perhaps worse') : '';
-      if (group !== 'stick' && !say && count(r.old) + count(r.new) < 3) { quiet++; continue; }
+      const proven = r.fresh && isProven(r.first, r.fresh), doubt = suspects.includes(r);
+      if (group !== 'stick' && !doubt && r.first.a + r.first.b < 3) { quiet++; continue; }
       const vo = mean(r.old, 'speed'), vn = mean(r.new, 'speed'), lag = group === 'stick' ? `, hips ${(mean(r.old, 'lag') * 57.3).toFixed(0)}° → ${(mean(r.new, 'lag') * 57.3).toFixed(0)}° off the stick` : '';
-      line(/^\d+$/.test(r.name) ? 'situation ' + r.name : r.name, r.old, r.new, r.p, (vo ? `${vo.toFixed(2)} → ${vn.toFixed(2)} m/s${lag} ` : '') + say + (r.first ? ` (first ${r.first}, so more runs)` : ''));
+      line(/^\d+$/.test(r.name) ? 'situation ' + r.name : r.name, r.first, (vo ? `${vo.toFixed(2)} → ${vn.toFixed(2)} m/s${lag} ` : '') + (doubt ? '← looks worse' : ''));
+      if (r.fresh) line('  again, fresh seeds', r.fresh, proven ? '← WORSE' : '← not proven');
       if (vo && vn < vo * 0.9) notes.push(`${LABEL[group]}, ${r.name}: ${pct(1 - vn / vo)} slower. Slow is safe, so fewer falls there may be no gain`);
-      if (say.includes('WORSE')) no.push(`${LABEL[group]}, ${r.name}: ${count(r.old)} → ${count(r.new)} falls of ${r.old.length}, p ${r.p.toFixed(3)}`); else if (say) maybe.push(`${r.name} ${count(r.old)} → ${count(r.new)} of ${r.old.length} (p ${r.p.toFixed(2)})`);
+      if (proven) no.push(`${LABEL[group]}, ${r.name}: ${say(r.first)}; on fresh seeds ${say(r.fresh)}`); else if (doubt) maybe.push(`${r.name} (${say(add(r.first, r.fresh ?? { a: 0, n: 0, b: 0, m: 0 }))})`);
     }
     if (quiet) console.log(`  ${quiet} more with hardly a fall in either`);
     if (R.length > 1) { // many small losses that no single pattern can prove
-      const bad = p < SUREALL && worse({ old: o, new: n }); line('together', o, n, p, bad ? '← WORSE' : '');
-      if (bad) no.push(`${LABEL[group]} together: ${count(o)} → ${count(n)} falls of ${o.length}, p ${p.toFixed(3)}`);
+      const all = sum(group).reduce(add), bad = sumIsWorse(sum(group)); line('together', all, bad ? '← WORSE' : '');
+      if (bad) no.push(`${LABEL[group]} together: ${say(all)}`);
     }
     if (group === 'obstacles' || group === 'yard') console.log(`  steady hand: on ${pct(mean(o, 'hand'))} → ${pct(mean(n, 'hand'))} of the time, force ${pct(mean(o, 'force'))} → ${pct(mean(n, 'force'))} of his weight · never got there: ${o.filter((r) => r.stuck).length} → ${n.filter((r) => r.stuck).length}`);
   }
-  const o = rows.flatMap((r) => r.old), n = rows.flatMap((r) => r.new), more = rows.reduce((s, r) => s + count(r.new) / r.new.length - count(r.old) / r.old.length, 0) / rows.length * 100;   // every pattern counts the same, also those with extra runs
-  const p = fisher(count(o), o.length, count(n), n.length); console.log(`\nAll together: ${count(o)} → ${count(n)} falls of ${o.length} runs, ${more >= 0 ? '+' : ''}${more.toFixed(1)} in 100, p ${p.toFixed(2)}`);
-  if (more > MOST) no.push(`all together ${more.toFixed(1)} more falls in 100 runs (${MOST} allowed)`); else if (worse({ old: o, new: n }) && p < SUREALL) no.push(`all together: ${count(o)} → ${count(n)} falls of ${o.length}, p ${p.toFixed(3)}. Many small losses`);
+  const o = rows.flatMap((r) => r.old), n = rows.flatMap((r) => r.new), all = sum().reduce(add), more = extraFalls(sum());
+  console.log(`\nAll together: ${say(all)}, ${more >= 0 ? '+' : ''}${more.toFixed(1)} in 100`);
+  if (more > MOST) no.push(`all together ${more.toFixed(1)} more falls in 100 runs (${MOST} allowed)`); else if (sumIsWorse(sum())) no.push(`all together: ${say(all)}. Many small losses`);
   const froze = n.filter((r) => r.froze).length, frozeOld = o.filter((r) => r.froze).length; if (froze || frozeOld) console.log(`Frozen bodies (counted as falls): ${frozeOld} → ${froze}`);
   const crashed = n.filter((r) => r.crash); if (crashed.length) no.push(`${crashed.length} runs crashed: ${crashed[0].crash}`);
   const same = rows.every((r) => { const key = (l) => [...l].sort((a, b) => a.seed - b.seed).map((x) => [x.fell, x.time, x.speed, x.lag].join()).join('|'); return key(r.old) === key(r.new); }); if (same) console.log('Every single run ended exactly alike: the change does not touch the motion.');
@@ -151,9 +164,10 @@ async function main() {
   if (notes.length) console.log('\nLook at this too:\n  ' + notes.join('\n  '));
   console.log(`\n${'─'.repeat(70)}`);
   if (no.length) console.log(`VERDICT: NO.\n  ${no.join('\n  ')}`);
-  else console.log(`VERDICT: ${quick ? 'NOTHING BAD SEEN. A quick look only: run the full gate before a merge.' : 'YES. No pattern is proven worse.'}`);
+  else console.log(quick ? 'VERDICT: NO ANSWER YET. Nothing bad seen, but a quick look misses too much to say yes. Run the full gate before a merge.' : 'VERDICT: YES. Nothing is proven worse.');
   if (maybe.length) console.log(`  Not proven either way: ${maybe.join(', ')}`);
   console.log(`  ${since()}`);
-  process.exitCode = no.length ? 1 : 0;
+  mkdirSync(join(ROOT, 'out'), { recursive: true }); writeFileSync(join(ROOT, 'out', quick ? 'gate-quick.json' : 'gate.json'), JSON.stringify(rows.map((r) => ({ group: r.group, name: r.name, ...r.first }))));   // for gate-odds.mjs
+  process.exitCode = no.length ? 1 : quick ? 3 : 0;
 }
-if (process.argv[1].endsWith('gate.mjs')) await main();
+if (process.argv[1].endsWith('/gate.mjs')) await main();

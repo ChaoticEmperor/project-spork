@@ -1,4 +1,4 @@
-import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js';
+import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js';
 const which = process.argv[2] ?? 'all'; const P = Math.PI;
 const scenario = (...a) => { const r = play(...a); if (r.fell !== null) process.exitCode = 1; return r; }, check = (ok, name, note) => { console.log((ok ? 'ok  ' : 'FAIL') + ` ${name.padEnd(26)} ${note}`); if (!ok) process.exitCode = 1; };
 const push = (s, x, z) => s.brain.push({ x, y: 0, z });
@@ -37,6 +37,21 @@ if (/all|touch/.test(which)) {
   const two = (gap) => { const s = makeSim(), o = new Character(RAPIER, s.world, new Vector3(0, 0.002, gap), P, GROUPS.partner), S = s.brain.skills.shove; const go2 = (sec, each) => run(s, sec, { onTick: () => { o.tick(); o.events.length = 0; each?.(); } }); go2(0.5); return { s, o, S, go2 }; };
   { const { s, o, S, go2 } = two(1.0), can = S.canReach(o); S.start(o); go2(1); check(!can && S.pushed === 0 && o.mode === 'stand', 'shove: out of reach', `no button, ${S.pushed.toFixed(0)} N·s, he ${o.mode}s`); s.world.free(); }
   { const { s, o, S, go2 } = two(0.6), can = S.canReach(o); let down = false; S.start(o); go2(1.6, () => { down ||= o.mode === 'fall'; }); check(can && S.pushed > 40 && down, 'shove: near by', `${S.pushed.toFixed(0)} N·s, he ${down ? 'falls' : 'stays up'}`); s.world.free(); }
+  { // walk up to him, bump into him, let go of the stick, wait a second, press. When the button offers it, he must really feel it
+    let offered = 0, weak = 0, down = 0;
+    for (let k = 0; k < 8; k++) {
+      const s = makeSim(), b = s.brain, him = new Partner(RAPIER, s.world, [0.04 * (k % 5 - 2), 0, 3 + 0.05 * (k % 6)], P), S = b.skills.shove; let stop = 0, pressed = false, fell = false;
+      run(s, 7, { onTick: (t) => {
+        if (!stop && him.body.chest.p.distanceTo(b.chest.p) < 0.9) stop = t;
+        go(b.input, !stop && t > 0.4 ? 1.35 : 0, 0);
+        if (!pressed && stop && t >= stop + 1 && S.canReach(him.body)) { pressed = true; offered++; S.start(him.body); }
+        him.tick(b); him.body.events.length = b.events.length = 0; if (pressed) fell ||= him.body.mode === 'fall';
+      } });
+      if (pressed && S.pushed < 15) weak++; if (fell) down++;
+      s.world.free();
+    }
+    check(offered >= 4 && !weak && down >= 2, 'shove: walk up, wait', `${offered} shoves, ${weak} of them hardly felt, he falls ${down} times`);
+  }
   { // the steady hand lets go when he falls, and the bar on the screen goes with it
     const s = makeSim(); s.brain.support.amount = 0.8; run(s, 1); const before = s.brain.support.level; s.brain.skills.fall.start(); run(s, 0.05); const after = s.brain.support.level; check(before > 0.5 && after === 0, 'steady hand lets go', `bar ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}% in a fall`); s.world.free(); }
 }

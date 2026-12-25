@@ -276,10 +276,11 @@ export class Shove {
     const { b } = this;
     if (!other || other.mode === 'fall' || (b.mode !== 'stand' && b.mode !== 'walk')) return false;
     const d = v1.copy(other.chest.p).sub(b.chest.p), high = abs(d.y), r = d.setY(0).length();
-    return r < this.reach && high < 0.3 && d.dot(b.fwd) > r * 0.8;
+    const away = v2.copy(other.balance.vel).sub(b.balance.vel).dot(d) / max(r, 0.01);                // is he on his way out of reach (m/s)?
+    return r + max(0, away) * SHOVE.soon < this.reach && high < 0.3 && d.dot(b.fwd) > r * 0.8;
   }
 
-  start(other) { if (!this.other) { this.other = other; this.t = 0; this.since = -1; this.pushed = 0; } }
+  start(other) { if (!this.other) { this.other = other; this.t = 0; this.hit = false; this.pushed = 0; for (const h of this.hands) h.pressed = 0; } }
 
   tick() {
     const { b, other } = this, E = b.muscles.effort;
@@ -289,37 +290,36 @@ export class Shove {
     if (this.t > SHOVE.over || b.mode === 'fall' || b.mode === 'jump' || b.mode === 'vault') { this.other = null; return; }
     const C = other.chest, dir = v4.copy(C.p).sub(b.chest.p).setY(0).normalize();
     b.over.lean = SHOVE.lean; b.over.kp = 160; b.over.kd = 26; b.over.cap = 120;
-    const out = smooth((this.t - 0.08) / 0.16);                              // elbows back, then straight
+    const out = smooth((this.t - SHOVE.wind) / SHOVE.throw);                 // elbows back, then straight
     b.over.arms = (A, Q) => {
-      v2.copy(C.p).addScaledVector(dir, lerp(-0.42, 0.05, out)).addScaledVector(b.left, A.side * 0.12); v2.y = C.p.y + 0.04;
-      Q.reach(A, v2, v3.copy(b.left).multiplyScalar(A.side * 0.7).addScaledVector(UP, -0.7), 420, 40); return true;
+      v2.copy(C.p).addScaledVector(dir, lerp(-0.42, SHOVE.through, out)).addScaledVector(b.left, A.side * 0.12); v2.y = C.p.y + 0.04;
+      Q.reach(A, v2, v3.copy(b.left).multiplyScalar(A.side * 0.7).addScaledVector(UP, -0.7), SHOVE.arm, 2 * sqrt(SHOVE.arm)); return true;
     };
-    if (this.t < 0.12) return;                                               // still winding up
-    if (this.since >= 0) this.since += dt;                                   // time since the first touch: the push swells fast and fades slowly, because he is soon out of reach
+    // Step in, as anybody does: he gives way, and arms alone are soon too short. This only tells the legs how fast to walk
+    if (this.t < SHOVE.follow) b.speed = max(b.speed, clamp(other.balance.vel.dot(dir) + SHOVE.step, 0, SHOVE.stepMost));
+    if (this.t < SHOVE.wind) return;                                         // still winding up
     for (const hand of this.hands) {
-      const part = this.#touched(hand, other, this.at); if (!part) continue;
-      if (this.since < 0) { this.since = 0; other.alert = 0.4; b.events.push({ type: 'shove' }); }
-      if (this.since > SHOVE.time) return;
-      const f = this.f.copy(dir).multiplyScalar(this.force * sin(PI * sqrt(this.since / SHOVE.time))); f.y = f.length() * 0.12;
+      if (!this.#touched(hand, other, this.at)) continue;
+      if (!this.hit) { this.hit = true; other.alert = 0.4; b.events.push({ type: 'shove' }); }
+      const spent = hand.pressed / SHOVE.time; hand.pressed += dt; if (spent >= 1) continue;
+      const f = this.f.copy(dir).multiplyScalar(this.force * sin(PI * sqrt(spent))); f.y = f.length() * 0.12;
       this.pushed += f.length() * dt;
-      part.body.applyImpulseAtPoint(v1.copy(f).multiplyScalar(dt), this.at, true);
+      C.body.applyImpulseAtPoint(v1.copy(f).multiplyScalar(dt), this.at, true);
       // The arm hands the push on to the shoulder. Same line, opposite sign, so the two of them together gain nothing
       b.chest.body.applyImpulseAtPoint(v1.negate(), this.at, true);
       E.F.sub(f); E.M.sub(v2.copy(this.at).sub(b.balance.com).cross(f));
     }
   }
 
-  // Which part of him does this hand press on, and where? The hand is the lower half of the forearm box.
+  // Does this hand press on his chest, and where? The hand is the lower half of the forearm box. Pushing his hips or
+  // his arms does not count: that would use up the push without tipping him over.
   // Rapier also lists boxes that are only near each other; those have no contact points for the solver.
   #touched(hand, other, at) {
-    const { world, parts } = other.rig; let found = null;
-    world.contactPairsWith(hand.collider, (c) => {
-      const part = found ? null : parts.find((p) => p.collider.handle === c.handle); if (!part) return;
-      world.contactPair(hand.collider, c, (m) => {
-        if (found || !m.numSolverContacts()) return;
-        const p = m.solverContactPoint(0); at.set(p.x, p.y, p.z);
-        if (v2.copy(at).sub(hand.p).applyQuaternion(q1.copy(hand.q).conjugate()).y < 0) found = part;
-      });
+    let found = false;
+    other.rig.world.contactPair(hand.collider, other.chest.collider, (m) => {
+      if (found || !m.numSolverContacts()) return;
+      const p = m.solverContactPoint(0); at.set(p.x, p.y, p.z);
+      found = v2.copy(at).sub(hand.p).applyQuaternion(q1.copy(hand.q).conjugate()).y < 0;
     });
     return found;
   }
