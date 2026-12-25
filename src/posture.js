@@ -25,11 +25,11 @@ export class Posture {
   drive(over) {
     const { b, n } = this, T = b.muscles.targets, now = b.gait.now, G = b.gait.G;
     const moving = b.mode === 'walk' ? clamp(b.speed / 1.2, 0, 1) : 0;
-    const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
+    const beat = 2 * PI * (b.gait.phase + (G.twistLead ?? 0)), c = cos(beat);                   // +1 when the left foot lands, −1 when the right does
     const twist = b.aim ? 0.3 : 1;
     const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
+    const slope = -moving * sin(beat) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
     this.breath += b.dt * 1.6;
 
     // lean into speed changes and turns
@@ -88,7 +88,7 @@ export class Posture {
     // stumbling? spread the arms like a tightrope walker
     const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
     const pitch = -(now.arm * 0.75 * swing) + G.armBack;
-    this.arm(A, lerp(pitch, -0.3, wobble), lerp(G.armOut, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
+    this.arm(A, lerp(pitch, -0.3, wobble), lerp(now.out ?? G.armOut, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
     const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);

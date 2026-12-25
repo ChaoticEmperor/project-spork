@@ -126,7 +126,7 @@ export class View {
   // An action that wants its own fingers sets `ch.hands = { L: { close }, R: { close } }` (0 open … 1 fist, or five numbers).
   #pose(person, dt) {
     const { ch, feel: F } = person, H = BONES.hand, v = ch.balance.vel, fast = Math.min(1, Math.hypot(v.x, v.z) / 4.8), catching = ch.mode === 'fall' || ch.mode === 'vault', aim = !!ch.aim && ch.mode !== 'fall';
-    const loose = catching ? H.open : THREE.MathUtils.lerp(H.rest, H.run, Math.min(1, fast * 1.5));
+    const mix = THREE.MathUtils.lerp, loose = catching ? H.open : mix(mix(H.rest, H.run, Math.min(1, fast * 1.5)), H.fist, ch.gait.running ? THREE.MathUtils.smoothstep(fast * 4.8, H.fistFrom[0], H.fistFrom[1]) : 0);
     F.effort = ch.mode === 'fall' ? 0.6 : fast; F.gaze = aim ? null : ch.gaze;
     F.close.L = ch.hands?.L?.close ?? (aim ? H.steady : loose); F.close.R = ch.hands?.R?.close ?? (aim ? H.gun : loose);
     ch.gait.legs.forEach((L, i) => {
