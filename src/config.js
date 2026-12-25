@@ -200,7 +200,7 @@ export const LEAP = {
 
 // Jumping from standing: drop into the knees, throw the arms back, and let the push grow out of the drop. One leg leads in the air and lands in front.
 export const JUMP = {
-  drop: 9.5, dropRate: 160,                      // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely), and how suddenly (m/s³)
+  drop: 8, dropRate: 160,                        // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely, but then a foot with no weight on it can slide under him), and how suddenly (m/s³)
   turn: 0.78, high: 1.0,                       // lowest hip height of the dip, and the height at which he leaves the floor (m)
   dipLean: 0.85, dipHips: 0.55, pushLean: 0.0, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
   airLean: 0.42, airHips: -0.5,                // in the air the chest curls forward and the hips tuck under it
