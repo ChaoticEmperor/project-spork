@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, FLOOR } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -18,6 +18,7 @@ import { Balance } from './balance.js';
 import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
 import { Posture } from './posture.js';
+import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
 import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
@@ -37,6 +38,7 @@ export class Character {
     // the player's wishes
     this.input = { move: new Vector3(), heading, strafe: false, crouch: false, jump: false, aim: null };
 
+    this.careful = false;                // extra solver passes switched on? (see tick)
     this.mode = 'stand';                 // stand | walk | jump | vault | fall
     this.time = 0; this.standTime = 0;
     this.heading = heading; this.headingRate = 0;
@@ -51,6 +53,7 @@ export class Character {
     this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; this.stepped = 0; // what the ground ahead looks like
 
     this.gait = new Gait(this);
+    this.rest = new Rest(this, 1 + abs(position.x * 131 + position.z * 71)); // how he stands about when nobody wants anything
     this.posture = new Posture(this);
     this.support = new HipSupport(this); // optional external help, 0 by default
     this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
@@ -73,6 +76,9 @@ export class Character {
 
     this.#steer();
     this.#decide();
+    this.rest.tick();
+    // Standing for seconds needs a more careful solver than walking: with 6 passes the soles creep outward until he has to take a step he never wanted.
+    if (this.careful !== (this.mode === 'stand')) { this.careful = !this.careful; this.pelvis.body.setAdditionalSolverIterations(this.careful ? STAND.passes : 0); }
     if (this.mode === 'stand') gait.stand();
     else if (this.mode === 'walk') { gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
     else this.skills[this.mode].tick();
@@ -186,9 +192,9 @@ export class Character {
       this.standTime += this.dt;
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
       const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = abs(d.dot(this.fwd));
-      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16, twisted = gait.footTwist() > 0.45;
-      if (this.speed > 0.08 || balance.margin < 0.012 || (this.standTime > 0.5 && awkward) || (this.standTime > 0.1 && twisted)) {
-        this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
+      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.36, twisted = gait.footTwist() > 0.45;
+      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : 0.012) || (this.standTime > 0.5 && awkward) || (this.standTime > 0.1 && twisted)) {
+        this.rest.step = null; this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {
       gait.clock();
