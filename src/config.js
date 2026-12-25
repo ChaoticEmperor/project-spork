@@ -290,7 +290,7 @@ export const RUN = {
   stopSwing: [0.36, 0.42],                      // time a leg gets to swing through from then on (s). Too little out of a sprint and the foot lands beside the other one, and he pitches over it
   stopStay: 0.17, stopDeep: [0.08, 0.08, 0.12], // …this much further (m) when he lands hard: judged by how low his hips will be this soon after (s), beyond so much (m), fully after so much more (m)
   stopEarlyPush: 1,                             // 1 = most of the push comes early in the stance, while the foot is still far ahead; 0 = evenly, as in a run
-  stopSink: 0.02, stopLean: 0.05,               // per m/s² of braking: hips lower (m), chest further back (rad)
+  stopSink: 0.02, stopLean: 0.1,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, stopWalk: 1.6, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed (stopWalk: when he brakes), run only above that one; how fast the hips come up to walking height (m/s)
