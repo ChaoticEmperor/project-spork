@@ -934,7 +934,7 @@ export class Gait {
     const next = v2.copy(P.p).addScaledVector(P.v, dt);
     const goal = v4.copy(P.p);
     // A spring falls behind a leg that has to speed up or stop hard: by acceleration ÷ stiffness, 10 cm here. Braking, that much overshoot kicked the foot up in front of him
-    if ((this.halt > 0 || this.ending) && L.state === 'swing') { goal.addScaledVector(P.a, G.stopLead / G.legKp); next.addScaledVector(P.a, G.stopLead / G.legKp); }
+    if (this.halt > 0 && L.state === 'swing') { goal.addScaledVector(P.a, 1 / G.legKp); next.addScaledVector(P.a, 1 / G.legKp); }
     if (!this.running && L.state === 'swing' && !(b.rough > 0)) { this.#inReach(hip, goal); this.#inReach(hip2, next); }
     twoBone(hip, goal, b.fwd, THIGH, SHIN, L.ik); twoBone(hip2, next, b.fwd, THIGH, SHIN, L.ik2);
     const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
