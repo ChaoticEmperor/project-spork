@@ -13,13 +13,15 @@ static/assets/human/variations), released as CC0. Nothing here is an animation. 
   4. packs it: position, normal, up to 4 bones per point, which paint it gets, and the list of bones.
 src/bones.js works out where the bones are while you play.
 """
-import base64, io, json, struct, sys
+import base64, io, json, re, struct, sys
 import numpy as np
 from PIL import Image
 
 FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb']
 PARTS = ['pelvis', 'abdomen', 'chest', 'head', 'upperArmL', 'forearmL', 'upperArmR', 'forearmR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR']  # order of PARTS in src/config.js
-SHOULDER_X, HAND, FOREARM = 0.215, 0.86, 0.250   # where the shoulder ball sits (the physics joint is at 0.245), hand size, elbow to wrist (m)
+# The drawn shoulder ball stays exactly where the model has it. Moved to where the old physics joint was, the chest looked thick and hunched.
+HAND = 1.0                                                                          # hand size
+JOINT = {m[0]: [float(x) for x in m[1].split(',')] for m in re.findall(r"name: '(\w+)'[^\n]*?joint: \[([^\]]+)\]", open('src/config.js').read())}   # the physics joints
 HOLE, SOFT = 0.45, 6                                                                 # the sleeve starts where the skin follows the arm by this much
 
 raw = open(sys.argv[1], 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; J = json.loads(raw[20:20 + n]); B = raw[28 + n:]
@@ -52,16 +54,16 @@ def segment(a, b, A_, B_, thick=1.0):
 
 T = {}
 for nm in name: T[nm] = np.eye(4)
-wide = SHOULDER_X / at['upperarm_l'][0]
+fore = np.linalg.norm(at['hand_l'] - at['lowerarm_l'])                              # elbow to wrist, as long as in the model
 for s, k in (('l', 1), ('r', -1)):
     hip, knee, ankle = [k * .095, .940, 0], [k * .095, .510, 0], [k * .095, .090, 0]
     T['thigh_' + s] = segment(at['thigh_' + s], at['calf_' + s], hip, knee); T['calf_' + s] = segment(at['calf_' + s], at['foot_' + s], knee, ankle)
     F = np.eye(4); F[:3, :3] = np.diag([1, .97, .84]); F[:3, 3] = np.array(ankle) - F[:3, :3] @ at['foot_' + s]                    # the physics foot is a little shorter
     for b in ('foot_', 'ball_', 'ball_leaf_'): T[b + s] = F
-    sh, el, wr = np.array([k * SHOULDER_X, 1.474, 0]), np.array([k * (SHOULDER_X + .012), 1.210, 0]), np.array([k * (SHOULDER_X + .012), 1.210 - FOREARM, .006])
+    sh, el = at['upperarm_' + s], np.array(JOINT['forearm' + s.upper()]); wr = el + [0, -fore, 0]                                  # drawn shoulder → physics elbow, forearm straight down
     T['upperarm_' + s] = segment(at['upperarm_' + s], at['lowerarm_' + s], sh, el); T['lowerarm_' + s] = segment(at['lowerarm_' + s], at['hand_' + s], el, wr, .97)
     H = segment(at['hand_' + s], at['middle_01_' + s], wr, wr + np.array([0, -np.linalg.norm(at['middle_01_' + s] - at['hand_' + s]) * HAND, .0]), HAND)
-    T['hand_' + s] = H; T['clavicle_' + s] = move([k * (SHOULDER_X - .174), .026, .035])
+    T['hand_' + s] = H
     for f in FINGERS:                                                     # fingers stay straight here, src/bones.js bends them
         for i in ('01', '02', '03', '04_leaf'): T[f'{f}_{i}_{s}'] = H
 P0, N0 = P, N                                                             # the T-pose is what gets saved; the standing shape is only needed below, for the paint
