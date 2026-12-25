@@ -494,7 +494,7 @@ export const ACT = {
 //   lean, bow: chest and hips further forward (rad)    weight: 0 = all on the rear foot, 1 = on the front one    ahead, in: weight this far in front of the ankles, and to the inside of the loaded one (m)    high: hip height (m)    brisk: the weight may move this many times faster than usual, for a step in which he lets himself fall forward
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). down: true → and stands there
 //   again: repeat so often, every: … s. `to` may then hold two points to go back and forth between
-// close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so (over: his weight is over that foot, inside: his fall is this far inside his soles, m), at most so long (s)    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks
+// close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so (over: his weight is over that foot, inside: his fall is this far inside his soles, m), at most so long (s)    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks    turning: he takes his arms down for a sharper turn than this (rad): with both of them up high he fell in it
 export const ACTIONS = {
   // Measured on the clip (compare/tools/moves.json): hand 0.32 ahead of the shoulder and level with it after 0.8 s, 4 waves of 0.68 s, 10 cm to each side
   wave: { walking: true, firm: 0.5, close: 0.04, goals: [
@@ -510,7 +510,7 @@ export const ACTIONS = {
     { hand: 'both', from: 3.32, by: 4.1, free: true },
   ] },
   // Both fists above the shoulders, stretched up again and again. Slower than the clip, whose balance point leaves the soles
-  cheer: { walking: true, firm: 0.6, close: 0.9, look: [4, 2.6], goals: [
+  cheer: { walking: true, turning: 0.7, firm: 0.6, close: 0.9, look: [4, 2.6], goals: [
     { hand: 'both', from: 0, by: 0.55, to: [0.42, 0.28, 0.16], elbow: [0.9, -0.3, -0.3] },
     { hand: 'both', from: 0.55, by: 0.83, again: 7, to: [[0.36, 0.50, 0.13], [0.41, 0.36, 0.17]], elbow: [0.9, -0.3, -0.3] },
     { hand: 'both', from: 2.79, by: 3.7, free: true },

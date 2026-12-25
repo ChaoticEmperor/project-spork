@@ -138,6 +138,7 @@ export class Actions {
   #broken() {
     const { b } = this, A = ACTIONS[this.name], I = b.input;
     if (I.jump || I.crouch || b.aim || b.alert > 0 || b.mode === 'jump' || b.mode === 'vault' || b.gait.running) return true;
+    if (A.turning !== undefined && b.turnLeft > A.turning) return true;
     if (!A.walking && (I.move.lengthSq() > 0.0025 || abs(b.turnLeft) > 0.3)) return true;
     return b.trouble > ACT.trouble || !A.walking && b.mode !== 'stand' || !!this.stance && this.lost;
   }
