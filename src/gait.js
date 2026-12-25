@@ -356,7 +356,8 @@ export class Gait {
       const wrapped = ph < now.duty;
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
-      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < 0.7) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < 0.7) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
@@ -927,7 +928,9 @@ export class Gait {
     if (this.running) { // a runner's foot hangs from the shin, toes trailing. Only for the landing does it turn level
       v4.set(0, -1, 0).applyQuaternion(L.shin.q);
       const k = min(1, max(this.boost, L.push)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
-      const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
+      // …but never so steep that the toes brush the floor. Hips low from braking, that is what tripped him
+      const high = L.ankle.y - max(L.floorY, L.target.y - L.landY) - G.toeRoom, steepest = asin(clamp(high / hypot(0.2, ANKLE_H), -1, 1)) - atan2(ANKLE_H, 0.2);
+      const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax, max(0, steepest));
       pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - from) / (till - from)));
     }
     this.#turnFoot(L, L.caught > 0 ? 0 : pitch, tr, Tst);
