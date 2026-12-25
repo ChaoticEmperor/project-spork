@@ -163,7 +163,8 @@ export class Character {
       this.wish = wish;
       // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
       const free = this.gait.running ? 0 : clamp((WALK.stepOff[1] - v) / 0.4, 0, 1) * smooth((abs(e) - WALK.stepOff[2]) / 0.6);
-      wish *= max(clamp(1.25 - abs(e) * 0.75, 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
+      // (running through a bend he keeps most of his speed: slowing right down and speeding up again made him swap between walk and run all the way round a circle, until he tripped)
+      wish *= max(clamp(1.25 - abs(e) * 0.75, this.gait.running && abs(e) < RUN.bendTill ? RUN.bendKeep : 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
       wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
       this.braking = this.gait.running && this.wish < RUN.stopBelow;
