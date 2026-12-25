@@ -126,7 +126,7 @@ export class Jump {
   #absorb() {
     const { b } = this, { gait, muscles, over } = b, acc = muscles.wantAcc, J = JUMP, v = b.pelvis.v.y;
     const end = b.crouch > 0.5 ? gait.now.h : WALK.stand;
-    gait.stand(J.settle, end); acc.x *= J.firm; acc.z *= J.firm; muscles.weights.Mtilt = J.tilt;      // staying over his feet comes first: throwing the chest forward pushes him back over his heels
+    gait.stand(0.01, end);
     if (!this.low) {
       this.plan += this.brake * dt;                                        // one even brake from the first touch down to the lowest point
       acc.y = clamp(this.brake + 25 * (this.plan - v), -g * 0.8, J.brake);
