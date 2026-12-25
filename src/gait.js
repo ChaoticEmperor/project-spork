@@ -361,7 +361,7 @@ export class Gait {
       const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
       if (need > hurry) return min(need, 1 + this.G.legHurry);
     }
-    if (N.state === 'swing' && this.ending) return max(hurry, this.G.stopHurry);     // nothing brakes before that foot is down
+    if (N.state === 'swing' && this.ending) return max(hurry, this.G.stopHurry + clamp((v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side - 0.08) * 8, 0, 0.6));     // nothing brakes before that foot is down. All the more if he falls to its side: the longer it takes, the wider the step
     if (N.state === 'swing' && this.eager > 0) return max(hurry, lerp(1, this.G.goHurry, this.eager));
     if (hurry > 1.02 || v < 0.25) return hurry;
     if (N.state !== 'toeoff' || S.state !== 'stance' || v1.copy(S.ankle).sub(N.toe).dot(b.fwd) < 0.08) { this.waited = 0; return 1; }
@@ -494,6 +494,7 @@ export class Gait {
     const mid = v1.copy(foot(legs[1])).addScaledVector(span, w).addScaledVector(b.fwd, lerp(0.045, STAND.middle, k) + shift + k * STAND.sway * sin(t * 0.9)).addScaledVector(b.left, k * STAND.sway * sin(t * 0.63 + 1));
     // only just stopped: a few centimetres short of the middle will do for now, he settles into it at leisure. Hurrying on to the middle looks as if he could not stop
     if (this.settle > 0) { mid.addScaledVector(b.fwd, -clamp(v3.copy(mid).sub(com).dot(b.fwd), 0, STAND.short) * smooth(this.settle)); this.settle -= dt / STAND.settle; }
+    for (const L of legs) if (L.front >= SOLE.toe) L.front = this.settle > 0 ? STAND.toes : SOLE.toe;           // (stopping he uses his toes to the very tip)
     const acc = muscles.wantAcc, goX = k * rest.rate * span.x, goZ = k * rest.rate * span.z;
     // Down in a crouch he rests on the front foot and the toes of the other one. The rear heel comes up once his weight has settled over them, and stays up
     const R = legs[this.lead > 0 ? 1 : 0], F = legs[1 - R.i];
