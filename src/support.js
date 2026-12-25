@@ -48,8 +48,9 @@ export class HipSupport {
     this.push();
   }
 
-  // how much of the character is being carried by this hand right now, 0..1 (shown on screen)
-  get level() { return this.active ? clamp(max(this.now, this.force.length() / (this.b.rig.totalMass * g), this.torque.length() / 400), 0, 1) : 0; }
+  // how hard this hand really works right now, 0..1 (shown on screen): its force as a share of his weight, or its turning pull as a share of 400 N·m, whichever is more.
+  // Not how firmly it is ALLOWED to hold (`now`): on stairs that is 0.4, but it carries only 2% of him
+  get level() { return this.active ? clamp(max(this.force.length() / (this.b.rig.totalMass * g), this.torque.length() / 400), 0, 1) : 0; }
 
   // torque that turns the pelvis toward an orientation
   steer(target, kp, kd, limit, k = 1) {

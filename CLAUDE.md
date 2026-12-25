@@ -15,6 +15,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
+- `node test/stairs.mjs up|down|both <runs> <first seed> [shapes|yard|kerb|slant|run|stop|turn|one]` stairs: which foot on which stair, falls, lean, what the steady hand does
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
 - `test/page.py` drives the real page in headless Chrome
@@ -73,13 +74,21 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
+- On stairs (`climb.js`) the treads say where the feet go and the body follows, the other way round from walking. A foot in the air keeps its stair: a foothold that jumps to another one in mid-swing is never reached.
+- Coming to a stop, the last foot must land OUTSIDE of where his weight will be. At a fixed width he tipped over it sideways, and leaning forward made that far more frequent: it was never the lean itself.
+- With both soles flat, weight in the middle is no fall. A rule made for one foot ("too far to the side, lift now") threw him over out of a stand.
+- `startStepping` sets the mode to walk first. Code that asks `mode === 'stand'` to know where he comes from never sees it: pass it on.
+- What the eyes cannot read is not "no floor". Between two treads met at an angle they see nothing, and the path cut that corner and hung on the edge.
+- Toes right in front of the next stair: draw the foot back before it goes up, with room to spare, for a foot follows its path a little late.
+- Do not start climbing out of a stumble or half-way through a turn, and hand over to the ordinary walk early (`CLIMB.lost`), while its quick steps can still catch him.
+- Going down never plan the longest steps: they end on the edge.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
 
 ## Next
-- Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
-- Stairs and broken ground still borrow a steady hand (`support.roughHand` 0.75; 0.55 fell 8 times in 24 going down stairs, against 2). Smooth ramps need only 0.2 (`slopeHand`).
+- Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp at full stick, turning round half-way on stairs (about 1 in 9 falls), stairs of 25 cm tread going down. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
+- Steady hand: climbing stairs and kerbs (`climb.js`) allows it 0.4 (`support.climbHand`) and it carries about 2% of his weight. Bars, broken ground, and stairs he crosses with the ordinary walk (steeper than about 32° to his way, or after a stumble) still use `roughHand` 0.75. Smooth ramps need only 0.2 (`slopeHand`). The bar on the screen shows what the hand really does, not what it may do.
 - `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.
 - Longer, more human muscle delays with more `foresight`, then tiredness.
 - Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and the licence quoted on Epic's forum is Unreal-only.
