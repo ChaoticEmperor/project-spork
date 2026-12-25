@@ -42,7 +42,7 @@ export class Posture {
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
     // the relaxed lean belongs to walking FORWARD on good ground. Backwards or sideways he stays upright, on stairs and broken ground he straightens up
-    this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
+    this.care += ((b.rough > 0 && !b.gait.running && !b.gait.climb.active ? 1 : 0) - this.care) * 0.02;      // (climbing has its own lean)
     const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
     let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running && b.wanted < 0.1 ? lerp(G.leanBack, 0.03, b.crouch) : 0.03) * push + (moving ? 0 : lerp(0.008, STAND.breath, b.rest.k) * sin(this.breath));
     let bank = over.roll ?? (b.gait.running && moving ? clamp(-b.gait.side / 9.81, -0.4, 0.4) * RUN.bank : b.gait.running ? 0 : clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank);     // into the bend, as hard as the feet really push him round (+ = to the right)
