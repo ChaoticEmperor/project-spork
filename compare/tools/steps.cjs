@@ -16,7 +16,7 @@ P.begin('${m}',${more});const nudge=()=>P.hero.push(new V(${push[0]},0,${push[1]
 const r3=p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e4)/1e4),AT=${JSON.stringify(AT)},FACE=${JSON.stringify(FACE)};
 const flat=[0,1].map(()=>[]);for(let i=0;i<${FPS}*(A.look+(A.warm&&!A.ends?2:0));i++){__adv(1/${FPS},${FPS});const h=P.hero;if(P.falls>fell)break;
  const o={p:AT.map(n=>r3(v.copy(b(n).at).applyQuaternion(b(n).q).add(b(n).p))),f:FACE.map(n=>r3(v.set(0,0,1).applyQuaternion(new Q().copy(b(n).q)))),on:h.gait.legs.map(l=>l.touch?1:0)};
- const k={p:AT.map(n=>r3(v.setFromMatrixPosition(K.world[I(n)]))),f:FACE.map(n=>r3(v.set(0,0,1).transformDirection(new M().multiplyMatrices(K.world[I(n)],K.inverse[I(n)])))),on:K.feet().map(S=>Math.min(...S.map(p=>p.now.y))<.012?1:0)};
+ const k={p:AT.map(n=>r3(v.setFromMatrixPosition(K.world[I(n)]))),f:FACE.map(n=>r3(v.set(0,0,1).transformDirection(new M().multiplyMatrices(K.world[I(n)],K.inverse[I(n)])))),low:K.feet().map(S=>Math.min(...S.map(p=>p.now.y)))};
  R.push({t:P.time,o,k,st:h.gait.legs.map(l=>l.state[0]).join(''),com:r3(h.balance.com),hd:+h.heading.toFixed(3),mode:h.mode});}
 return {R,falls:P.falls-fell,A:{go:A.go??[0,1],warm:!!A.warm&&!A.ends,turn:A.turn??0,gait:!!A.gait,ask:A.ask??0}}})()`;
 
@@ -25,7 +25,8 @@ const clean=(on,n=4)=>{on=on.slice();for(let i=0;i<on.length;){let e=i;while(e<o
 function view(run,k){const [x,z]=run.A.go,turn=p=>[p[0]*x+p[2]*z,p[1],p[0]*z-p[2]*x],i=n=>AT.indexOf(n),R=run.R;
  const P={};for(const n of AT)P[n]=R.map(r=>turn(r[k].p[i(n)]));P.hip=R.map((_,t)=>P.thigh_l[t].map((a,q)=>(a+P.thigh_r[t][q])/2));
  const F={};FACE.forEach((n,j)=>{F[n]={down:R.map(r=>Math.asin(Math.max(-1,Math.min(1,-r[k].f[j][1])))*DEG),yaw:R.map(r=>Math.atan2(r[k].f[j][0],r[k].f[j][2]))};let a=F[n].yaw;for(let t=1;t<a.length;t++)a[t]=a[t-1]+wrap(a[t]-a[t-1]);F[n].yaw=a.map(x=>x*DEG)});
- const on=[0,1].map(f=>clean(R.map(r=>r[k].on[f]))),ev=[];on.forEach((a,f)=>{for(let t=1;t<a.length;t++)if(a[t]!==a[t-1])ev.push({t,time:R[t].t,f,down:!!a[t]})});ev.sort((a,b)=>a.t-b.t);return {P,F,on,ev,T:R.map(r=>r.t),R}}
+ const line=[0,1].map(f=>.012+Math.min(0,...R.map(r=>r[k].low?.[f]??0)));      // (some clips push a foot a little into the floor: count from its lowest point)
+ const on=[0,1].map(f=>clean(R.map(r=>r[k].low?+(r[k].low[f]<line[f]):r[k].on[f]))),ev=[];on.forEach((a,f)=>{for(let t=1;t<a.length;t++)if(a[t]!==a[t-1])ev.push({t,time:R[t].t,f,down:!!a[t]})});ev.sort((a,b)=>a.t-b.t);return {P,F,on,ev,T:R.map(r=>r.t),R}}
 
 function walk(run,k){const {P,F,on,ev,T}=view(run,k),n=T.length,foot=f=>P[f?'foot_r':'foot_l'],lands=ev.filter(e=>e.down),lifts=ev.filter(e=>!e.down),o={},put=(a,x)=>(o[a]??=[]).push(x),cm=100;
  const tm=mean(T),D=T.reduce((a,t)=>a+(t-tm)**2,0),line=q=>{const m=mean(P.hip.map(p=>p[q])),s=T.reduce((a,t,i)=>a+(t-tm)*(P.hip[i][q]-m),0)/D;return [m,s]},[m0,s0]=line(0),[m2,s2]=line(2),side=P.hip.map((p,i)=>p[2]-m2-s2*(T[i]-tm));
