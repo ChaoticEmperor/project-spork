@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 const ROOT = resolve(process.env.ROOT ?? new URL('..', import.meta.url).pathname), load = (f) => import(pathToFileURL(ROOT + f));
 const { makeSim, run, fallen, Vector3 } = await load('/test/harness.mjs'), { ACTIONS } = await load('/src/config.js');
 const { random } = await import('./situations.mjs');
+// (where he stands decides how he stands about, see rest.js. Never far out: 2 km from the middle the engine counts in tenths of millimetres, and he slides about)
 const [,, N = 48, which = 'all', where = 'all'] = process.argv, FROM = +(process.env.FROM ?? 1);
 const go = (b, v, h) => { b.input.heading = h; b.input.move.set(Math.sin(h) * v, 0, Math.cos(h) * v); };
 const shove = (b, R, size) => { const a = R() * 6.283, k = size * (0.6 + 0.4 * R()); b.push({ x: Math.sin(a) * k, y: 0, z: Math.cos(a) * k }); };
@@ -25,7 +26,7 @@ for (const name of which === 'all' ? Object.keys(ACTIONS) : which.split(',')) fo
   if (where !== 'all' && !where.split(',').some((w) => place.includes(w)) || P.only && name !== 'none' && !P.only(name)) continue;
   const fell = [], gave = [], never = [], hand = [], foot = [], ball = []; let froze = 0;
   for (let k = FROM; k < FROM + +N; k++) {
-    const R = random(k * 977 + name.length * 31), s = makeSim({ pos: [k * 0.37, 0.002, k * 0.21] }), b = s.brain, F = ['forearmL', 'forearmR'].map((n) => b.rig.byName[n]), was = [null, null], v = new Vector3(), m = {}; let down = false, left = false, h = 0, f = 0, out = 0;
+    const R = random(k * 977 + name.length * 31), s = makeSim({ pos: [(k % 40) * 0.37, 0.002, (k % 40) * 0.21] }), b = s.brain, F = ['forearmL', 'forearmR'].map((n) => b.rig.byName[n]), was = [null, null], v = new Vector3(), m = {}; let down = false, left = false, h = 0, f = 0, out = 0;
     run(s, 0.4); P.before(s, b, R);
     const watch = () => {
       const A = b.actions; if (fallen(s)) down = true; if (A.on && A.leaving) left = true; b.events.length = 0;
