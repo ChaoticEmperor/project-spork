@@ -37,8 +37,10 @@ export class Gait {
     this.gain = WALK.gain0;             // …and learned "ask for this much more speed than you want"
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
+    this.leftAt = 0;                    // height of the hips when a foot last left the ground (m)
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
+    this.brisk = 1;                     // running: 1 = short quick steps (a turn, a shove, the first steps), 0 = long bouncing ones
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
@@ -47,6 +49,7 @@ export class Gait {
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
     this.quick = 1; this.nominal = 1;   // …how much shorter this foot stands than usual (share), and that usual time (s)
     this.short = 0;                     // …how much lower than planned his hips are when he lands (m)
+    this.even = false; this.bigs = 0; this.twist = 0;    // running: may the legs swing in the big, folded way? Does the leg whose turn it is do so (0 to 1, eased)? And how far he had to turn lately (rad)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.fresh = false;                 // walking: the first step out of standing still
@@ -57,6 +60,7 @@ export class Gait {
       i, side: i ? -1 : 1,
       thigh: n['thigh' + s], shin: n['shin' + s], foot: n['foot' + s],
       state: 'stance',                  // stance | toeoff | swing
+      folds: false, did: false, was: 9, leg: null,  // running: swings in the big folded way, swing progress one tick ago, and the plan for that leg
       phase: 0, s: 0, u: 0, late: 0,    // stride phase, swing progress, heel-off progress, overdue landing time
       front: SOLE.toe, touch: false, air: 0, force: 0, floating: false,
       ankle: new Vector3(), floor: 0,
@@ -115,7 +119,7 @@ export class Gait {
     this.pace += (b.balance.vel.dot(b.fwd) - this.pace) * 0.03;
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
-    if (!this.running) this.#relax(v);
+    if (this.running) this.#brisk(); else { this.#relax(v); this.brisk = 1; }
     const c = b.crouch; this.#wantsToGo();
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
@@ -134,6 +138,13 @@ export class Gait {
       const air = this.airStep;
       if ((this.halt > 0 || abs(this.side) > G.sideFrom) && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
     } else this.boost = this.back = this.halt = this.side = this.out = this.recent = this.airStep.step = 0;
+    // The big, folded swing is for running on. A jump, a vault, a crouch and braking need the foot somewhere else, and soon
+    this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0 || c > 0) && this.pace > G.foldFrom && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
+    this.twist = max(this.twist - RUN.twistCalm * dt, min(RUN.twistMost, abs(wrap(b.input.heading - b.heading))));
+    if (this.running) { // the leg that folds next (or folds now) decides on the lean: it is about to pitch the chest forward. In a sharp turn the lean comes back slowly, or the chest dives on while the feet go another way
+      const S = this.legs[0].phase < this.legs[1].phase ? this.legs[0] : this.legs[1];
+      this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, (this.even && this.twist < G.foldTurn ? G.foldLeanRate : G.foldEase) * dt); now.lean -= G.foldLean * this.bigs;
+    } else this.bigs = 0;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
     if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
@@ -146,6 +157,15 @@ export class Gait {
       .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 || b.wanted > RUN_FROM ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
     // turning while he is still setting off: the side step has to fit the speed he HAS, not the one he dreams of, or he steps far out and falls the other way
     if (!this.running && b.wish > RUN_FROM && !b.about) this.vCmd.addScaledVector(b.left, -max(0, b.vDes.dot(b.fwd) - max(0, b.balance.vel.dot(b.fwd))) * sin(b.headingRate * now.step * 1.5));
+  }
+
+  // Running with a long flying bounce (0) or with short, quick steps close to the ground (1)? In the air nobody can push himself round a corner or
+  // catch a shove. So he bounces only while he runs straight on, and is quick on his feet as soon as something is up.
+  #brisk() {
+    const { b, G, now } = this, slide = abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left));
+    const hard = b.alert > 0 || b.braking || b.rough > 0 || b.skills.vault.pending || this.leap || this.flying ? 1 : clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1);
+    this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
+    now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk);
   }
 
   // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit.
@@ -163,8 +183,9 @@ export class Gait {
   // Speeding up takes a push from behind: over a whole step the foot has to stand (push ÷ g × height) further back than usual.
   // But the leg is only so long. So the further back, the shorter it may stand, and the quicker the feet have to follow each other.
   #speedUp() {
-    const { G, now, b } = this, go = b.balance.vel.dot(b.fwd);
-    const want = this.leap || this.flying ? 0 : clamp(G.pushGain * (b.vDes.dot(b.fwd) - go), 0, G.pushMost * clamp((G.pushTill - go) / 0.5, 0, 1));
+    const { G, now, b } = this, real = b.balance.vel.dot(b.fwd), go = lerp(max(real, this.pace), real, this.brisk);
+    // (every step slows him down a little as he lands and speeds him up again as he leaves. That is no reason to hurry, or the steps get short and flat. So: his average speed counts too)
+    const want = this.leap || this.flying ? 0 : clamp(G.pushGain * (b.vDes.dot(b.fwd) - go - G.pushFrom), 0, G.pushMost * clamp((G.pushTill - go) / 0.5, 0, 1));
     this.boost += clamp(want - this.boost, -G.pushRate * dt, G.pushRate * dt);
     this.back = this.boost / g * b.balance.com.y;
     now.h -= G.pushSink * this.boost;
@@ -214,8 +235,10 @@ export class Gait {
     const { G, b } = this, v = max(1, b.balance.vel.dot(b.fwd)), gone = v1.copy(b.balance.com).sub(L.ankle).dot(b.fwd), a = this.boost;
     const t = max(0.05, G.pushReach - gone) * 2 / (v + sqrt(v * v + 2 * a * max(0.05, G.pushReach - gone)));
     if (this.halt > 0) { // braking: gone before the body is far past it
-      const d = max(0.05, G.stopReach - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
-      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1), min(1, this.halt)); return;
+      // (Dropped onto this foot from high up? His knees give way deep, and lifting it early would leave him sitting in the air. So it stands until he has caught himself. Not when he also throws himself round: there the next foot has to come at once)
+      const deep = clamp((this.now.h - b.pelvisY - b.pelvis.v.y * G.stopDeep[0] - G.stopDeep[1]) / G.stopDeep[2], 0, 1) * clamp(1.5 - abs(this.side), 0, 1);
+      const d = max(0.05, G.stopReach + G.stopStay * deep - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
+      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
     this.quick = lerp(1, clamp(t / this.nominal, G.pushQuick, 1), min(1, a));
@@ -297,7 +320,7 @@ export class Gait {
   // Drop back into the running cycle while airborne (after a vault): the foremost foot will land first.
   resumeInAir() {
     const { legs, b } = this;
-    this.running = true; this.leap = null; b.mode = 'walk'; this.pick();
+    this.running = true; this.leap = null; this.landIn = this.leftAt = 9; b.mode = 'walk'; this.pick();
     const A = legs[0].ankle.dot(b.fwd) > legs[1].ankle.dot(b.fwd) ? legs[0] : legs[1], d = this.now.duty;
     this.phase = frac(d + 0.8 * (1 - d) + (A.i ? 0.5 : 0));
     for (const L of legs) {
@@ -331,9 +354,11 @@ export class Gait {
     else if (flight) {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
-      const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h + this.short * min(1, this.boost), vy = b.pelvis.v.y;
+      // Left the ground lower than planned? Then he also lands lower: he never gets up there. Told "you should be down already", the leg shot forward, stopped in the air and stood under him instead of ahead of him
+      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap || b.skills.vault.pending ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower * clamp((this.pace - RUN.landFast) / 0.6, 0, 1)));
+      const drop = b.pelvis.p.y - floor - low + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
-      this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom ? min(land, this.landIn - dt) : land);        // (braking, the hips are wanted lower and lower. The foot must not wait for that in the air)
+      this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom || b.crouch > 0 && !this.flying && !this.leap ? min(land, this.landIn - dt) : land);        // (braking or going down into a crouch, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
     } else { this.rate += (this.#pace() - this.rate) * 0.2; this.phase = frac(this.phase + this.rate * dt / T); }
 
@@ -342,13 +367,19 @@ export class Gait {
       if (L.state !== 'swing') {
         const O = legs[1 - L.i];
         if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
+        // Running, he touched down but the foot is off the floor again at once? It only brushed it. (Skipping a finger's breadth is fine, that foot is back at once.) Take the landing back: the foot goes on reaching for the floor, or he waits for the push of a leg that hangs in the air
+        if (this.running && L.state === 'stance' && L.air > RUN.brushed[0] && L.ankle.y - L.floorY - ANKLE_H > RUN.brushed[1] && ph < now.duty * 0.5 && O.state === 'swing' && !this.leap && !(b.rough > 0)) {
+          L.state = 'swing'; L.phase = 1 - 1e-4; L.s = L.was = 1; L.late = dt; this.phase = frac(L.phase + (L.i ? 0.5 : 0)); O.phase = frac(this.phase + (O.i ? 0.5 : 0));
+          L.path.p.copy(L.ankle); L.path.v.copy(b.balance.vel).setY(-0.5); L.path.a.set(0, 0, 0); continue;      // (down with the body, whatever the foot does right now: following its own kick threw it up to the hips)
+        }
         if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
       const wrapped = ph < now.duty;
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
-      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < 0.7) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < 0.7) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
@@ -462,6 +493,7 @@ export class Gait {
     }
     L.push = this.boost;
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.out = L.lead = L.scuff = L.caught = 0; L.fold = null; L.plain = this.running; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
+    this.leftAt = this.b.pelvis.p.y;                                      // …and how high the hips were
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
@@ -485,7 +517,7 @@ export class Gait {
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
       if (this.running) {
         if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + this.now.learn * e * (e < 0 && this.trim > 0 ? G.unlearn : 1), -0.12, this.legs[0].did || this.legs[1].did ? G.foldTrim : 0.12);
       } else if (v > 0.4) { if (steady && abs(e) < WALK.learnWithin) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
       this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
@@ -788,13 +820,17 @@ export class Gait {
       muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
       muscles.spinHold = G.spinHold * smooth((u - G.spinFrom) / 0.3);
     }
-    // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it
-    if (!leap && L.y0) y0 += (L.y0 - y0) * min(1, max(this.halt, abs(this.side))) * (1 - smooth(u));
+    // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it.
+    // And running straight on, his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push
+    if (!leap && L.y0) { const off = L.y0 - y0, k = min(1, max(this.halt, abs(this.side))) * (1 - smooth(u)); y0 += off * k + clamp(off, 0, 0.04) * (1 - this.brisk) * (1 - k); }
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
     const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
-    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, leap ? 45 : 32);
+    // How long he flies depends on the whole body, not on the hips. The hips rise first and the legs still hang behind them: judged by the hips he was
+    // always "fast enough", stopped pushing and glided along with hardly any bounce
+    const rise = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * (1 - this.brisk) * smooth(u * 1.5));
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - rise), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
     const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
@@ -824,7 +860,7 @@ export class Gait {
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
-      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : G.brake).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, max(this.brisk, min(1, abs(b.vDes.dot(b.fwd) - this.pace) / G.evenWithin)))).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
       p.addScaledVector(b.fwd, -this.trim);
       // Sideways he will be further over and faster by then than he is now, and this foot pushes too
       const at = vel.dot(b.left) * tr + this.coming * max(0, tr - this.comes) + (this.slide + this.side * now.step / 2) * Tst * G.half;
@@ -912,9 +948,13 @@ export class Gait {
       const lead = v4.copy(P.p).sub(L.ankle).setY(0), far = lead.length();
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
+    if (L.s < L.was) { L.did = L.folds = this.#mayFold(L); L.leg = null; } L.was = L.s;      // chosen once per swing…
+    if (!this.even || L.s > G.foldTo) L.folds = false;                                  // …until half-way, or until he brakes or jumps
+    const folds = L.folds && this.running;
+    if (folds) this.#foldRun(L, tr, Tsw, T);
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
     // Toes caught on the floor on the way? Then pull the foot up and turn the toes up at once, however far the step is, or he drags it behind him and falls over it
-    L.caught = !this.running && !rough && L.touch && L.s > 0.12 && this.#toesFirst(L) > G.foldCaught ? 0.1 : max(0, L.caught - dt);
+    L.caught = (!this.running || this.halt > 0 || b.crouch > 0 || L.s > 0.4) && !rough && L.touch && L.s > 0.12 && this.#toesFirst(L) > WALK.foldCaught ? 0.1 : max(0, L.caught - dt);
     // Sliding on out of a run, sideways out of a turn, or backwards after a shove? Then this step has to catch him: no time to fold the knee first
     // The knee folds less and less the more he slides, so that two steps after each other never look like two different walks. A turn always slides a little: that part does not count
     const slip = max(b.balance.vel.dot(b.fwd) - min(b.vDes.dot(b.fwd), b.wanted), min(0, b.vDes.dot(b.fwd)) - b.balance.vel.dot(b.fwd), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) - G.foldTurn * abs(b.headingRate) * b.speed);
@@ -923,7 +963,7 @@ export class Gait {
     L.loose = L.fold ? min(L.loose, loose) : loose;
     if (G.fold > 0 && !L.plain && !this.running && !rough && !b.crouch && !this.flying) return this.#foldSwing(L, tr, Tsw, Tst, T, A);
     L.fold = null;
-    if (lift < 150) {
+    if (folds); else if (lift < 150) {
       glide(P.p, P.v, P.a, L.target, b.vDes.x * vf, T, dt, 'x', A);
       glide(P.p, P.v, P.a, L.target, b.vDes.z * vf, T, dt, 'z', A);
     } else { P.v.x *= 0.95; P.v.z *= 0.95; }
@@ -931,8 +971,10 @@ export class Gait {
     L.scuff = !this.running && !(b.rough > 0) && L.s < 0.6 ? min(0.08, (L.scuff ?? 0) + (L.touch && L.s > 0.04 ? dt : 0)) : 0;
     // Walking on level ground the heel peel has already carried the ankle up, so clearance counts from the FLOOR. Broken ground gets the high step
     v4.y = this.running || b.rough > 0 || b.crouch ? max(L.lift.y, L.target.y) + now.lift : max(L.lift.y + G.swingUp + L.scuff, max(L.floorY, L.target.y - L.landY) + ANKLE_H + G.clear);
-    const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + 0.2 * big - L.s) * Tsw;       // a big lift gets more time
-    if (L.caught > 0) { v4.y = L.ankle.y + 0.12; glide(P.p, P.v, P.a, v4, 0, 0.1, dt, 'y', A * 1.5); }
+    const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + (L.leg && !(this.halt > 0) ? 0 : 0.2 * big) - L.s) * Tsw;       // a big lift gets more time
+    if (L.leg && Tup > 0.04) v4.y = min(v4.y, max(P.p.y, L.floorY + G.foldHigh));   // gave up the folded swing half-way: high enough is enough, or the knee flies up to the chest
+    if (folds);
+    else if (L.caught > 0) { v4.y = L.ankle.y + 0.12; glide(P.p, P.v, P.a, v4, 0, 0.1, dt, 'y', A * 1.5); }
     else if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
     else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -G.landDown : -0.2, T, dt, 'y', A * 1.5); }
     if (lift > P.a.y) { // …but never faster than he can stop again just above the edge: without this the foot flew up to hip height and came down anywhere
@@ -954,7 +996,9 @@ export class Gait {
     if (this.running) { // a runner's foot hangs from the shin, toes trailing. Only for the landing does it turn level
       v4.set(0, -1, 0).applyQuaternion(L.shin.q);
       const k = min(1, max(this.boost, L.push)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
-      const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
+      // …but never so steep that the toes brush the floor. Hips low from braking, that is what tripped him
+      const high = L.ankle.y - max(L.floorY, L.target.y - L.landY) - G.toeRoom, steepest = asin(clamp(high / hypot(0.2, ANKLE_H), -1, 1)) - atan2(ANKLE_H, 0.2);
+      const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax, max(0, steepest));
       pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - from) / (till - from)));
     }
     this.#turnFoot(L, L.caught > 0 ? 0 : pitch, tr, Tst);
@@ -1038,6 +1082,34 @@ export class Gait {
       else if (need > 0) a = max(a, edge && need > 0.03 && gap > -0.12 ? 200 : 60);
     }
     return a;
+  }
+
+  // No big swing for a foot that has to land across the other one: it needs its whole time to get there. And none while the player throws him about
+  #mayFold(L) { const { b, G } = this; return this.even && -L.side * b.balance.vel.dot(b.left) < lerp(G.foldSway, G.foldCross, this.brisk) && this.twist < G.foldTurn; }
+
+  // Running: plan the swinging LEG, not a path for the foot. Seen from the hip it has an angle and a length. First fold it, so it is short and
+  // light, and drive it forward. Half-way #swing takes over and lets the FOOT glide to its spot: left to angle and length alone the leg came
+  // down stiff, a hand's breadth beside the spot, and in a slalom he pole-vaulted over it.
+  #foldRun(L, tr, Tsw, T) {
+    const { b, G, now } = this, P = L.path, hip = L.thigh.jointPos, hv = b.pelvis.v, f = b.fwd, l = b.left, v = b.balance.vel;
+    let o = L.leg;
+    if (!o) {
+      const r = v5.copy(P.p).sub(hip), w = v6.copy(P.v).sub(hv), x = r.dot(f), y = -r.y, len = hypot(x, y), u = w.dot(f);
+      o = L.leg = { p: { x: atan2(x, y), y: len, z: r.dot(l) }, v: { x: (u * y + x * w.y) / (len * len), y: (x * u - y * w.y) / len, z: w.dot(l) }, a: { x: 0, y: 0, z: 0 }, yaw: b.heading };
+    }
+    const turned = wrap(b.heading - o.yaw), side = o.p.y * sin(o.p.x); o.yaw = b.heading;     // he turns, the leg does not: look at it from his new direction
+    o.p.x += turned * o.p.z * cos(o.p.x) / o.p.y; o.p.z -= turned * side;
+    const r = v5.copy(L.target).sub(hip).addScaledVector(v, -tr), x = r.dot(f), up = max(0.4, now.h - HIP_DROP - L.target.y);
+    const goal = { x: atan2(x, up), y: min(G.legMax, hypot(x, up)), z: r.dot(l) };
+    const back = -(v.dot(f) - G.landAt * b.vDes.dot(f)) / goal.y;                    // swinging back when it lands (rad/s)
+    // first the heel comes up behind him while the thigh still swings on backwards. Only then does the knee drive forward: the short leg is lighter
+    if (L.s < now.hold * (1 - this.brisk)) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
+    glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
+    const Tf = (now.till - L.s) * Tsw;
+    if (Tf > 0.03) glide(o.p, o.v, o.a, { y: now.fold }, 0, Tf, dt, 'y', G.foldAcc); else glide(o.p, o.v, o.a, goal, 0, T, dt, 'y', G.foldAcc);
+    const s = sin(o.p.x), c = cos(o.p.x), R = o.p.y;
+    P.p.copy(hip).addScaledVector(f, s * R).addScaledVector(l, o.p.z); P.p.y = hip.y - c * R;
+    P.v.copy(hv).addScaledVector(f, s * o.v.y + c * R * o.v.x).addScaledVector(l, o.v.z); P.v.y = hv.y - c * o.v.y + s * R * o.v.x;
   }
 
   #peel(L) {

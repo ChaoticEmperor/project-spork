@@ -107,6 +107,9 @@ export class Rig {
     }
   }
 
+  // A little damping in a hinge that is meant to move this fast (rad/s)
+  moveTone(part, rate, damping) { part.jointHandle?.configureMotorVelocity(rate, damping); }
+
   // Same implicit spring, but aimed at a WORLD orientation (used to keep a planted sole glued flat).
   holdWorld(part, qWorld, stiffness, damping, qParent = null) {   // qParent: where the parent SHOULD point. The spring then pulls the parent there too
     const parent = this.parts[part.parentIndex], j = part.jointHandle;
