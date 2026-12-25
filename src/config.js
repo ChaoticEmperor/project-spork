@@ -157,11 +157,12 @@ export const RUN = {
   learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
+  crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
   heel: 0.681, heelFrom: 0.514, heelTime: 0.154,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
   legMax: 0.842,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
-  sideAcc: 2.4, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  sideAcc: 3.2, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
   pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow, the most (m/s²), and how fast it may change (m/s³)
   pushTill: 3.2,                                // no extra push above this speed (m/s): a sprint builds up gently, or he rocks himself over
@@ -170,6 +171,15 @@ export const RUN = {
   pushFly: 0.09, pushSwing: 0.36,               // time in the air per step (s). A leg needs at least this long to swing through (s), or it does not get there
   pushToes: [0.2, 0.7],                         // the toes come up in this part of the swing, sooner than in a steady run: hanging toes caught the floor and threw him on his nose
   pushSink: 0.03,                               // hips lower by this much per m/s² of push (m), so the leg can reach back
+  turnMost: 3,                                  // wants to run, but another way, and is still slow: turn at most this fast (rad/s; a walker does 2)
+  bendKeep: 0.7, bendTill: 1.9,                 // a bend at a run costs him at most this share of the wished speed, unless the new way is further round than this (rad)
+  // braking: the foot lands further ahead and leaves early, hips low, chest back
+  stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
+  stopAcc: 8, behind: 1.2,                      // the wished speed drops this fast (m/s²), but never further than this below the speed he still has (m/s)
+  stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
+  stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
+  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
+  stopSink: 0.02, stopLean: 0.04,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)

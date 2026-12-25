@@ -41,7 +41,7 @@ export class Character {
     this.time = 0; this.standTime = 0;
     this.heading = heading; this.headingRate = 0;
     this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
-    this.speed = 0; this.wish = 0; this.vDes = new Vector3();
+    this.speed = 0; this.wish = 0; this.braking = false; this.vDes = new Vector3();
     this.crouch = 0; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
@@ -143,7 +143,7 @@ export class Character {
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
     const fast = this.gait.running || this.balance.vel.length() > 1.6;   // running, or a walk that has only just stopped being one
-    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
+    const fastest = min(lerp(this.speed < 0.3 ? 2.3 : 2.0, RUN.turnMost, clamp(wish - 1.8, 0, 1)), (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -154,7 +154,7 @@ export class Character {
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
 
-    this.wish = 0;
+    this.wish = 0; this.braking = false;
     if (strafe) { // facing one way, moving another
       const d = goal.sub(this.vDes), step = 2.4 * dt;
       this.vDes.addScaledVector(d, min(1, step / max(d.length(), 1e-6)));
@@ -163,9 +163,13 @@ export class Character {
       this.wish = wish;
       // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
       const free = this.gait.running ? 0 : clamp((WALK.stepOff[1] - v) / 0.4, 0, 1) * smooth((abs(e) - WALK.stepOff[2]) / 0.6);
-      wish *= max(clamp(1.25 - abs(e) * 0.75, 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
+      // (running through a bend he keeps most of his speed: slowing right down and speeding up again made him swap between walk and run all the way round a circle, until he tripped)
+      wish *= max(clamp(1.25 - abs(e) * 0.75, this.gait.running && abs(e) < RUN.bendTill ? RUN.bendKeep : 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
       wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
-      this.speed += clamp(wish - this.speed, -(fast ? RUN.slowAcc : 4.2) * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
+      // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
+      this.braking = this.gait.running && this.wish < RUN.stopBelow;
+      const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : fast ? RUN.slowAcc : 4.2;
+      this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
     }
     this.gait.pick();
