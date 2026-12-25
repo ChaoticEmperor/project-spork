@@ -46,7 +46,7 @@ export class View {
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
     const S = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 260);
-    this.yaw = Math.PI + 0.55; this.pitch = 0.26; this.dist = 5.2; this.focus = new THREE.Vector3(0, 1, 0); this.zoom = 0;
+    this.yaw = Math.PI + 0.55; this.pitch = 0.26; this.dist = 4.7; this.focus = new THREE.Vector3(0, 1, 0); this.zoom = 0;
 
     // late-afternoon light
     S.fog = new THREE.Fog('#ffdfb3', 45, 170);
