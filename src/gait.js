@@ -15,6 +15,15 @@ const q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), q4 = 
 
 const LOOSE = Object.keys(STROLL).filter((k) => typeof STROLL[k] === 'number');
 
+// The push of a runner's leg through one stance (0 … 1): quickly up while the knee gives way, then even and long, and gone by the time the toes leave.
+// Evenly spread the hardest push stays small, and most of it comes while the foot is still flat: up on the toes the calf can carry only about 2.5 times his weight.
+// f = push, v = what it has added up to so far (1 at the end), y = and once more, for the way he has risen
+const WAVE = { f: [], v: [], y: [], n: 100, all: 0 };
+{ const { n, f, v, y } = WAVE, [up, till] = RUN.wave; let a = 0, b = 0;
+  for (let i = 0; i <= n; i++) { const u = i / n; f.push(smooth(u / up) * (1 - smooth((u - till) / (1 - till)))); v.push(a += f[i] / n); y.push(b += a / n); }
+  for (let i = 0; i <= n; i++) { f[i] /= a; v[i] /= a; y[i] /= a; } WAVE.all = y[n]; }
+const pushAt = (u) => { const x = clamp(u, 0, 1) * WAVE.n, i = min(WAVE.n - 1, x | 0), k = x - i, W = WAVE; return { f: lerp(W.f[i], W.f[i + 1], k), v: lerp(W.v[i], W.v[i + 1], k), y: lerp(W.y[i], W.y[i + 1], k) }; };
+
 export class Gait {
   constructor(body) {
     this.b = body;
@@ -149,7 +158,7 @@ export class Gait {
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); W.Myaw = G.yaw;
     const side = this.running ? 0 : abs(b.vDes.dot(b.left));
-    this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? 1 : G.narrow), side * now.step + 0.12 * min(1, side * 5));
+    this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? lerp(G.narrowEven, 1, this.brisk) : G.narrow), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
     this.vCmd.copy(b.vDes).applyAxisAngle(UP, b.headingRate * now.step * (this.running ? 0 : 1.5))
       .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 || b.wanted > RUN_FROM ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
@@ -239,7 +248,9 @@ export class Gait {
       this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
-    this.quick = lerp(1, clamp(t / this.nominal, G.pushQuick, 1), min(1, a));
+    // Running on evenly he came down with the foot too close under him, or he is too fast? Then the leg is straight before its time is up. It leaves then, and the push is planned to be over by then
+    const k = min(1, a), even = clamp((G.leaveAt - gone) / v / this.nominal, G.leaveSoon, 1);
+    this.quick = lerp(even, clamp(t / this.nominal, G.pushQuick, 1), k);
   }
 
   // Setting off from (almost) standing still? Then the first step needs hurry. Not on broken ground or after a shove: there he takes his time.
@@ -253,8 +264,9 @@ export class Gait {
   // foothold needs. A foot out to the side counts extra: that leg still has to bend and push him round the corner.
   #withinReach(h) {
     const { legs, G } = this, N = legs[0].s > legs[1].s ? legs[0] : legs[1]; let need = h;
-    if (N.state === 'swing' && N.aimed) need = min(h, max(h - G.sink, sqrt(max(0.01, G.reachLeg ** 2 - N.far ** 2 - G.sideFar * N.aside ** 2)) + ANKLE_H + HIP_DROP));
-    this.sunk = clamp(h - need, this.sunk - lerp(G.riseRate, G.riseFast, min(1, this.boost)) * dt, this.sunk + G.sinkRate * dt);
+    if (N.state === 'swing' && N.aimed) need = min(h, max(h - G.sink, sqrt(max(0.01, G.reachLeg ** 2 - N.far ** 2 - G.sideFar * this.brisk * N.aside ** 2)) + ANKLE_H + HIP_DROP));
+    const k = this.brisk;
+    this.sunk = clamp(h - need, this.sunk - lerp(lerp(G.riseEven, G.riseRate, k), G.riseFast, min(1, this.boost)) * dt, this.sunk + lerp(G.sinkEven, G.sinkRate, k) * dt);
     return h - this.sunk;
   }
 
@@ -491,7 +503,7 @@ export class Gait {
     const { b, G, bias } = this;
     L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.fresh = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
-    L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
+    L.v0 = b.pelvis.v.y; L.vy0 = b.balance.vel.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
     if (this.leap?.armed && this.running) { // this stance throws us up, unless the button came too late to get the foot out in front: then the next one does
       if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.ahead * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
@@ -766,14 +778,28 @@ export class Gait {
     // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it.
     // And running straight on, his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push
     if (!leap && L.y0) { const off = L.y0 - y0, k = min(1, max(this.halt, abs(this.side))) * (1 - smooth(u)); y0 += off * k + clamp(off, 0, 0.04) * (1 - this.brisk) * (1 - k); }
-    const A = (vEnd - v0) / Tst + g;
-    const aPlan = -g + A * (PI / 2) * sin(PI * u);
-    const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
-    const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
+    const wave = (v0, vEnd) => { const A = (vEnd - v0) / Tst + g; return [-g + A * (PI / 2) * sin(PI * u), v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u)), v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u))]; };
+    let [aPlan, vPlan, yPlan] = wave(v0, vEnd), keep = 1, rest = 0; yPlan += y0;
+    // Running straight on, the push is planned from how he really came down to where a long leg can throw him: `rise` higher than he lands.
+    // The old plan wanted him back at landing height when he left. So just as leg and calf stretched, it pulled him down again, the push died away with the knee still bent, and a third of the flight was gone
+    const even = leap || !L.vy0 ? 0 : 1 - min(1, max(this.halt, abs(this.side) - 0.3, 0)), rise = now.rise * (1 - this.brisk);
+    if (even > 0) {
+      // (how high above his landing height will he leave? Leaving high he needs less speed for the same time in the air. Without this one step flew long, the next one short, and he limped)
+      const high = lerp(rise, clamp(b.pelvisY + max(0, vel.y) * (1 - u) * Tst - now.h, -0.06, 0.1), smooth((u - 0.4) / 0.2));
+      const vA = clamp(L.vy0, -2, 0), vB = max(0.2, g * Tf / 2 - high / Tf), W = pushAt(u), A2 = (vB - vA) / Tst + g;
+      const more = clamp(now.h + rise - L.y0 - (vA * Tst - g * Tst * Tst / 2 + A2 * Tst * Tst * WAVE.all), -0.02, G.riseMost) / Tst, w = 2 * PI * u;      // the rest of the way up: push a little earlier, with the same speed at the end
+      aPlan = lerp(aPlan, -g + A2 * W.f + more * 2 * PI / Tst * sin(w), even);
+      vPlan = lerp(vPlan, vA - g * t + A2 * Tst * W.v + more * (1 - cos(w)), even);
+      yPlan = lerp(yPlan, L.y0 + vA * t - g * t * t / 2 + A2 * Tst * Tst * W.y + more * Tst * (u - sin(w) / (2 * PI)), even);
+      keep = 1 - even * smooth((u - 0.5) / 0.4);                                           // near the end only the speed counts
+      // …and what is still missing is asked for in the time that is left: the same soft wave, scaled so that it ends at the wanted speed
+      const z = pushAt(min(u, 0.9)); rest = min(G.pushPeak * g, max(0.25 * g * (1 - u) * Tst, vB - vel.y + g * (1 - u) * Tst) / Tst * z.f / (1 - z.v)) * min(1, (1 - u) / 0.1) - g; this.after = even * smooth((u - 0.4) / 0.2);
+    } else this.after = 0;
     // How long he flies depends on the whole body, not on the hips. The hips rise first and the legs still hang behind them: judged by the hips he was
     // always "fast enough", stopped pushing and glided along with hardly any bounce
-    const rise = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * (1 - this.brisk) * smooth(u * 1.5));
-    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - rise), -g * 0.9, leap ? 45 : 32);
+    const up = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * (1 - this.brisk) * smooth(u * 1.5));
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : keep) + G.heightKd * (vPlan - up), -g * 0.9, leap ? 45 : 32);
+    if (this.after > 0) acc.y = lerp(acc.y, rest, this.after);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
     const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
@@ -802,6 +828,7 @@ export class Gait {
       if (G.roll > 0) { const pace = (G.rollTo - G.rollFrom) / now.step, t = this.swapIn; xi.addScaledVector(b.fwd, G.roll * (pace * t + pace / omega * (1 - exp(omega * t)))); }  // the pressure keeps rolling until then
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
+      if (!this.leap) Tst = lerp(this.nominal, Tst, min(1, max(this.boost, this.halt)));       // (this stance is cut short? The next one is meant to be a whole one again. Else short begets short)
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
       p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, max(this.brisk, min(1, abs(b.vDes.dot(b.fwd) - this.pace) / G.evenWithin)))).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
       p.addScaledVector(b.fwd, -this.trim);
@@ -842,7 +869,7 @@ export class Gait {
     const d = v4.length();
     this.stretch = d / G.reach;
     let most = this.running || b.rough > 0 ? G.reach : lerp(G.aimReach, G.reach, b.crouch);      // …nor aim where the leg cannot get to: it would shoot out straight, stop dead and shake the whole body
-    if (this.halt > 0 || this.running && abs(this.side) > G.sideFrom) { // braking, far out in front: only as far as the leg gets from where the hips will be by then
+    if (this.halt > 0 || this.running && (abs(this.side) > G.sideFrom || this.boost < 0.5)) { // braking, far out in front: only as far as the leg gets from where the hips will be by then
       const up = (other.state === 'swing' ? b.pelvisY + b.pelvis.v.y * tr - g * tr * tr / 2 : min(b.pelvisY, now.h)) - HIP_DROP - ANKLE_H;
       most = min(most, sqrt(max(0.04, G.reachLeg ** 2 - up * up)));
     }
@@ -919,7 +946,7 @@ export class Gait {
     if (folds);
     else if (L.caught > 0) { v4.y = L.ankle.y + 0.12; glide(P.p, P.v, P.a, v4, 0, 0.1, dt, 'y', A * 1.5); }
     else if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
-    else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -G.landDown : -0.2, T, dt, 'y', A * 1.5); }
+    else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -this.#downAt(tr) : -0.2, T, dt, 'y', A * 1.5); }
     if (lift > P.a.y) { // …but never faster than he can stop again just above the edge: without this the foot flew up to hip height and came down anywhere
       const most = sqrt(2 * A * 1.5 * max(0, this.over + G.overEdge - P.p.y)), more = min(min(lift, 140) - P.a.y, (most - P.v.y) / dt);
       if (more > 0) { P.a.y += more; P.v.y += more * dt; }
@@ -946,6 +973,10 @@ export class Gait {
     }
     this.#turnFoot(L, L.caught > 0 ? 0 : pitch, tr, Tst);
   }
+
+  // How fast a runner's foot comes down at the end (m/s). It has to come down WITH the body: slower, it hung just above the floor on a leg already
+  // straight, touched far too soon, and right under him instead of ahead of him
+  #downAt(tr) { const { G, b } = this; return max(G.landDown, G.landWith * (1 - max(this.brisk, min(1, this.boost))) * min(2, g * tr - b.balance.vel.y)); }
 
   // The swinging foot: pitched like this, and turned to where the body will face when it lands
   #turnFoot(L, pitch, tr, Tst) {
@@ -1099,6 +1130,12 @@ export class Gait {
     const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
     T1.q.copy(L.ik.upper); rotationError(L.ik2.upper, L.ik.upper, T1.w).multiplyScalar(1 / dt).clampLength(0, 14);
     T2.angle = L.ik.angle; T2.rate = clamp((L.ik2.angle - L.ik.angle) / dt, -18, 18);
+    if (this.running && G.legAhead > 0) { // a spring always comes a little late when the path speeds up or slows down. So tell the muscles that too, or the foot shoots past its path and stamps on the floor
+      const F = L.ff ??= { w: new Vector3(), a: new Vector3(), r: 0, b: 0, t: -1 };
+      if (b.time - F.t > 1.5 * dt || L.s < 0.05) { F.a.set(0, 0, 0); F.b = 0; }
+      else { F.a.lerp(v3.copy(T1.w).sub(F.w).multiplyScalar(1 / dt).clampLength(0, 150), 0.3); F.b = lerp(F.b, clamp((T2.rate - F.r) / dt, -300, 300), 0.3); }
+      F.t = b.time; F.w.copy(T1.w); F.r = T2.rate; T1.w.addScaledVector(F.a, G.legAhead / G.legKd); T2.rate += F.b * G.legAhead / G.legKd;
+    }
     T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd;
     const k = this.running ? 0 : G.fastLegs * clamp((b.balance.vel.dot(b.fwd) - 1.5) / 0.4, 0, 1);   // just out of a run the leg still swings at running speed: it takes a runner's strength to catch it, or it kicks out in front
     T1.cap = lerp(G.capThigh, RUN.capThigh, k); T2.cap = lerp(G.capKnee, RUN.capKnee, k);
