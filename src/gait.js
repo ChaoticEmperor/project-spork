@@ -785,7 +785,7 @@ export class Gait {
     let [aPlan, vPlan, yPlan] = wave(v0, vEnd), keep = 1, rest = 0; yPlan += y0;
     // Running straight on, the push is planned from how he really came down to where a long leg can throw him: `rise` higher than he lands.
     // The old plan wanted him back at landing height when he left. So just as leg and calf stretched, it pulled him down again, the push died away with the knee still bent, and a third of the flight was gone
-    const even = leap || !L.vy0 || b.rough > 0 ? 0 : 1 - min(1, max(this.halt, abs(this.side) - 0.3, 0)), rise = now.rise * (1 - this.brisk);
+    const even = leap || !L.vy0 || b.rough > 0 ? 0 : (1 - G.evenOnly * smooth((this.brisk - 0.3) / 0.4)) * (1 - min(1, max(this.halt, abs(this.side) - 0.3, 0))), rise = now.rise * (1 - this.brisk);
     if (even > 0) {
       // (how high above his landing height will he leave? Leaving high he needs less speed for the same time in the air. Without this one step flew long, the next one short, and he limped)
       const high = lerp(rise, clamp(b.pelvisY + max(0, vel.y) * (1 - u) * Tst - now.h, -0.06, 0.1), smooth((u - 0.4) / 0.2));
