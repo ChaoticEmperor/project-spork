@@ -103,6 +103,9 @@ export async function boot(saved = {}) {
   let toastTimer = 0;
   const toast = (text, ms = 1900) => { const e = $('toast'); e.textContent = text; e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), ms); };
 
+  // ── how long does a picture take on THIS device? Add ?perf=1 to the address. Tap the box to copy the text ──
+  const perf = new URLSearchParams(location.search).get('perf') === '1' ? perfBox(view) : null;
+
   // ── loop ──
   const ray = new THREE.Raycaster(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), eye = new THREE.Vector3();
   let last = performance.now(), bank = 0, tick = 0, prev = last, slow = 16, eased = last + 3000;
@@ -145,7 +148,11 @@ export async function boot(saved = {}) {
     bank += real * set.time;
     let n = 0;
     while (bank >= PHYSICS.dt && n < PHYSICS.maxStepsPerFrame) {
-      hero.tick(); partner.tick(hero); tickLevel(level, PHYSICS.dt, hero.time); world.step();
+      const a = perf && performance.now();
+      hero.tick(); partner.tick(hero); tickLevel(level, PHYSICS.dt, hero.time);
+      const b = perf && performance.now();
+      world.step();
+      if (perf) { perf.brain += b - a; perf.physics += performance.now() - b; perf.steps++; }
       bank -= PHYSICS.dt; n++; tick++;
     }
     if (n === PHYSICS.maxStepsPerFrame) bank = 0;            // too slow for real time: run in slow motion, never spiral
@@ -168,7 +175,9 @@ export async function boot(saved = {}) {
     if (tick % 6 < n) hero.skills.vault.look();
     if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);
     readout();
+    const drawFrom = perf && performance.now();
     view.frame(real, bank / PHYSICS.dt, hero);
+    if (perf) { const end = performance.now(); perf.draw += end - drawFrom; perf.picture(now - prev, end); }
     // slow phone? draw fewer pixels rather than fewer frames
     slow += ((now - prev) - slow) * 0.03; prev = now;
     if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }
@@ -176,4 +185,28 @@ export async function boot(saved = {}) {
   requestAnimationFrame(frame);
   const game = { hero, partner, view, input, level, world, shooter, set, apply, respawn, snapshot: () => ({ set, done: level.stations.flatMap((s, i) => (s.done ? [i] : [])) }) };
   return game;
+}
+
+// The clock of a phone browser may only tick once per millisecond, so everything is added up over 120 pictures and then divided.
+// "work" is what the processor does for one picture. The graphics chip works beside it: if "picture" is long and "work" is short, the chip is the slow one.
+function perfBox(view) {
+  const e = document.createElement('pre'), N = 120, gl = view.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  const chip = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  e.style.cssText = 'position:fixed;left:8px;top:134px;z-index:50;margin:0;padding:8px 10px;max-width:min(330px,calc(100vw - 112px));white-space:pre-wrap;font:11px/1.4 ui-monospace,Menlo,monospace;color:#fff3df;background:#26232be0;border-radius:8px;user-select:text;-webkit-user-select:text;touch-action:auto';
+  e.textContent = 'measuring…'; document.body.append(e);
+  let note = '';
+  e.onclick = async () => {
+    const text = e.textContent.replace(/\n\(.*\)$/, '');
+    try { await navigator.clipboard.writeText(text); note = 'copied'; } catch { const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); note = 'marked, now press copy'; p.hold = performance.now() + 8000; }
+    e.textContent = text + `\n(${note})`;
+  };
+  const p = { brain: 0, physics: 0, steps: 0, draw: 0, hold: 0, all: [],
+    picture(ms, end) {
+      this.all.push(ms); if (this.all.length < N) return;
+      const t = this.all.sort((a, b) => a - b), mean = t.reduce((a, x) => a + x, 0) / N, f = (x) => (x / N).toFixed(2).padStart(6), size = view.renderer.domElement;
+      const text = `picture ${mean.toFixed(2).padStart(6)} ms  ${(1000 / mean).toFixed(0)} fps, slow ${t[Math.floor(N * 0.95)].toFixed(1)}\nwork    ${f(this.brain + this.physics + this.draw)} ms, of it\n brain  ${f(this.brain)}   physics ${f(this.physics)}\n draw   ${f(this.draw)}   (bones ${f(view.bonesTime)})\n${(this.steps / N).toFixed(1)} physics steps per picture\n${size.width}×${size.height} px (×${view.renderer.getPixelRatio().toFixed(2)}), ${view.smooth ? 'smooth body' : 'blocks'}\n${chip}`;
+      if (end > this.hold) e.textContent = text + '\n(tap to copy)';
+      this.brain = this.physics = this.steps = this.draw = 0; view.bonesTime = 0; this.all = [];
+    } };
+  view.bonesTime = 0; return p;
 }

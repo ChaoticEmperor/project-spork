@@ -195,3 +195,22 @@ export const ANKLE = { stiffness: 300, damping: 6 };
 // The named muscles (strands.js): seconds to tense up and to let go, and the joint speed (rad/s) at which they give out.
 // Real muscle needs about 0.02 to 0.04 s to build force. Longer = heavier and more human, but harder to balance.
 export const STRAND = { tense: 0.003, relax: 0.006, fastest: 40, foresight: 0.5 };
+
+// ── Looks only: the bones of the smooth body (bones.js) ──────────────────────
+// Physics never reads any of this. Angles in radians.
+export const BONES = {
+  shoulder: { from: 0.52, share: 0.20, max: 0.24, turn: [1.4, 2.2], speed: 15 },   // the collarbone starts to lift at this arm height, by this share of what comes on top, at most this far. turn = arm heights between which the shoulder stops thinking of a hanging arm (see bones.js), speed = how fast it changes its mind (1/s)
+  // How far each finger bends at its three joints when its number "close" is 1, and how much more or less than its neighbours it closes when the hand hangs loose
+  fingers: {
+    index:  { bend: [1.35, 1.55, 0.95], loose: -0.07 },
+    middle: { bend: [1.45, 1.60, 1.00], loose: 0.00 },
+    ring:   { bend: [1.50, 1.60, 1.00], loose: 0.05 },
+    pinky:  { bend: [1.50, 1.50, 0.95], loose: 0.09 },
+    thumb:  { bend: [0.55, 0.70, 0.75], loose: 0.05 },
+  },
+  uneven: 0.03,                                 // …and the left hand closes this much more than the right, nobody hangs two equal hands
+  hand: { rest: 0.27, run: 0.46, open: 0.10, gun: 0.62, steady: 0.40, speed: 9 },   // "close" when nobody asks for anything: standing, running, catching himself, holding the gun, steadying it. speed = how fast fingers follow (1/s)
+  toes: { tip: 0.17, ball: 0.136, edge: 0.200, long: 0.077, speed: 18 },   // heel up: the drawn foot tips at most this much further, so that the ball gets down to the floor and the toes lie flat. Ball, sole edge and length of the toes in m
+  breath: { slow: 1.5, fast: 4.2, small: 0.010, big: 0.026, lift: 0.020, tire: 6, rest: 14 },   // breaths (rad/s) and growth of the chest at rest and out of breath, lift of the collarbones, seconds to get out of breath and to recover
+  gaze: { max: 0.14, speed: 14 },               // the drawn head runs ahead of the physical one by at most this much, like eyes do
+};
