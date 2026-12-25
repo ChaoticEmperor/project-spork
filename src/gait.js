@@ -836,7 +836,7 @@ export class Gait {
     let pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / level)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
     if (this.running) { // a runner's foot hangs from the shin, toes trailing. Only for the landing does it turn level
       v4.set(0, -1, 0).applyQuaternion(L.shin.q);
-      const k = min(1, max(this.boost, L.push)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
+      const k = min(1, max(this.boost, L.push, this.halt)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
       const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
       pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - from) / (till - from)));
     }
