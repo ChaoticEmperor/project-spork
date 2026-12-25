@@ -130,9 +130,9 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.55, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, strike: -0.05 },
-    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.48, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, strike: -0.03 },
-    { v: 5.6, step: 0.33, duty: 0.28, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.37, arm: 0.9, elbow: 1.6, out: 0.6, strike: 0.1 },
+    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.45, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, half: 0.477, learn: 0.03, strike: -0.05 },
+    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.36, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, half: 0.5, learn: 0.025, strike: -0.03 },
+    { v: 5.6, step: 0.33, duty: 0.28, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.38, arm: 0.9, elbow: 1.6, out: 0.6, half: 0.55, learn: 0.013, strike: 0.1 },
   ],
   sink: 0.11, reachLeg: 0.87, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
@@ -151,12 +151,11 @@ export const RUN = {
   land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
   footAcc: 67.4, footAccV: 3.105,
   airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
-  foldFrom: 2.9, foldTill: 0.45, foldAcc: 120, legAcc: 120, sideLeg: 85, landAt: 0.35, landLow: 0, foldSide: 1.5, foldSlow: 0.5,
-  twistLead: 0.05,
+  foldFrom: 2.9, foldTill: 0.42, foldAcc: 120, legAcc: 120, sideLeg: 85, landAt: 0.35, landLow: 0, foldSide: 2.5, foldSlow: 0.9, foldHigh: 0.42,
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
-  half: 0.55, brake: 0.08,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  brake: 0.08,                      // touch-down point: ahead by half the stance travel + k·(speed error)
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
-  learnTrim: 0.012, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
+  trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
   crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
