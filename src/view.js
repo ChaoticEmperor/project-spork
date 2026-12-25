@@ -5,8 +5,8 @@
 // rotation, blended between the last two physics steps so motion stays smooth at any refresh rate.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { SIZE } from './config.js';
-import { makeSkin, badgeShape } from './skin.js';
+import { SIZE, BONES } from './config.js';
+import { makeSkin } from './skin.js';
 
 export const INK = '#26232b', CORAL = '#d9573f', SAND = '#edc9a0', TEAL = '#1f6f78', CREAM = '#fff3df', MUSTARD = '#f3b229';
 const COLORS = { a: CORAL, b: SAND, c: TEAL, d: CREAM, e: MUSTARD, k: INK };
@@ -71,7 +71,7 @@ export class View {
 
   // ── the character ───────────────────────────────────────────────────────────
   addCharacter(ch, { left = TEAL, right = MUSTARD, body = CREAM, dark = INK, badge = CORAL, number = '07' } = {}) {
-    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null, skin: {}, bones: [], blocks: [], smooth: [] }, L = left, Rr = right, W = body, INK = dark;
+    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null, skin: {}, bones: [], blocks: [], smooth: [], feel: { effort: 0, close: { L: 0, R: 0 }, gaze: null, feet: { L: { down: false, floor: 0 }, R: { down: false, floor: 0 } } } }, L = left, Rr = right, W = body, INK = dark;
     const part = (g, geo, hex, x = 0, y = 0, z = 0) => { const m = addPart(g, geo, hex, x, y, z); m.material = person.skin[hex] ??= mat(hex).clone(); person.blocks.push(m); return m; };
     this.people.push(person);
     for (const p of rig.parts) {
@@ -95,9 +95,10 @@ export class View {
       if (base === 'forearm') {
         part(g, taper(w * 0.72, d * 0.72, w * 1.02, d * 1.05, h * 0.70), side, 0, hy * 0.26, 0);
         part(g, ball(0.049), INK, 0, 0.165, 0);
-        part(g, taper(0.055, 0.075, 0.07, 0.085, 0.10), W, 0, -hy * 0.72, 0.004);
+        if (!rig.byName['hand' + p.name.slice(-1)]) part(g, taper(0.055, 0.075, 0.07, 0.085, 0.10), W, 0, -hy * 0.72, 0.004);
         if (p.name === 'forearmR') person.gun = this.#gun(g, hy);
       }
+      if (base === 'hand') part(g, taper(w * 0.9, d * 0.8, w, d, h), W);      // (only when the physics body has hands of its own)
       if (base === 'thigh') { part(g, taper(w * 0.72, d * 0.74, w * 1.04, d * 1.06, h * 0.96), side); part(g, ball(0.074), INK, 0, -0.215, 0.004); }
       if (base === 'shin') { part(g, taper(w * 0.66, d * 0.66, w * 1.08, d * 1.12, h * 0.90), side, 0, 0.0, 0); part(g, ball(0.046), INK, 0, -0.205, 0); }
       if (base === 'foot') {
@@ -110,14 +111,32 @@ export class View {
       this.scene.add(g); person.limbs.set(p, g);
     }
     const smooth = (key, hex, roughness = 0.62) => (person.skin['smooth ' + key] = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0 }));
-    const skin = makeSkin(rig.parts, rig.parts.map((p) => person.limbs.get(p)), [smooth('body', W), smooth('left', L), smooth('right', Rr), smooth('joints', INK, 0.7)]);
-    this.scene.add(skin); person.smooth.push(skin); this.setSmooth(this.smooth ?? true);
+    const skin = makeSkin(rig, [smooth('body', W), smooth('left', L), smooth('right', Rr), smooth('joints', INK, 0.7)]);
+    person.solver = skin.bones; person.frames = [...person.limbs.values()];
+    person.smooth.push(skin.mesh, skin.badge(1, person.skin.front), skin.badge(-1, person.skin.back));      // the numbers bend with the chest they lie on
+    this.scene.add(...person.smooth); this.setSmooth(this.smooth ?? true);
     this.#muscles(person);
     return person;
   }
 
   // one smooth body, or the plain blocks the physics is made of
-  setSmooth(on) { this.smooth = on; for (const p of this.people) { for (const m of p.blocks) m.visible = !on; for (const m of p.smooth) m.visible = on; p.gun.position.set(on ? 0.036 : 0, on ? -0.012 : 0, on ? -0.030 : 0); } }   // the smooth hand holds the gun in its palm
+  setSmooth(on) { this.smooth = on; for (const p of this.people) { for (const m of p.blocks) m.visible = !on; for (const m of p.smooth) m.visible = on; p.gun.position.set(on ? 0.050 : 0, on ? -0.012 : 0, on ? -0.030 : 0); } }   // the smooth hand holds the gun in its palm
+
+  // Tell the drawn bones how he feels: out of breath, hands loose or busy, what he looks at, which sole is on the floor.
+  // An action that wants its own fingers sets `ch.hands = { L: { close }, R: { close } }` (0 open … 1 fist, or five numbers).
+  #pose(person, dt) {
+    const { ch, feel: F } = person, H = BONES.hand, v = ch.balance.vel, fast = Math.min(1, Math.hypot(v.x, v.z) / 4.8), catching = ch.mode === 'fall' || ch.mode === 'vault', aim = !!ch.aim && ch.mode !== 'fall';
+    const loose = catching ? H.open : THREE.MathUtils.lerp(H.rest, H.run, Math.min(1, fast * 1.5));
+    F.effort = ch.mode === 'fall' ? 0.6 : fast; F.gaze = aim ? null : ch.gaze;
+    F.close.L = ch.hands?.L?.close ?? (aim ? H.steady : loose); F.close.R = ch.hands?.R?.close ?? (aim ? H.gun : loose);
+    ch.gait.legs.forEach((L, i) => {
+      const f = F.feet[i ? 'R' : 'L']; f.down = L.touch && ch.mode !== 'fall';
+      f.floor = Math.abs(ch.ahead.slope) > 0.08 ? -Math.atan(ch.ahead.slope) : 0;      // walking down a ramp the whole foot points down, that is no raised heel
+    });
+    const from = this.bonesTime === undefined ? 0 : performance.now();       // (only measured with ?perf=1)
+    person.solver.update(dt, person.frames, F);
+    if (from) this.bonesTime += performance.now() - from;
+  }
 
   // One spindle per named muscle, stretched between its two bones every frame. Brighter and thicker = pulling harder.
   #muscles(person) {
@@ -152,7 +171,6 @@ export class View {
     const t = canvasTexture(128, 128, (c, w) => { c.fillStyle = color; c.fillRect(0, 0, w, w); c.fillStyle = CREAM; c.font = '700 92px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, w / 2 + 6); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
     m.position.set(x, y, z + (back ? -0.004 : 0.004)); if (back) m.rotation.y = Math.PI; m.rotation.x = back ? 0.03 : -0.03; g.add(m); person.blocks.push(m);
-    const c = new THREE.Mesh(badgeShape(back ? -1 : 1, person.ch.rig.byName.chest.at0.y), m.material); c.receiveShadow = true; g.add(c); person.smooth.push(c);   // the same number, bent over the smooth chest
     return m.material;
   }
   // the quartered disc crash labs film to measure motion
@@ -288,13 +306,15 @@ export class View {
 
   // ── once per frame ──────────────────────────────────────────────────────────
   frame(dt, alpha, ch) {
-    for (const { ch: c, limbs, gun } of this.people) {
+    for (const person of this.people) {
+      const { ch: c, limbs, gun } = person;
       for (const [p, g] of limbs) {     // physics → mesh: previous step … current step
         const t = p.body.translation(), r = p.body.rotation();
         g.position.copy(p.p).lerp(v.set(t.x, t.y, t.z), alpha);
         g.quaternion.copy(p.q).slerp(q.set(r.x, r.y, r.z, r.w), alpha);
       }
       gun.visible = !!c.aim && c.mode !== 'fall';
+      if (this.smooth) this.#pose(person, dt);
     }
     if (this.x.visible) for (const p of this.people) this.#flex(p);
     for (const [b, m] of this.movers) if (!b.isSleeping()) { const t = b.translation(), r = b.rotation(); m.position.set(t.x, t.y, t.z); m.quaternion.set(r.x, r.y, r.z, r.w); }

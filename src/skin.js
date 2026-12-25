@@ -1,12 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// skin.js — one smooth body stretched over the 14 physics parts.
+// skin.js — one smooth body stretched over the bones of bones.js.
 //
-// The parts ARE the skeleton: every point of the skin follows up to four of them, so knees and shoulders
-// bend without gaps. Nothing here moves by itself, and the physics does not know that the skin exists.
+// Every point of the skin follows up to four bones, so knees and shoulders bend without gaps.
+// Nothing here moves by itself, and the physics does not know that the skin exists.
+// The shape is stored in the T-pose it was drawn in. Each bone knows its move from there to the standing body, so a point
+// goes from the drawing to where he is now in one step. Two steps in a row would squeeze the shoulders flat.
 // The shape comes from src/skin-data.js, made once by tools/bake_skin.py.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { SKIN } from './skin-data.js';
+import { Bones } from './bones.js';
 
 let shared = null;
 function geometry() {
@@ -24,19 +27,24 @@ function geometry() {
   return (shared = g);
 }
 
-/** parts = rig.parts, bones = the group that follows each part (same order), paints = 4 materials: body, left, right, joints */
-export function makeSkin(parts, bones, paints) {
-  const m = new THREE.SkinnedMesh(geometry(), paints), at = new THREE.Vector3();
-  m.bindMode = THREE.DetachedBindMode;                           // the bones already hold world positions
-  m.bind(new THREE.Skeleton(bones, parts.map((p) => new THREE.Matrix4().makeTranslation(at.copy(p.at0).negate()))), new THREE.Matrix4());
-  m.castShadow = m.receiveShadow = true; m.frustumCulled = false; // he can be anywhere; there are only two of them
-  return m;
+/** The skin of one character. `bones` is the solver to feed once per picture, `mesh` the body, `badge(side, paint)` a number for it. paints = 4 materials: body, left, right, joints */
+export function makeSkin(rig, paints) {
+  const bones = new Bones(SKIN.bones, rig), skeleton = new THREE.Skeleton(SKIN.bones.map((b, i) => { const o = new THREE.Bone(); o.name = b.name; o.matrixWorld = bones.matrices[i]; return o; }),
+    SKIN.bones.map(({ move: m }) => new THREE.Matrix4().set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1)));
+  const wear = (geometry, paint) => {
+    const m = new THREE.SkinnedMesh(geometry, paint); m.bindMode = THREE.DetachedBindMode;      // the bones already hold world positions
+    m.bind(skeleton, new THREE.Matrix4()); m.receiveShadow = true; m.frustumCulled = false; return m;   // he can be anywhere; there are only two of them
+  };
+  const mesh = wear(geometry(), paints); mesh.castShadow = true;
+  return { bones, mesh, badge: (side, paint) => wear(badgeShape(side), paint) };
 }
 
-/** a flat square bent over the chest (side = 1) or the back (-1), for the number. Position it at the chest's centre. */
-export function badgeShape(side, chestY) {
-  const { y, half, k, front, back } = SKIN.badge, z = side > 0 ? front : back, g = new THREE.PlaneGeometry(half * 2, half * 2, k - 1, k - 1), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i), P.getY(i) + y - chestY, z[i] + side * 0.005);
+// a flat square bent over the chest (side = 1) or the back (-1). It follows the same bones as the skin under it, so nothing pokes through.
+const badges = {};
+function badgeShape(side) {
+  if (badges[side]) return badges[side];
+  const { half, k, front, back } = SKIN.badge, b = side > 0 ? front : back, g = new THREE.PlaneGeometry(half * 2, half * 2, k - 1, k - 1);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.at, 3)); g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(b.bones, 4)); g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(b.weights, 4, true));
   if (side < 0) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); g.index.array.reverse(); }
-  g.computeVertexNormals(); return g;
+  g.computeVertexNormals(); return (badges[side] = g);
 }
