@@ -26,6 +26,7 @@ export class Climb {
   constructor(gait) {
     this.g = gait; this.b = gait.b;
     this.active = false; this.flat = this.behind = false; this.held = 0;
+    this.midway = false;                 // he has climbed and has not got to the end of the stairs yet (even if he stands or walks for a moment)
     this.S = this.N = null;              // S = the foot that carries (or is about to), N = the one that steps next
     this.t = 0; this.T = C.step;         // time into this step and its length (s)
     this.dir = 0;                        // +1 up, −1 down, 0 level
@@ -188,7 +189,7 @@ export class Climb {
     this.#look();
     // done? Both feet on one level and nothing ahead
     const q = this.plan[0];
-    if (real && abs(S.ankle.y - N.ankle.y) < 0.03 && q.edge > C.till && q.kind === 'flat' && !this.stop) { this.#leave(false); g.heelOff(N); return; }
+    if (real && abs(S.ankle.y - N.ankle.y) < 0.03 && q.edge > C.till && q.kind === 'flat' && !this.stop) { this.midway = false; this.#leave(false); g.heelOff(N); return; }
     // wants to go another way: turning round on a stair is a job for the ordinary small steps
     if (real && this.turning) { this.#leave(false); g.heelOff(N); return; }
     g.heelOff(N); N.u = 0;
@@ -213,7 +214,7 @@ export class Climb {
     // the foot is on its way already and he still wants the same? Then it keeps its stair. A foothold that jumps to another stair in the middle of the swing is one he never reaches
     if (N.state === 'swing' && !this.behind && was === this.stop && abs(q.y - y0) > 0.03) { q.kind = k0; q.x = x0; q.y = y0; q.lo = lo; q.hi = hi; q.edge = edge; q.p.copy(S.ankle).addScaledVector(b.fwd, x0).addScaledVector(b.left, s * (this.aside ?? W)); q.p.y = y0 + ANKLE_H; }
     const { rush, stretch } = this; this.rush = this.stretch = 0; this.#next(plan[0].p, -s * W, plan[1]); this.#next(plan[1].p, s * W, plan[2]); this.rush = rush; this.stretch = stretch;
-    const kind = plan[0].kind !== 'flat' ? plan[0].kind : plan[1].kind; this.dir = kind === 'up' ? 1 : kind === 'down' ? -1 : 0;
+    const kind = plan[0].kind !== 'flat' ? plan[0].kind : plan[1].kind; this.dir = kind === 'up' ? 1 : kind === 'down' ? -1 : 0; if (this.dir) this.midway = true;
     // the tread sets the pace. The stick only says whether he takes his time
     const wish = this.stop ? 1 : clamp(b.input.move.length() / 1.2, 0, 1), rise = abs(plan[0].y - (S.ankle.y - ANKLE_H));
     this.T = lerp(C.slow, this.stop ? C.stepFlat : this.dir < 0 ? C.stepDown : this.dir ? C.step : C.stepFlat, wish) + C.perRise * max(0, rise - 0.17);
