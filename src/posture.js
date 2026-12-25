@@ -25,11 +25,11 @@ export class Posture {
   drive(over) {
     const { b, n } = this, T = b.muscles.targets, now = b.gait.now, G = b.gait.G;
     const moving = b.mode === 'walk' ? clamp(b.speed / 1.2, 0, 1) : 0;
-    const beat = 2 * PI * b.gait.phase, c = cos(beat);                   // +1 when the left foot lands, −1 when the right does
+    const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
     const twist = b.aim ? 0.3 : 1;
     const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(beat) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
     this.breath += b.dt * 1.6;
 
     // lean into speed changes and turns

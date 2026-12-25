@@ -42,7 +42,8 @@ export class Gait {
     this.halt = 0;                      // running: how hard he is braking right now (m/s²)
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
     this.quick = 1; this.nominal = 1;   // …how much shorter this foot stands than usual (share), and that usual time (s)
-    this.even = false; this.uneven = 1; this.short = 0;// …how much lower than planned his hips are when he lands (m)
+    this.short = 0;                     // …how much lower than planned his hips are when he lands (m)
+    this.even = false; this.uneven = 1;  // …does he run evenly (no turn, no braking)? And 1 = he sits up because he does not, 0 = full lean
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
@@ -51,6 +52,7 @@ export class Gait {
       i, side: i ? -1 : 1,
       thigh: n['thigh' + s], shin: n['shin' + s], foot: n['foot' + s],
       state: 'stance',                  // stance | toeoff | swing
+      folds: false, was: 9, leg: null,  // running: swings in the big folded way, swing progress one tick ago, and the plan for that leg
       phase: 0, s: 0, u: 0, late: 0,    // stride phase, swing progress, heel-off progress, overdue landing time
       front: SOLE.toe, touch: false, air: 0, force: 0, floating: false,
       ankle: new Vector3(), floor: 0,
@@ -120,7 +122,7 @@ export class Gait {
       if (this.halt > 0 && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
     } else this.boost = this.back = this.halt = this.airStep.step = 0;
     // Does he run evenly, straight on or in a gentle bend? Only then the legs swing in the big, folded way
-    this.even = this.running && !this.leap && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && this.pace * abs(b.headingRate) + 3 * abs(b.balance.vel.dot(b.left)) < G.foldSide && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
+    this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && this.pace * abs(b.headingRate) + 3 * abs(b.balance.vel.dot(b.left)) < G.foldSide && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
     this.uneven = clamp(this.uneven + (this.even ? -4 : 8) * dt, 0, 1);
     if (this.running) now.lean -= G.turnLean * this.uneven * clamp((this.pace - 3) / 1, 0, 1);                  // …otherwise he sits up a little: chest over the feet, ready to push any way
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
@@ -245,12 +247,11 @@ export class Gait {
     const { legs, now, b } = this, T = now.step * 2;
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
-    this.landH = now.h - this.short * (b.speed > this.G.foldFrom ? 1 : min(1, this.boost));
     if (this.hold > 0) this.hold -= dt;
     else if (flight) {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
-      const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - this.landH, vy = b.pelvis.v.y;
+      const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h + this.short * (b.speed > this.G.foldFrom ? 1 : min(1, this.boost)), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
       this.landIn = max(0.015, this.halt > 0 ? min(land, this.landIn - dt) : land);        // (braking, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
@@ -682,7 +683,7 @@ export class Gait {
       const lead = v4.copy(P.p).sub(L.ankle).setY(0), far = lead.length();
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
-    if (L.s < (L.was ?? 9)) { L.folds = this.even; L.leg = null; } L.was = L.s;      // chosen once per swing…
+    if (L.s < L.was) { L.folds = this.even; L.leg = null; } L.was = L.s;      // chosen once per swing…
     if (!this.even) L.folds = false;                                                    // …and given up at once when he brakes, jumps or turns
     const folds = L.folds && this.running;
     if (folds) this.#foldSwing(L, tr, Tsw, T);
@@ -776,7 +777,7 @@ export class Gait {
     }
     const turned = wrap(b.heading - o.yaw), side = o.p.y * sin(o.p.x); o.yaw = b.heading;     // he turns, the leg does not: look at it from his new direction
     o.p.x += turned * o.p.z * cos(o.p.x) / o.p.y; o.p.z -= turned * side;
-    const r = v5.copy(L.target).sub(hip).addScaledVector(v, -tr), x = r.dot(f), up = max(0.4, now.h - G.landLow - HIP_DROP - L.target.y);
+    const r = v5.copy(L.target).sub(hip).addScaledVector(v, -tr), x = r.dot(f), up = max(0.4, now.h - HIP_DROP - L.target.y);
     const goal = { x: atan2(x, up), y: min(G.legMax, hypot(x, up)) + (L.late ? 0.03 + L.late * 0.5 : 0), z: r.dot(l) };
     const back = -(v.dot(f) - G.landAt * b.vDes.dot(f)) / goal.y;                    // swinging back when it lands (rad/s)
     glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc); glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
