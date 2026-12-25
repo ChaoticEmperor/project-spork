@@ -1,0 +1,3 @@
+These animation clips are from Mesh2Motion (github.com/Mesh2Motion/mesh2motion-app, static/assets/human/animations), unchanged.
+Licence: CC0 1.0, public domain. The skeleton in ../mannequin.json is from the same project (variations/base.glb), also CC0.
+They are only used by this comparison page. The game itself uses no clips.

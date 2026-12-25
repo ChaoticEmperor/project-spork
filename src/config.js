@@ -421,7 +421,8 @@ export const LOOK = {
 };
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
-export const ANKLE = { stiffness: 300, damping: 6 };
+// free, lever: an ankle turns its foot with at most `free` (N·m) in the air, and this much more for every newton the floor carries (m: more than the foot is long, for the calf has to pull a moment before the floor pushes back)
+export const ANKLE = { stiffness: 300, damping: 6, free: 70, lever: 0.35, fade: 0.02 };
 
 // The named muscles (strands.js): seconds to tense up and to let go, and the joint speed (rad/s) at which they give out.
 // Real muscle needs about 0.02 to 0.04 s to build force. Longer = heavier and more human, but harder to balance.
@@ -444,4 +445,30 @@ export const BONES = {
   toes: { tip: 0.17, ball: 0.136, edge: 0.200, long: 0.077, speed: 18 },   // heel up: the drawn foot tips at most this much further, so that the ball gets down to the floor and the toes lie flat. Ball, sole edge and length of the toes in m
   breath: { slow: 1.5, fast: 4.2, small: 0.010, big: 0.026, lift: 0.020, tire: 6, rest: 14 },   // breaths (rad/s) and growth of the chest at rest and out of breath, lift of the collarbones, seconds to get out of breath and to recover
   gaze: { max: 0.14, speed: 14 },               // the drawn head runs ahead of the physical one by at most this much, like eyes do
+};
+
+// Turning round on the spot (pivot.js): eyes first, then the chest, then the hips, then the feet
+export const TURN = {
+  from: 0.35,                                  // he only moves his feet for a turn of more than this (rad)
+  hipsFrom: 0.10, gain: 5, most: 2.6, up: 14,  // the hips start this much later than the eyes (s), slow down towards the end (1/s), turn at most this fast (rad/s) and get there this quickly (rad/s²)
+  twist: 0.85,                                 // how far the hips may turn on a standing foot (rad)
+  hip: 1.0, feet: 1.4,                         // how far a foot may be turned against the hips, and against the other foot (rad)
+  inward: 0.3, outward: 0.8,                   // a foot that points between this far inward and this far outward may stay where it is (rad)
+  step: 0.38, clear: 0.055,                    // time for one step (s), and how high the ankle comes (m)
+  shift: 0.12, lift: 0.035, early: 0.08,       // the weight goes over in about this time (s); the foot leaves once that is done to within this (m), but not sooner than this after the order (s)
+  wide: 0.24, first: -0.14, second: 0.05, ahead: 0.24, behind: -0.02, face: 1.5,   // feet this far apart; how far ahead of the other one the first foot lands, and at most how far ahead or behind the last one, which goes in front if it is further ahead than `behind` (m); a foothold is planned for hips turned at most this far from the standing foot (rad)
+  over: 0.8, settle: 0.42, mid: 0.05,          // where his fall ends, as a share of the way to the new foothold: in the middle of a turn, and on the last step. And this far in front of the ankle (m)
+  heel: 0.05, toe: 0.12, side: 0.025,          // where under the standing sole the pressure may go (m)
+  follow: 0.20,                                // falling somewhere else than planned, the foothold moves along, at most this far (m)
+  // wants to walk off that way? For a turn of goFrom to goTill (rad; into a run from runFrom on) he turns his feet first. Less is not worth it, and
+  // to go right behind him he sets off at once and turns on the way (WALK.stepOff). As soon as the new way is within goReach of the standing foot (rad),
+  // the next foot goes forward by goStep (m), his fall ends this share of the way and this far ahead of that (m), so he keeps going, and the walk starts out this much faster than he moves (m/s)
+  goFrom: 0.7, runFrom: 0.95, goTill: 2.45,
+  goReach: 1.6, goStep: 0.2, goOver: 0.7, goAhead: 0.22, goSpeed: 0.3,
+  goPast: 0.10, goIn: 0.03, goWait: 0.4,       // …but first both feet push him until his fall is this far past the front foot and this far to the inside of it (m), for at most so long (s)
+  tilt: 2,                                     // how much an upright trunk matters against landing where planned: the swinging leg pulls at him, and the trunk may give way a little (WALK has 5)
+  square: 0.8,                                 // asked to jump, he waits until his feet point the same way to within this (rad)
+  slip: 0.04, lost: 0.45,                                  // both feet down and falling this far outside them, or further than this away from the standing foot (m)? He gives up the turn and catches himself
+  look: [0.75, 9, 3.5],                         // the head goes ahead of the hips by at most this (rad), how eagerly (1/s), and no faster than this (rad/s)
+  chest: [0.5, 0.35, 7],                       // the shoulders go ahead by this share of what is left to turn, at most this far (rad), and how eagerly (1/s)
 };
