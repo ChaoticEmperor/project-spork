@@ -62,7 +62,7 @@ async function boot() {
   const skeleton = new THREE.Skeleton(own.map((i) => { const b = new THREE.Bone(); b.matrixWorld = baked.world[i]; return b; }), own.map((i) => baked.inverse[i]));
   const twin = person.smooth.map((m) => { const t = new THREE.SkinnedMesh(m.geometry, m.material); t.bindMode = THREE.DetachedBindMode; t.bind(skeleton, new THREE.Matrix4()); t.castShadow = m.castShadow; t.receiveShadow = true; t.frustumCulled = false; S.add(t); return t; });
   const sticks = [ourSticks(person, baked), bakedSticks(baked)]; sticks.forEach((s) => S.add(s.mesh));
-  const paths = [footPath(ourJoints(person)), footPath(bakedJoints(baked))], ghost = dots(PATH * 2, '#ffffff', 0.009); paths.forEach((p) => S.add(p.mesh)); S.add(ghost.mesh);
+  const paths = [bodyPath(ourJoints(person)), bodyPath(bakedJoints(baked))], ghost = dots(MOST, '#ffffff', 0.008); paths.forEach((p) => S.add(p.mesh)); S.add(ghost.mesh);
 
   // ── what is going on ──
   const see = { yaw: -Math.PI / 2, pitch: 0.06, zoom: 1, slow: false, paused: false, bones: false, trace: false };
@@ -143,7 +143,7 @@ async function boot() {
     eyes.forEach((e, i) => {
       const at = new THREE.Vector3(e.p.x, high - 0.2, e.p.z);
       cam.position.copy(at).addScaledVector(dir, D); cam.position.y = Math.max(0.08, cam.position.y); cam.lookAt(at);
-      for (const m of person.smooth) m.visible = !i; for (const m of twin) m.visible = !!i; sticks.forEach((s, j) => { s.mesh.visible = see.bones && i === j; }); paths.forEach((p, j) => { p.mesh.visible = see.trace && i === j; }); ghost.mesh.visible = see.trace && !i && !!ACTS[act].gait;
+      for (const m of person.smooth) m.visible = !i; for (const m of twin) m.visible = !!i; sticks.forEach((s, j) => { s.mesh.visible = see.bones && i === j; }); paths.forEach((p, j) => { p.mesh.visible = see.trace && i === j; }); ghost.mesh.visible = see.trace && !i;
       view.sun.position.copy(at).add(dir.clone().set(-6, 17, 8)); view.sun.target.position.copy(at); view.sun.target.updateMatrixWorld(); view.sky.position.set(at.x, 0, at.z); floor.position.set(Math.round(at.x), 0, Math.round(at.z));
       R.setViewport(i * half, 0, half, H); R.setScissor(i * half, 0, half, H); R.render(S, cam);
     });
@@ -152,15 +152,20 @@ async function boot() {
     const a = bank / DT; view.frame(dt, a, hero); if (hero.mode !== 'fall') person.gun.visible = false; poseBaked(Math.max(0, time - DT + bank)); lookAt(false, dt); if (see.bones) sticks.forEach((s) => s.update()); if (see.trace) trace(dt); draw();
   }
 
-  // ── the path of both ankles, seen from the hips. White on our side = the baked one's path, for comparison ──
+  // ── the path of the joints. White on our side = the baked one's path, for comparison ──
+  const parts = new Set(['feet']); let first = 'feet', told = 0;      // what is traced, and whose numbers are shown
   function trace(dt) {
-    paths.forEach((p) => { if (dt) p.add(time); p.show(p.hips()); });
-    const a = paths[0].hips(), b = paths[1]; b.points.forEach((q, i) => ghost.put(i, a.x + q.x, q.y, a.z + q.z, q.down ? 1.5 : 1)); ghost.count(b.points.length);
-    const steady = ACTS[act].gait && ACTS[act].warm && act !== 'stop'; $('path').hidden = !steady;
-    if (steady && time - told > 0.4) { told = time; paths.forEach((p, i) => { const r = p.reach(); $('path').children[i].textContent = r ? `reaches ${r.most} cm ahead of the hip, lands at ${r.land} cm${i ? '' : '. White dots: baked'}` : 'tracing…'; }); }
+    paths.forEach((p) => { if (dt) p.add(time); p.show(parts, !!ACTS[act].gait); });
+    const a = paths[0].home, b = paths[1].home; let n = 0; for (const q of paths[1].shown) ghost.put(n++, a.x + q[0] - b.x, q[1], a.z + q[2] - b.z, q[3]); ghost.count(n);
     if (time < told) told = 0;
+    if (time - told > 0.4 || !told) { told = time || 0.001; paths.forEach((p, i) => { $('path').children[i].textContent = (p.tell(first) || 'tracing…'); }); }
   }
-  let told = 0;
+  $('parts').innerHTML = Object.entries({ ...PARTS, facing: { name: 'Normals' }, legs: { name: 'Leg norm.' } }).map(([k, p]) => `<button data-part="${k}" aria-pressed="${parts.has(k)}">${p.name}</button>`).join('');
+  $('parts').onclick = (e) => {
+    const b = e.target.closest('button'), k = b?.dataset.part; if (!k) return;
+    if (parts.has(k)) parts.delete(k); else parts.add(k); if (!parts.size) parts.add(k); first = parts.has(k) ? k : [...parts].at(-1); told = 0;
+    for (const c of $('parts').children) c.setAttribute('aria-pressed', parts.has(c.dataset.part));
+  };
 
   // ── numbers under the names ──
   let shown = 0;
@@ -196,7 +201,7 @@ async function boot() {
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { see.view = b.dataset.view; see.yaw = YAW[see.view]; see.pitch = 0.06; see.zoom = 1; press(); };
   $('slow').onclick = () => { see.slow = !see.slow; press(); }; $('pause').onclick = () => { see.paused = !see.paused; press(); };
   $('bones').onclick = () => { see.bones = !see.bones; if (see.bones && see.trace) $('trace').onclick(); $('key').hidden = !see.bones; for (const k in person.skin) if (k.startsWith('smooth') || k === 'front' || k === 'back') { const m = person.skin[k]; m.transparent = see.bones; m.opacity = see.bones ? 0.22 : 1; m.depthWrite = !see.bones; m.needsUpdate = true; } press(); };
-  $('trace').onclick = () => { see.trace = !see.trace; paths.forEach((p) => p.clear()); told = 0; $('path').hidden = true; if (see.trace && see.bones) $('bones').onclick(); press(); };
+  $('trace').onclick = () => { see.trace = !see.trace; paths.forEach((p) => p.clear()); told = 0; $('path').hidden = $('parts').hidden = !see.trace; $('note').hidden = $('from').hidden = see.trace; if (see.trace && see.bones) $('bones').onclick(); press(); };
   const touch = new Map();
   canvas.onpointerdown = (e) => { touch.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } };
   canvas.onpointermove = (e) => {
@@ -211,7 +216,7 @@ async function boot() {
   new ResizeObserver(fit).observe($('stage')); fit();
 
   see.view = 'side'; press(); say(''); begin('stand'); requestAnimationFrame(frame);
-  window.pair = { get hero() { return hero; }, person, baked, see, bake, eyes, begin, tick, refresh, layer, CLIPS, ACTS, get time() { return time; }, get warm() { return warm; }, get falls() { return falls; }, get peak() { return peak; }, get steps() { return ourSteps; }, get left() { return leftLanded; }, get pace() { return pace.v; } };
+  window.pair = { paths, get hero() { return hero; }, person, baked, see, bake, eyes, begin, tick, refresh, layer, CLIPS, ACTS, get time() { return time; }, get warm() { return warm; }, get falls() { return falls; }, get peak() { return peak; }, get steps() { return ourSteps; }, get left() { return leftLanded; }, get pace() { return pace.v; } };
 }
 
 // 1 m squares, so that sliding feet show
@@ -221,29 +226,67 @@ function makeFloor() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; const o = new THREE.Group(); o.add(m); return o;
 }
 
-// ── the path of the feet: one dot per picture on each ankle, for the last seconds, carried along with the hips. Big dots = the foot is down ──
-const PATH = 150, LAST = 1.25;                  // most dots per foot, and how many seconds stay
+// ── the path of the joints: one dot per picture, for the last seconds, carried along with the hips. Big dots = the foot is down ──
+// Limbs are seen from the hips. Hips, chest and head are seen from a point that glides along evenly, or their own sway would not show.
+const PARTS = {
+  toes: { name: 'Toes', bones: ['ball_l', 'ball_r'] }, feet: { name: 'Feet', bones: ['foot_l', 'foot_r'] }, shins: { name: 'Shins', bones: ['shin_l', 'shin_r'] }, knees: { name: 'Knees', bones: ['calf_l', 'calf_r'] }, thighs: { name: 'Thighs', bones: ['mid_l', 'mid_r'] },
+  hips: { name: 'Hips', bones: ['pelvis'], glide: true }, chest: { name: 'Chest', bones: ['spine_03'], glide: true }, head: { name: 'Head', bones: ['head'], glide: true },
+  shoulders: { name: 'Shoulders', bones: ['upperarm_l', 'upperarm_r'] }, elbows: { name: 'Elbows', bones: ['lowerarm_l', 'lowerarm_r'] }, hands: { name: 'Hands', bones: ['hand_l', 'hand_r'] },
+};
+const MIDDLE = { shin_: ['calf_', 'foot_'], mid_: ['thigh_', 'calf_'] };       // points half-way along a bone
+// normals: which way does the front of a part point?
+const FACING = { facing: [['head', 'Head', 'm'], ['spine_03', 'Chest', 'l'], ['pelvis', 'Hips', 'r']], legs: [['calf_l', 'Left knee', 'l'], ['calf_r', 'Right knee', 'r'], ['foot_l', 'Left foot', 'l'], ['foot_r', 'Right foot', 'r']] }, ARROW = 0.34, LAST = 1.25, MOST = 4200;     // arrow length (m), how many seconds stay, most dots at once
 function dots(n, color, size) {
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false }), n), m = new THREE.Matrix4(); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.count = 0;
-  return { mesh, put(i, x, y, z, s) { mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y, z)); }, count(k) { mesh.count = Math.min(k, n); mesh.instanceMatrix.needsUpdate = true; } };
+  const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false }), n), m = new THREE.Matrix4(); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.count = 0;
+  return { mesh, put(i, x, y, z, s) { if (i < n) mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y, z)); }, count(k) { mesh.count = Math.min(k, n); mesh.instanceMatrix.needsUpdate = true; } };
 }
-function footPath(joints) {
-  const d = dots(PATH * 2, '#ffffff', 0.011), paint = ['#f3b229', '#0f6f72'].map((c) => new THREE.Color(c)), points = [], P = joints.make(), low = [9, 9, 9, 9]; let was = [true, true], landed = [];
-  return { mesh: d.mesh, points, clear() { points.length = 0; landed = []; low.fill(9); was = [true, true]; d.count(0); }, hips: () => joints.hips(P[0]),
+function bodyPath(joints) {
+  const d = dots(MOST, '#ffffff', 0.0105), paint = { l: '#f3b229', r: '#0f6f72', m: '#26232b' }, v = new THREE.Vector3(), w = new THREE.Vector3(), home = new THREE.Vector3(), rows = [], shown = [];
+  for (const k in paint) paint[k] = new THREE.Color(paint[k]);
+  const all = [...new Set([...Object.values(PARTS).flatMap((p) => p.bones).filter((n) => !/^(shin|mid)_/.test(n)), 'thigh_l', 'thigh_r'])], arrows = Object.values(FACING).flat(), low = {}; let was = {}, landed = [];
+  const side = (n) => (/_[lr]$/.test(n) ? n.at(-1) : 'm'), deg = (x) => Math.round(x * 180 / Math.PI), cm = (x) => Math.round(x * 100), span = (a) => Math.max(...a) - Math.min(...a), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  return { mesh: d.mesh, home, shown,
+    clear() { rows.length = shown.length = 0; landed = []; was = {}; for (const k in low) delete low[k]; d.count(0); },
     add(t) {
-      const h = joints.hips(P[0]);
-      for (const s of [0, 1]) {
-        joints.at(s ? 'foot_r' : 'foot_l', P[1]); joints.at(s ? 'ball_r' : 'ball_l', P[2]); [P[1].y, P[2].y].forEach((y, j) => { low[s * 2 + j] = Math.min(low[s * 2 + j] + 0.0002, y); });
-        const down = P[1].y < low[s * 2] + 0.02 || P[2].y < low[s * 2 + 1] + 0.02, z = P[1].z - h.z; if (down && !was[s]) landed.push([t, z]); was[s] = down; points.push({ t, s, x: P[1].x - h.x, y: P[1].y, z, down });
+      const r = { t, at: {}, to: {}, down: {} }; for (const n of all) { joints.at(n, v); r.at[n] = [v.x, v.y, v.z]; } for (const [n] of arrows) { joints.ahead(n, v); r.to[n] = [v.x, v.y, v.z]; }
+      r.hips = [0, 1, 2].map((i) => (r.at.thigh_l[i] + r.at.thigh_r[i]) / 2);
+      for (const s of ['l', 'r']) {
+        for (const m in MIDDLE) r.at[m + s] = r.at[MIDDLE[m][0] + s].map((x, i) => (x + r.at[MIDDLE[m][1] + s][i]) / 2);
+        let down = false; for (const n of ['foot_', 'ball_']) { const y = r.at[n + s][1]; low[n + s] = Math.min((low[n + s] ?? 9) + 0.0002, y); if (y < low[n + s] + 0.02) down = true; }
+        r.down[s] = down; if (down && was[s] === false) landed.push(r.at['foot_' + s][2] - r.hips[2]); was[s] = down;
       }
-      while (points.length && (points[0].t < t - LAST || points.length > PATH * 2)) points.shift(); while (landed.length > 6) landed.shift();
+      rows.push(r); while (rows[0].t < t - LAST) rows.shift(); while (landed.length > 6) landed.shift();
     },
-    show(h) { points.forEach((q, i) => { d.put(i, h.x + q.x, q.y, h.z + q.z, q.down ? 1.7 : 1); d.mesh.setColorAt(i, paint[q.s]); }); d.count(points.length); if (d.mesh.instanceColor) d.mesh.instanceColor.needsUpdate = true; },
-    reach() { if (landed.length < 3) return null; return { most: Math.round(100 * Math.max(...points.map((q) => q.z))), land: Math.round(100 * landed.reduce((a, l) => a + l[1], 0) / landed.length) }; } };
+    // where an evenly gliding point would be: a straight line through the hips of the last seconds
+    glide(moving) {
+      const N = rows.length, tm = mean(rows.map((r) => r.t)), D = rows.reduce((a, r) => a + (r.t - tm) ** 2, 0) || 1;
+      const [x, z] = [0, 2].map((i) => { const m = mean(rows.map((r) => r.hips[i])), k = N > 9 && moving ? rows.reduce((a, r) => a + (r.t - tm) * (r.hips[i] - m), 0) / D : 0; return (t) => m + k * (t - tm); }); return { x, z };
+    },
+    show(parts, moving) {
+      shown.length = 0; if (!rows.length) return d.count(0); const last = rows.at(-1), G = this.glide(moving), here = moving ? [G.x(last.t), G.z(last.t)] : null; home.set(last.hips[0], 0, last.hips[2]); let n = 0;
+      const dot = (p, s, c) => { d.put(n, p[0], p[1], p[2], s); if (n < MOST) d.mesh.setColorAt(n, paint[c]); n++; shown.push([p[0], p[1], p[2], s]); };
+      const seen = (r, p, glide) => (glide ? (moving ? [here[0] + p[0] - G.x(r.t), p[1], here[1] + p[2] - G.z(r.t)] : p) : [home.x + p[0] - r.hips[0], p[1], home.z + p[2] - r.hips[2]]);
+      for (const k of parts) if (PARTS[k]) for (const b of PARTS[k].bones) { for (const r of rows) dot(seen(r, r.at[b], PARTS[k].glide), (k === 'feet' || k === 'toes') && r.down[side(b)] ? 1.7 : 1, side(b)); dot(seen(last, last.at[b], PARTS[k].glide), 3, side(b)); }      // (the last one, big: the point itself)
+      for (const k in FACING) if (parts.has(k)) for (const [b,, c] of FACING[k]) {
+        const tip = (r, q = 1) => r.at[b].map((x, i) => x + r.to[b][i] * ARROW * q), glide = k === 'facing'; for (const r of rows) dot(seen(r, tip(r), glide), 1, c);
+        for (let q = 0; q <= 1.001; q += 0.1) dot(seen(last, tip(last, q), glide), q > 0.95 ? 2.6 : 1.5, c);
+      }
+      d.count(n); if (d.mesh.instanceColor) d.mesh.instanceColor.needsUpdate = true;
+    },
+    tell(k) {
+      if (rows.length < 40) return '';
+      if (k === 'legs') { const out = (b) => { const a = deg(mean(rows.map((r) => Math.atan2(r.to[b][0], Math.hypot(r.to[b][1], r.to[b][2]))))) * (b.endsWith('l') ? 1 : -1); return `${Math.abs(a)}° ${a < 0 ? 'in' : 'out'}`; };
+        return `Knees point ${out('calf_l')}, ${out('calf_r')}\nFeet point ${out('foot_l')}, ${out('foot_r')}`; }
+      if (k === 'facing') return FACING.facing.map(([b, name]) => { const down = rows.map((r) => Math.asin(clamp(-r.to[b][1], -1, 1))), turn = rows.map((r) => Math.atan2(r.to[b][0], r.to[b][2])); return `${name} ${deg(mean(down))}° down, nod ${deg(span(down))}°, turn ${deg(span(turn))}°`; }).join('\n');
+      const P = PARTS[k], b = P.bones[0], G = this.glide(true), along = rows.map((r) => r.at[b][2] - (P.glide ? G.z(r.t) : r.hips[2])), up = rows.map((r) => r.at[b][1]);
+      if (k === 'feet' && landed.length > 2) return `Feet reach ${cm(Math.max(...along))} cm ahead of the hip,\nland at ${cm(mean(landed))} cm, rise ${cm(span(up))} cm`;
+      return `${P.name} ↔ ${cm(span(along))} cm  ↕ ${cm(span(up))} cm`;
+    } };
 }
-const three = () => [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-function bakedJoints(baked) { const at = (n, o) => o.setFromMatrixPosition(baked.world[baked.names.indexOf(n)]); return { make: three, at, hips: (o) => at('thigh_l', o).lerp(at('thigh_r', new THREE.Vector3()), 0.5) }; }
-function ourJoints(person) { const B = person.solver.bone, at = (n, o) => { const b = B[n] ?? B[n + '_0']; return o.copy(b.at).applyQuaternion(b.q).add(b.p); }; return { make: three, at, hips: (o) => at('thigh_l', o).lerp(at('thigh_r', new THREE.Vector3()), 0.5) }; }
+const Q = new THREE.Quaternion(), M4 = new THREE.Matrix4();
+// at = where the joint is, ahead = which way the front of that body part points
+function bakedJoints(baked) { const I = (n) => baked.names.indexOf(n); return { at: (n, o) => o.setFromMatrixPosition(baked.world[I(n)]), ahead: (n, o) => o.set(0, 0, 1).transformDirection(M4.multiplyMatrices(baked.world[I(n)], baked.inverse[I(n)])) }; }
+function ourJoints(person) { const B = person.solver.bone, b = (n) => B[n] ?? B[n + '_0']; return { at: (n, o) => o.copy(b(n).at).applyQuaternion(b(n).q).add(b(n).p), ahead: (n, o) => o.set(0, 0, 1).applyQuaternion(Q.copy(b(n).q)) }; }
 
 // ── bones as sticks. Dark = moves by its own command, white = only follows the others ──
 function makeSticks(links) {
