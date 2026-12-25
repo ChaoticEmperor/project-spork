@@ -27,7 +27,9 @@ export class Posture {
     const moving = b.mode === 'walk' ? clamp(b.speed / 1.2, 0, 1) : 0;
     const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
     const twist = b.aim ? 0.3 : 1;
-    const yawP = -0.10 * moving * c, yawC = 0.09 * moving * c * twist;     // hips and shoulders counter-rotate
+    const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
+    // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
     this.breath += b.dt * 1.6;
 
     // lean into speed changes and turns
@@ -41,20 +43,20 @@ export class Posture {
     const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1));
     const kp = over.kp ?? lerp(G.trunkKp, max(G.trunkKp, 170), tense), kd = over.kd ?? lerp(G.trunkKd, max(G.trunkKd, 26), tense);
     const cap = over.cap ?? lerp(G.trunkCap, max(G.trunkCap, 120), tense);
-    const set = (part, yaw, pitch, roll) => {
+    const set = (part, yaw, spin, pitch, roll) => {
       const t = T[part.i];
-      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate, 0); t.kp = kp; t.kd = kd; t.cap = cap;
+      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0); t.kp = kp; t.kd = kd; t.cap = cap;
     };
-    set(n.pelvis, yawP, lean * 0.6, bank);
-    set(n.abdomen, (yawP + yawC) * 0.5, lean * 0.85, bank);
-    set(n.chest, yawC, lean, bank);
+    set(n.pelvis, yawP, spinP, lean * G.hipLean, bank);
+    set(n.abdomen, (yawP + yawC) * 0.5, (spinP + spinC) * 0.5, lean * 0.85, bank);
+    set(n.chest, yawC, spinC, lean, bank);
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
     b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
     b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);
 
     // head: level, looking where we go (or aim)
     const h = T[n.head.i];
-    let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * 0.3, turn = 0;
+    let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * G.headLean, turn = 0;
     if (b.gaze && !b.aim) { // turn the head toward whatever is interesting, as far as a neck goes
       const d = v1.copy(b.gaze).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
       if (d.lengthSq() > 0.16 && Math.abs(side) < 1.9) { turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
@@ -79,14 +81,14 @@ export class Posture {
 
   // Each arm swings with the OPPOSITE thigh, so its rhythm and size come for free from the legs.
   #swingArm(A) {
-    const { b } = this, now = b.gait.now;
+    const { b } = this, now = b.gait.now, G = b.gait.G;
     const thigh = b.gait.legs[A.side > 0 ? 1 : 0].thigh;
     v1.set(0, -1, 0).applyQuaternion(thigh.q);
     const swing = atan2(v1.dot(b.fwd), -v1.y);
     // stumbling? spread the arms like a tightrope walker
     const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
-    const pitch = -(now.arm * 0.75 * swing) + (b.gait.running ? 0.25 : 0.02);
-    this.arm(A, lerp(pitch, -0.3, wobble), lerp(0.10, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
+    const pitch = -(now.arm * 0.75 * swing) + G.armBack;
+    this.arm(A, lerp(pitch, -0.3, wobble), lerp(G.armOut, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
     const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);

@@ -125,17 +125,22 @@ export const WALK = {
   fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)
   hurryAt: 1.2, legHurry: 0.6, legTrail: 0.12, // speeding up to more than this (m/s): how much quicker he may swap feet, and how far the heel-off lets a leg trail beyond its length (m)
   armLead: 0,                                  // see RUN
+  twistHips: -0.10, twistChest: 0.09, hipLean: 0.6, headLean: 0.3, armBack: 0.02, armOut: 0.10,   // see RUN
 };
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.129, h: 0.971, lean: 0.102, arm: 0.9, elbow: 1.4, strike: -0.05 },
-    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.158, h: 0.965, lean: 0.17, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.271, duty: 0.249, lift: 0.288, h: 0.963, lean: 0.248, arm: 0.9, elbow: 1.6, strike: 0.1 },
+    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.271, duty: 0.249, lift: 0.403, h: 0.963, lean: 0.62, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
+  // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
+  twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
+  hipLean: 0.3, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
+  armBack: 0.6, armOut: 0.35,                   // arms hang this far back and out from the body (rad)
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
   width: [0.081, 0.095],
   legKp: 732, legKd: 57.7, capThigh: 233, capKnee: 511,
