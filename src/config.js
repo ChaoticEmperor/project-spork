@@ -147,6 +147,7 @@ export const RUN = {
   learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
+  crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
   heel: 0.681, heelFrom: 0.514, heelTime: 0.154,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
   legMax: 0.842,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
