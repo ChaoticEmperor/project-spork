@@ -3,8 +3,8 @@
 // All of it is "aim for this orientation"; the muscles decide how hard to pull.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { SPINE, SIZE } from './config.js';
-import { clamp, lerp, max, sin, cos, atan2, asin, PI, UP, X, Z, euler, basis, twoBone } from './util.js';
+import { SPINE, SIZE, LOOK, RUN } from './config.js';
+import { clamp, lerp, wrap, max, sin, cos, atan2, asin, PI, UP, X, Z, euler, basis, twoBone } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
 const q1 = new Quaternion(), q2 = new Quaternion(), rel = new Quaternion();
@@ -18,7 +18,7 @@ export class Posture {
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
-    this.breath = 0; this.turn = 0; this.nod = 0;
+    this.breath = 0; this.turn = 0; this.nod = 0; this.ahead = 0;
   }
 
   // Skills may override parts of the pose for this tick: { lean, roll, yaw, arms: fn(arm) → true if handled }
@@ -32,10 +32,14 @@ export class Posture {
     const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
     this.breath += b.dt * 1.6;
 
+    // the shoulders turn towards the new way before the hips do
+    const M = b.input.move, off = b.aim || b.input.strafe || over.yaw !== undefined || b.skills.vault.pending ? 0 : wrap((M.lengthSq() > 0.01 ? atan2(M.x, M.z) : b.input.heading) - b.heading);
+    const early = (clamp(off * LOOK.chest, -LOOK.chestMost, LOOK.chestMost) - this.ahead) * LOOK.chestSpeed; this.ahead += early * b.dt;
+
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
     let lean = over.lean ?? now.lean + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
-    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
+    let bank = over.roll ?? (b.gait.running && moving ? clamp(-b.gait.side / 9.81, -0.4, 0.4) * RUN.bank : 0);     // into the bend, as hard as the feet really push him round (+ = to the right)
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
 
@@ -48,21 +52,21 @@ export class Posture {
       euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0); t.kp = kp; t.kd = kd; t.cap = cap;
     };
     set(n.pelvis, yawP, spinP, lean * G.hipLean, bank);
-    set(n.abdomen, (yawP + yawC) * 0.5, (spinP + spinC) * 0.5, lean * 0.85, bank);
-    set(n.chest, yawC, spinC, lean, bank);
+    set(n.abdomen, (yawP + yawC + this.ahead) * 0.5, (spinP + spinC + early) * 0.5, lean * 0.85, bank);
+    set(n.chest, yawC + this.ahead, spinC + early, lean, bank);
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
     b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
     b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);
 
     // head: level, looking where we go (or aim)
     const h = T[n.head.i];
-    let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * G.headLean, turn = 0;
+    let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * G.headLean, turn = clamp(off, -LOOK.head, LOOK.head), quick = LOOK.headSpeed;
     if (b.gaze && !b.aim) { // turn the head toward whatever is interesting, as far as a neck goes
       const d = v1.copy(b.gaze).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
-      if (d.lengthSq() > 0.16 && Math.abs(side) < 1.9) { turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
+      if (d.lengthSq() > 0.16 && Math.abs(side) < 1.9 && Math.abs(off) < 0.3) { quick = 7; turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
     }
-    this.turn += (turn - this.turn) * 0.03; this.nod += (nod - this.nod) * 0.05;
-    euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+    const swing = (turn - this.turn) * quick; this.turn += swing * b.dt; this.nod += (nod - this.nod) * 0.05;
+    euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate + swing, 0); h.kp = 220; h.kd = 28; h.cap = 200;
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {

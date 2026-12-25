@@ -20,9 +20,9 @@ import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
-import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, atan2, UP } from './util.js';
+import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, sqrt, atan2, UP } from './util.js';
 
-const v1 = new Vector3();
+const v1 = new Vector3(), v2 = new Vector3();
 
 export class Character {
   constructor(RAPIER, world, position = new Vector3(), heading = 0, groups = undefined) {
@@ -42,6 +42,8 @@ export class Character {
     this.heading = heading; this.headingRate = 0;
     this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
     this.speed = 0; this.wish = 0; this.braking = this.about = false; this.vDes = new Vector3();
+    this.vGoal = new Vector3(); this.vRate = 0;   // running: the velocity he will end up with, and how fast the wish moves there (m/s²)
+    this.strain = 0;                     // running: 1 = he has been turning hard for a while
     this.crouch = 0; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
@@ -146,6 +148,7 @@ export class Character {
     // wants to run back the way he came, from all but standing? Then swing right round, quicker than in an ordinary turn
     this.about = wish > 1.8 && !this.gait.running && abs(e) > (this.about ? 0.4 : RUN.turnFrom);
     const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
+    if (this.gait.running && run === null && !strafe && !this.gait.leap) { this.#cut(goal, wish, e); return; }
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -174,8 +177,40 @@ export class Character {
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
     }
+    this.vGoal.copy(this.vDes); this.vRate = 0;
     this.gait.pick();
   }
+
+  // At a run the wish is a velocity over the floor, not just a speed: it goes straight from the old one to the new one, as fast as feet can push.
+  // For a right angle that means brake and push sideways at the same time. The body faces the way the wish is going.
+  #cut(goal, wish, e) {
+    if (abs(this.vDes.length() - this.speed) > 0.01) this.vDes.copy(this.fwd).multiplyScalar(this.speed);      // a vault or a fall has set a new speed: start from there
+    const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
+    if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
+    const d = v2.copy(goal).sub(this.vDes), far = d.length();
+    this.wish = wish;
+    const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
+    const stop = wish < RUN.stopBelow, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
+    const most = min((along < 0 ? (stop || back ? RUN.stopAcc : RUN.slowAcc) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
+    this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
+    if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
+    this.vGoal.copy(goal); this.vRate = most;
+    // …but the wish never runs far away from what the body really does
+    const lag = d.copy(this.vDes).sub(V), f = lag.dot(this.fwd), l = lag.dot(this.left), ahead = RUN.ahead + RUN.aheadSlow * clamp(3 - V.dot(this.fwd), 0, 1);
+    this.vDes.addScaledVector(this.fwd, clamp(f, -RUN.behind, ahead) - f).addScaledVector(this.left, clamp(l, -RUN.asideMost, RUN.asideMost) - l);
+    this.speed = this.vDes.length();
+    this.braking = stop || back;
+    const moving = this.speed > 0.8, swing = back && V.length() < RUN.swingFrom, face = moving && !swing ? wrap(atan2(this.vDes.x, this.vDes.z) - this.heading) : e;
+    const quickest = moving || swing ? RUN.faceMost : min(RUN.faceMost, RUN.turnSlow / max(V.length(), 0.6));   // going back the way he came: stop first, then turn round
+    this.headingRate += clamp(clamp(face * RUN.faceGain, -quickest, quickest) - this.headingRate, -RUN.faceUp * dt, RUN.faceUp * dt);
+    if (back && this.headingRate * V.dot(this.left) < 0 && abs(V.dot(this.left)) > RUN.swingSlide) this.headingRate *= 1 - 20 * dt;       // sideways on he can only brake so much: slow the turn until that is done
+    this.heading += this.headingRate * dt;
+    this.fwd.set(sin(this.heading), 0, cos(this.heading)); this.left.set(cos(this.heading), 0, -sin(this.heading));
+    this.gait.pick();
+  }
+
+  // the wished velocity this many seconds from now
+  wishIn(t, out) { out.copy(this.vGoal).sub(this.vDes); const far = out.length(); return out.multiplyScalar(far > 1e-6 ? min(1, this.vRate * t / far) : 0).add(this.vDes); }
 
   // ── which behaviour runs this tick? ─────────────────────────────────────────
   #decide() {
@@ -212,7 +247,7 @@ export class Character {
   // after the rig has been put back on its feet by hand
   revive(heading = 0) {
     this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
-    this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = 0; this.crouch = 0;
+    this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = this.strain = 0; this.crouch = 0;
     this.gait.leap = null; this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
     this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1);
