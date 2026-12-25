@@ -281,7 +281,7 @@ export class Gait {
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
       const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
-      this.landIn = max(0.015, this.halt > 0 ? min(land, this.landIn - dt) : land);        // (braking, the hips are wanted lower and lower. The foot must not wait for that in the air)
+      this.landIn = max(0.015, this.halt > 0 || this.brisk > 0.5 ? min(land, this.landIn - dt) : land);        // (braking or turning, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
     } else { this.rate += (this.#pace() - this.rate) * 0.2; this.phase = frac(this.phase + this.rate * dt / T); }
 
@@ -671,7 +671,7 @@ export class Gait {
     const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
     // How long he flies depends on the whole body, not on the hips. The hips rise first and the legs still hang behind them: judged by the hips he was
     // always "fast enough", stopped pushing and glided along with hardly any bounce
-    const rise = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * smooth(u * 1.5));
+    const rise = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * (1 - this.brisk) * smooth(u * 1.5));
     acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - rise), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
