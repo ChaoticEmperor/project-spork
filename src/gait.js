@@ -921,7 +921,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, now.soonest ?? G.soonest), P = L.path, vf = this.running ? lerp(G.land, G.quickLand, this.brisk) : G.land;
+    const T = max(tr - 0.01, this.running ? now.soonest : G.soonest), P = L.path, vf = this.running ? lerp(G.land, G.quickLand, this.brisk) : G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
