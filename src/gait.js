@@ -124,9 +124,9 @@ export class Gait {
     // The big, folded swing is for running on. A jump, a vault and braking need the foot somewhere else, and soon
     this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
     this.twist = max(this.twist - RUN.foldCalm * dt, min(RUN.foldMost, abs(wrap(b.input.heading - b.heading))));
-    if (this.running) { // the leg that folds next (or folds now) decides on the lean: it is about to pitch the chest forward
+    if (this.running) { // the leg that folds next (or folds now) decides on the lean: it is about to pitch the chest forward. In a sharp turn the lean comes back slowly, or the chest dives on while the feet go another way
       const S = this.legs[0].phase < this.legs[1].phase ? this.legs[0] : this.legs[1];
-      this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, G.foldLeanRate * dt); now.lean -= G.foldLean * this.bigs;
+      this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, (this.even && this.twist < G.foldTurn ? G.foldLeanRate : G.foldEase) * dt); now.lean -= G.foldLean * this.bigs;
     } else this.bigs = 0;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
     if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
@@ -402,7 +402,7 @@ export class Gait {
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
       if (this.running) {
         if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + this.now.learn * e, -0.12, 0.12);
       } else if (v > 0.4) { if (steady) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
       this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
