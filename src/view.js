@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { SIZE } from './config.js';
+import { makeSkin, badgeShape } from './skin.js';
 
 export const INK = '#26232b', CORAL = '#d9573f', SAND = '#edc9a0', TEAL = '#1f6f78', CREAM = '#fff3df', MUSTARD = '#f3b229';
 const COLORS = { a: CORAL, b: SAND, c: TEAL, d: CREAM, e: MUSTARD, k: INK };
@@ -70,8 +71,8 @@ export class View {
 
   // ── the character ───────────────────────────────────────────────────────────
   addCharacter(ch, { left = TEAL, right = MUSTARD, body = CREAM, dark = INK, badge = CORAL, number = '07' } = {}) {
-    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null, skin: {}, bones: [] }, L = left, Rr = right, W = body, INK = dark;
-    const part = (g, geo, hex, x = 0, y = 0, z = 0) => { const m = addPart(g, geo, hex, x, y, z); m.material = person.skin[hex] ??= mat(hex).clone(); return m; };
+    const rig = ch.rig, person = { ch, limbs: new Map(), gun: null, skin: {}, bones: [], blocks: [], smooth: [] }, L = left, Rr = right, W = body, INK = dark;
+    const part = (g, geo, hex, x = 0, y = 0, z = 0) => { const m = addPart(g, geo, hex, x, y, z); m.material = person.skin[hex] ??= mat(hex).clone(); person.blocks.push(m); return m; };
     this.people.push(person);
     for (const p of rig.parts) {
       const g = new THREE.Group(), [hx, hy, hz] = p.half, w = hx * 2, h = hy * 2, d = hz * 2;
@@ -81,13 +82,13 @@ export class View {
       if (base === 'chest') {
         part(g, taper(w * 0.78, d * 0.92, w * 1.0, d * 1.02, h), W);
         part(g, taper(0.10, 0.10, 0.09, 0.09, 0.10), INK, 0, hy + 0.03, 0);
-        person.skin.front = this.#badge(g, 0, 0.02, hz * 0.985, number, badge);
-        person.skin.back = this.#badge(g, 0, 0.02, -hz * 0.985, number, badge, true);
+        person.skin.front = this.#badge(person, g, 0, 0.02, hz * 0.985, number, badge);
+        person.skin.back = this.#badge(person, g, 0, 0.02, -hz * 0.985, number, badge, true);
       }
       if (base === 'head') {
         part(g, taper(w * 0.84, d * 0.86, w * 1.0, d * 1.0, h, 0.005), W);
         for (const s of [-1, 1]) part(g, new THREE.BoxGeometry(0.030, 0.042, 0.012), INK, s * 0.045, 0.012, hz * 0.96);
-        person.skin.markL = this.#marker(g, hx * 0.95, 0.0, 0, 1); person.skin.markR = this.#marker(g, -hx * 0.95, 0.0, 0, -1);
+        person.skin.markL = this.#marker(person, g, hx * 0.95, 0.0, 0, 1); person.skin.markR = this.#marker(person, g, -hx * 0.95, 0.0, 0, -1);
         part(g, taper(w * 1.02, d * 1.03, w * 0.9, d * 0.92, 0.045, 0.004), INK, 0, hy - 0.012, 0);
       }
       if (base === 'upperArm') { part(g, taper(w * 0.82, d * 0.82, w * 1.08, d * 1.08, h * 0.92), side); part(g, ball(0.068), INK, 0, 0.13, 0); }
@@ -108,9 +109,15 @@ export class View {
       if (p.anchorC) { const knob = new THREE.Mesh(ball(base === 'head' || p.name.startsWith('fore') ? 0.024 : 0.032), BONE); knob.position.copy(p.anchorC); knob.visible = false; g.add(knob); person.bones.push(knob); }
       this.scene.add(g); person.limbs.set(p, g);
     }
+    const smooth = (key, hex, roughness = 0.62) => (person.skin['smooth ' + key] = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0 }));
+    const skin = makeSkin(rig.parts, rig.parts.map((p) => person.limbs.get(p)), [smooth('body', W), smooth('left', L), smooth('right', Rr), smooth('joints', INK, 0.7)]);
+    this.scene.add(skin); person.smooth.push(skin); this.setSmooth(this.smooth ?? true);
     this.#muscles(person);
     return person;
   }
+
+  // one smooth body, or the plain blocks the physics is made of
+  setSmooth(on) { this.smooth = on; for (const p of this.people) { for (const m of p.blocks) m.visible = !on; for (const m of p.smooth) m.visible = on; p.gun.position.set(on ? 0.036 : 0, on ? -0.012 : 0, on ? -0.030 : 0); } }   // the smooth hand holds the gun in its palm
 
   // One spindle per named muscle, stretched between its two bones every frame. Brighter and thicker = pulling harder.
   #muscles(person) {
@@ -141,17 +148,18 @@ export class View {
     }
   }
 
-  #badge(g, x, y, z, text, color, back) {
+  #badge(person, g, x, y, z, text, color, back) {
     const t = canvasTexture(128, 128, (c, w) => { c.fillStyle = color; c.fillRect(0, 0, w, w); c.fillStyle = CREAM; c.font = '700 92px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, w / 2 + 6); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
-    m.position.set(x, y, z + (back ? -0.004 : 0.004)); if (back) m.rotation.y = Math.PI; m.rotation.x = back ? 0.03 : -0.03; g.add(m);
+    m.position.set(x, y, z + (back ? -0.004 : 0.004)); if (back) m.rotation.y = Math.PI; m.rotation.x = back ? 0.03 : -0.03; g.add(m); person.blocks.push(m);
+    const c = new THREE.Mesh(badgeShape(back ? -1 : 1, person.ch.rig.byName.chest.at0.y), m.material); c.receiveShadow = true; g.add(c); person.smooth.push(c);   // the same number, bent over the smooth chest
     return m.material;
   }
   // the quartered disc crash labs film to measure motion
-  #marker(g, x, y, z, side) {
+  #marker(person, g, x, y, z, side) {
     this.markTex ??= canvasTexture(64, 64, (c) => { for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? INK : MUSTARD; c.beginPath(); c.moveTo(32, 32); c.arc(32, 32, 31, i * Math.PI / 2, (i + 1) * Math.PI / 2); c.fill(); } });
     const m = new THREE.Mesh(new THREE.CircleGeometry(0.042, 16), new THREE.MeshStandardMaterial({ map: this.markTex, transparent: true, roughness: 0.8 }));
-    m.position.set(x + side * 0.004, y, z); m.rotation.y = side * Math.PI / 2; g.add(m);
+    m.position.set(x + side * 0.004, y, z); m.rotation.y = side * Math.PI / 2; g.add(m); person.blocks.push(m);
     return m.material;
   }
   #gun(g, hy) {

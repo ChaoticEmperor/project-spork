@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ragdoll yard</title>
-<meta name="claude:search" content="A 3D browser game with a low-poly crash-test character whose every movement is physics: walking, running, sprinting, jumping, crouching, vaulting, falling and getting up, with no keyframe animation. The player steers it through an obstacle yard with steps, walls, beams, stairs, swinging bags, uneven tiles, crates, a turning sweeper bar and a shooting range, by touch or keyboard, and can open sliders for muscle stiffness, damping and hip support. An active ragdoll sandbox on a coral painted court.">
+<meta name="claude:search" content="A 3D browser game with a smooth crash-test mannequin whose every movement is physics: walking, running, sprinting, jumping, crouching, vaulting, falling and getting up, with no keyframe animation. The player steers it through an obstacle yard with steps, walls, beams, stairs, swinging bags, uneven tiles, crates, a turning sweeper bar and a shooting range, by touch or keyboard, and can open sliders for muscle stiffness, damping and hip support. An active ragdoll sandbox on a coral painted court.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
@@ -109,6 +109,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:
 <section id="sheet" hidden aria-label="Tuning">
   <header><h2>Tune the body</h2><button id="x-tune">Close</button></header>
   <label for="r-support"><span>Hip support</span><span id="v-support">0%</span><input id="r-support" type="range" min="0" max="1" step="0.05"><small>An outside hand on the hips. At 0% the character balances alone.</small></label>
+  <label class="tick" for="r-smooth"><input id="r-smooth" type="checkbox" checked><span>Smooth body</span><small>Off shows the plain blocks the physics is made of. He moves the same either way.</small></label>
   <label class="tick" for="r-hand"><input id="r-hand" type="checkbox" checked><span>Steady hand on rough ground</span><small>Lends 75% on stairs, bars and ramps. Switch it off to see it cope alone.</small></label>
   <label for="r-stiff"><span>Joint stiffness</span><span id="v-stiff">×1</span><input id="r-stiff" type="range" min="0.25" max="6" step="0.05"><small>Low is loose, high is stiff. From about ×4 he shakes and starts to fall.</small></label>
   <label for="r-damp"><span>Joint damping</span><span id="v-damp">×1</span><input id="r-damp" type="range" min="0.2" max="2.5" step="0.05"><small>Too little and his legs wobble. Below about ×0.3 he falls.</small></label>

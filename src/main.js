@@ -41,7 +41,7 @@ export async function boot(saved = {}) {
   const input = new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('b-jump'), crouch: $('b-crouch'), aim: $('b-aim'), fire: $('b-fire'), shove: $('b-shove') });
   const sound = new Sound();
   const DEFAULTS = { time: 1, support: 0, hand: true, strength: 1, stiff: 1, damp: 1 };
-  const set = { ...DEFAULTS, xray: false, ...saved.set };
+  const set = { ...DEFAULTS, xray: false, smooth: true, ...saved.set };
   for (const n of saved.done ?? []) { const s = level.stations[n]; if (s) s.done = true; }
 
   const fit = () => view.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight);
@@ -50,7 +50,7 @@ export async function boot(saved = {}) {
   // ── the tuning sheet ──
   const base = { walk: [WALK.legKp, WALK.legKd], run: [RUN.legKp, RUN.legKd], ankle: ANKLE.stiffness, spine: SPINE.stiffness };
   const apply = () => {
-    hero.support.amount = set.support; hero.support.roughHand = set.hand ? 0.75 : 0; hero.muscles.strength = set.strength; $('r-hand').checked = set.hand;
+    hero.support.amount = set.support; hero.support.roughHand = set.hand ? 0.75 : 0; hero.muscles.strength = set.strength; $('r-hand').checked = set.hand; $('r-smooth').checked = set.smooth; if (view.smooth !== set.smooth) view.setSmooth(set.smooth);
     const k = set.stiff, d = Math.sqrt(k) * set.damp;      // damping follows √stiffness so the springs stay critically damped
     WALK.legKp = base.walk[0] * k; WALK.legKd = base.walk[1] * d; RUN.legKp = base.run[0] * k; RUN.legKd = base.run[1] * d;
     ANKLE.stiffness = base.ankle * k; SPINE.stiffness = base.spine * k;
@@ -60,6 +60,7 @@ export async function boot(saved = {}) {
   };
   for (const id of ['time', 'support', 'strength', 'stiff', 'damp']) $('r-' + id).addEventListener('input', (e) => { set[id] = +e.target.value; apply(); });
   $('r-hand').addEventListener('change', (e) => { set.hand = e.target.checked; apply(); });
+  $('r-smooth').addEventListener('change', (e) => { set.smooth = e.target.checked; apply(); });
   $('t-xray').onclick = () => { set.xray = !set.xray; apply(); };
   $('t-slow').onclick = () => { set.time = set.time < 0.5 ? 1 : 0.2; apply(); };
   const sheet = $('sheet'), openSheet = (o) => { sheet.hidden = !o; $('t-tune').setAttribute('aria-expanded', o); };

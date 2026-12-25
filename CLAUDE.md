@@ -10,6 +10,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/replay.mjs run 4 901 2.8 1.2 30 10 side` film strip of one run → `out/film.png` (needs Python with cairocffi)
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
+- `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules

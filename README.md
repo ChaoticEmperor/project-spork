@@ -35,6 +35,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `balance.js` | centre of mass, capture point, support polygon |
 | `gait.js` | the step clock, footholds, step-catching, walking and running |
 | `posture.js` | spine, head, arm swing, aiming |
+| `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, fall, get up |
 | `support.js` | the optional hand on the hips |
 | `terrain.js` | short rays that find footholds, edges and walls |
@@ -145,3 +146,7 @@ node test/film.mjs run 4 0.7 20 10 both # draw a film strip (needs Python with c
 - Coros, Beaudoin, van de Panne: *Generalized Biped Walking Control* (2010), https://www.cs.ubc.ca/~van/papers/2010-TOG-gbwc
 - Pratt et al.: capture point and step recovery (2006)
 - Raibert: hopping and running machines, foot placement for speed control
+
+## Credits
+
+The smooth body is the mannequin of [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (CC0), fitted to the physics parts. Only its shape is used, none of its animations.
