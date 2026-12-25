@@ -65,7 +65,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A height measured from the ankle lies while the heel is up: the floor seemed to rise in every step and he ran flat (`Character.#under`). And how long he flies depends on the whole body, not the hips (`RUN.bounce`).
 - `RUN` has numbers per speed that `WALK` has not (`out`, `back`, `hold`, …). They stay in `gait.now` after a run: read them only while `gait.running`.
 - Arms: tell the muscles place, speed AND how hard to speed up (`RUN.armSoft`), but only at a run. In a walk the same thing made him fall while turning on the spot (10 of 24).
-- Speed that swings slowly up and down for ever: the learned shift (`learnTrim`) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
+- Speed that swings slowly up and down for ever: the learned shift (`learn` in the run table) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
 - One leg swinging high and the other low is a limp: a yes/no choice per step (`foldSway`) that a little sway can flip.
 - The look score measures against real people, the comparison page against a stylised clip. They disagree on the run: the clip bends the swinging knee to 150°, people to about 120°. Say which one you follow.
 
@@ -76,6 +76,11 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
+- How long he flies is decided by the push, and the push by its plan. The old plan wanted the hips back at landing height when the foot left. So just as leg and calf stretched, it pulled him down again and a third of the flight was gone. Now it starts from how he really came down (`gait.js #bounce`).
+- Up on the toes the calf carries only about 2.5 times his weight. So the push has to be long and even (`RUN.wave`), and most of it done before the heel comes up. A sprint of fewer than about 150 steps a minute would need more than that.
+- A foot that is down a little too early lands under him instead of ahead of him: the leg is straight, he runs past it and the next flight is short. It has to come down as fast as the body falls (`landWith`).
+- A table row stays in `now` when he changes from run to walk. A number that only RUN has must be read with `this.running`, or the walk quietly uses it: that made him fall on the ramp two seconds after a run.
+- When he bounces long, the moment of an order counts even more. "Sprint, then turn after exactly 4.5 s" always met the same foot: the same version fell 11 times in 48, and not once in 48 with the moment spread over a stride.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 1 in 222, running 2 in 246, hard stick play about 8 in 480, obstacles 6 in 360, letting go of a sprint at a random moment 18 in 192, crouch in 17 ways 0 in 136. `npm test` 33 of 33. A 90° turn at a run takes about 1.3 s. He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. While he is steered his steps are uneven (width ± 18 cm against ± 2 cm straight on).
