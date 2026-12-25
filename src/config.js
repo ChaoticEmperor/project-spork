@@ -198,7 +198,7 @@ export const STAND = {
   pushAside: 3,                                // …while he steers his weight to just inside that foot this eagerly
   push: 0.45, over: 0.09,                      // setting off with one foot ahead: the foot behind pushes until his fall carries him this far past the front ankle (m), but no longer than this (s)
   leg: 0.985,                                  // no leg is asked to be longer than this share of its length, or its foot hangs in the air
-  passes: 14,                                  // extra solver passes for his joints and soles while he stands
+  passes: 8,                                   // extra solver passes for his joints and soles while he stands
   ease: [0.9, 5],                              // how fast he relaxes, and how fast he is back on duty (1/s)
 };
 
