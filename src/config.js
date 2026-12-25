@@ -120,7 +120,7 @@ export const WALK = {
   heelUp: 0, heelFrom: 0.1, heelSpan: 0.3, heelFull: 0.8,    // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m) and only from this speed on (m/s), a slow walk hardly lifts it
   heelDrive: 1, heelKp: 900, heelKd: 60,       // how firmly the muscles turn the foot over its toes (0..1), with this spring
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
-  learn: 0.25, gainMax: 0.2, gain0: 0,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
+  learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
   chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
