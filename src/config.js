@@ -249,7 +249,7 @@ export const RUN = {
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
   stopAcc: 8,                                   // the wished speed drops this fast (m/s²), but never further than this below the speed he still has (m/s)
-  stopWait: 0.05, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
+  stopWait: 0.14, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)…
   stopRate: 40,                                 // …and how fast that builds up (m/s³)
   stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body

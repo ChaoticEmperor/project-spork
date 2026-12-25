@@ -69,6 +69,13 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Rolling on while he stops is no speed error: the learned drift correction sent him backwards after nearly every stop.
 - After a hard stop he is deep in his knees: come up slowly, in `stand()` as well, or his feet lose their weight and he steps again (`Gait.low`).
 - Up on the toes of one front foot he brakes hardest but falls sideways, and lifting a foot then costs a wide side step. With both feet down brake just enough (`STAND.brake`).
+- The stick comes back while he still stops: the foot in the air lands first, then he goes (`finishing()` in `src/gait.js`). Asked to push off at once, that foot shot out in front and he sat down backwards.
+- Never hurry a step more than the leg can swing (`#legRate`). The clock asked for 0.9 m in 0.17 s: the foot lagged, shot past its spot and threw him over. Most falls when tapping the stick came from that. Lending the leg a runner's strength for it made him fall more (26 in 600 against 9).
+- A foot that brushes the floor on its way forward has not landed (`landSlow`, `foldCaught`), or he puts his weight on a foot that is still flying.
+- The last foot of a stop has to land outside the spot he is falling to (`stopOut`). Where a walk puts it, he falls on past it.
+- Rolling on in a stop is meant. Counted as sliding, it switched off the relaxed swing, and he kicked the braking foot up to knee height (`#swing`, `slip`).
+- The firm stop is for stopping only (`firm`). Turning back at a run with its numbers he fell 7 times in 96, with the old ones never.
+- Reversing every 1.2 s always hits the same moment of a start. Vary the time as well, or one bad moment looks like a trend.
 - Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
