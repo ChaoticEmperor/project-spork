@@ -300,20 +300,25 @@ export const LEAP = {
 
 // Jumping from standing: drop into the knees, throw the arms back, and let the push grow out of the drop. One leg leads in the air and lands in front.
 export const JUMP = {
-  drop: 8, dropRate: 160,                        // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely, but then a foot with no weight on it can slide under him), and how suddenly (m/s³)
-  turn: 0.78, high: 1.0,                       // lowest hip height of the dip, and the height at which he leaves the floor (m)
-  dipLean: 0.85, dipHips: 0.55, pushLean: 0.0, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
+  drop: 9, dropRate: 300,                        // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely, but then a foot with no weight on it can slide under him), and how suddenly (m/s³)
+  turn: 0.66, high: 1.0, catch: 24,            // lowest hip height of the dip, the height at which he leaves the floor (m), and how hard the legs catch the drop (m/s²)
+  keep: 10,                                    // how firmly he keeps to the planned speed on the way up (1/s)
+  shift: 0.04, toes: 0.16, centre: 40,         // his weight in front of the middle between the ankles (m): in the dip, and at take-off, when it has to be over the toes of BOTH feet. centre: how firmly it is kept in the middle sideways (1/s²)
+  heel: 0.7, heelFrom: 0.6,                    // the heels rise this far (rad), from this share of the push on
+  unroll: 0.7, spinFrom: 0.6,                  // the back is straight again after this share of the push; from this share on the spin he takes along counts most
+  dipLean: 0.85, dipHips: 0.55, pushLean: 0.25, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
   airLean: 0.42, airHips: -0.5,                // in the air the chest curls forward and the hips tuck under it
   landLean: 0.45, softLean: 1.05, softHips: 0.35,  // lean at touch-down and at the lowest point of the landing
   twist: 0.28,                                 // the chest turns away from the leading knee by this much (rad)
-  fold: 8,                                     // spin he leaves the floor with, so that lifting the legs does not tip the chest back (kg·m²/s, + = forward)
+  fold: 15,                                     // spin he leaves the floor with, so that lifting the legs does not tip the chest back (kg·m²/s, + = forward)
   split: 0.32, foldSplit: 40,                  // …and this much more per metre that his feet are further apart than `split`, front to back (m)
   back: 0.95, up: -2.6, held: -2.1, wide: 0.95,    // arms: thrown back, swung up, held in the air (rad, − = forward and up), and how far out they balance in the air
   lead: { out: 0.24, down: 0.44, knee: 0.5 },  // the leading foot in the air, seen from the hip (m), and how far its toes hang (rad)
   rear: { out: -0.13, down: 0.70, knee: 0.75 },
-  apart: 0.32,                                 // the feet land this far apart, front to back (m)
+  apart: 0.32, under: -0.1, stop: 0.3,                                 // the feet land this far apart, front to back (m)
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
-  soft: 0.58, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  settle: 0.01, firm: 1, tilt: 5, nod: 0.12,
   softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)
   wobble: 0.02,                                // off balance by this much (m) he gives up the pose and takes a step
   rise: 0.55,                                  // …and comes up again this fast (m/s)
