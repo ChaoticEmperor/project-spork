@@ -194,6 +194,7 @@ export const RUN = {
   hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
   armTurn: 0.45, armBend: 0.45,                 // arms turned inwards, so the hand comes up in front of the chest and not beside it (rad); how much more the elbow bends per rad the arm swings forward
   bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
+  armBoth: 0.6,                                 // both thighs further forward than this on average (rad) is sitting, not swinging: the arms ignore the rest
   elbowKp: 320,                                 // how firmly he holds his elbows bent (spring per unit of inertia; walking: 140)
   armSoft: 45,                                  // how closely an arm copies the swing of the opposite thigh (1/s). Lower = softer, but it falls behind the legs
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind

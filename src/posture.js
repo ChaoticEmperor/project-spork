@@ -105,10 +105,13 @@ export class Posture {
     to('arm', now.arm * 0.75); to('back', run ? now.back : G.armBack); to('out', run ? now.out : G.armOut); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
     // The arm follows the thigh through a soft copy of its swing (x, v, a). Told where to be, how fast AND how hard to speed up, it really gets there.
     // Without the last part it flew on past the mark, most of all at the first running steps: the upper arm level behind him
-    const w = RUN.armSoft, go = -thigh.w.dot(b.left);
-    if (A.x === undefined || Math.abs(swing - A.x) > 1) { A.x = swing; A.v = 0; }
-    const acc = clamp(w * w * (swing - A.x) + 2 * w * (go - A.v), -200, 200); A.v += acc * b.dt; A.x += A.v * b.dt;
-    const pitch = S.back - S.arm * lerp(swing, A.x, S.run);                    // (walking, the arms are loose and simply follow)
+    // Both thighs far up in front, as when he brakes low? That is no swing: only what one has more than the other counts, or both fists fly up to his face
+    const w = RUN.armSoft, O = b.gait.legs[A.side > 0 ? 0 : 1].thigh; v2.set(0, -1, 0).applyQuaternion(O.q);
+    const both = (swing + atan2(v2.dot(b.fwd), -v2.y)) / 2 - RUN.armBoth, sits = both > 0 ? S.run : 0;
+    const go = -thigh.w.dot(b.left) + sits * (thigh.w.dot(b.left) + O.w.dot(b.left)) / 2, at = swing - sits * both;
+    if (A.x === undefined || Math.abs(at - A.x) > 1) { A.x = at; A.v = 0; }
+    const acc = clamp(w * w * (at - A.x) + 2 * w * (go - A.v), -200, 200); A.v += acc * b.dt; A.x += A.v * b.dt;
+    const pitch = S.back - S.arm * lerp(at, A.x, S.run);                    // (walking, the arms are loose and simply follow)
     // the elbow bends more as the hand comes up in front. A runner's opens a little again behind him
     const fore = pitch < 0 ? 0.6 : 0, more = lerp(fore, RUN.armBend, S.run), bend = -lerp(fore * pitch, RUN.armBend * (pitch - S.back), S.run);
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
