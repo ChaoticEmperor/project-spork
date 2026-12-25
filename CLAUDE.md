@@ -15,6 +15,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
+- `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -50,10 +51,27 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
 - The physics itself is sound (checked: 9.81 in the air, no outside pull, no spin out of nothing, grip never above the soles' 1.1). What feels wrong is what the planner asks for.
+- The floor must be an endless plane (`addFloor` in `src/level.js`). Under a very wide box Rapier now and then reports a contact 10 m deep under a standing foot and kicks the whole body up.
+- Braking pushes at the feet, below his weight, so it tips him forward: at 4 m/s² the foot has to stand about 0.37 m ahead of the centre of mass. Lean back more or brake less.
+- The loose numbers of the stroll are for walking only. Standing still with them he drifted off whenever he went down into a crouch.
+- A relaxed walking arm: upper arm about 15° back on average, elbow bent about 43°, the forearm held loosely (`armLoose`).
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
+- A walking leg folds first, then swings, then reaches (`#foldSwing` in `src/gait.js`), planned as seen from the hip. Hanging toes need a height check or they trip him. A step that has to catch him must not fold: with it he fell in 14 of 24 quick reversals out of a run.
+- A foot that may not land far enough ahead (`STROLL.aimReach`) cannot brake, and he walks faster and faster.
+- Setting off has its own rules: careful at first (`goCalm`), or the first foot lands behind him. Whatever helps a walk to start must be tried on starts into a run too, that is where it made him fall.
+- Raising the heel needs the foot target with `tip` and `pivot` (`#heelEarly`), as in the run. The ankle spring alone is pressed flat by his weight.
+- Do not learn the walking speed while he is still speeding up. He then asks for far too much and lunges for seconds (`learnWithin`, `chase`).
 
-## State (25 December 2026)
-Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 33 of 33. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Hard stick play is much weaker (gate seeds, 60 runs each): zigzag at a run 14 falls, zigzag at a walk 14, circle of 2.5 s 7, jump while turning 6. Obstacles: 79 of 780 tries end in a fall or stuck, worst the ramp at a walk and the stairs at full stick, with the steady hand on 71% of the time at 12% of his weight. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
+- Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
+- `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
+- Turning back at a run he must stay a runner while he passes zero speed. As a walker he falls.
+- Sprinting into a bend he must lose a little speed, or his feet land too late and he pitches over them. But a braking foot that also leaves early throws him down: in a bend it has to stand almost its full time (`bendQuick`).
+- `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
+- A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
+- The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
+
+## State (25 December 2026, evening)
+Falls on seeds from 20301 on: walking 1 in 222, running 2 in 246, hard stick play about 8 in 480, obstacles 6 in 360, letting go of a sprint at a random moment 18 in 192, crouch in 17 ways 0 in 136. `npm test` 33 of 33. A 90° turn at a run takes about 1.3 s. He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. While he is steered his steps are uneven (width ± 18 cm against ± 2 cm straight on).
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.

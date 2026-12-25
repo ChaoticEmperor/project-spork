@@ -111,20 +111,22 @@ export async function boot(saved = {}) {
   let last = performance.now(), bank = 0, tick = 0, prev = last, slow = 16, eased = last + 3000;
   apply(); document.body.classList.add('ready'); $('loading').remove();
 
-  const hand = new SteadyHand();
+  const hand = new SteadyHand(); let drift = 0;   // drift: how fast the camera is swinging round behind him (rad/s)
   function control(dt) {
     view.yaw -= input.look.x * 0.0052 * (input.aim ? 0.6 : 1); view.pitch = THREE.MathUtils.clamp(view.pitch + input.look.y * 0.0040 * (input.aim ? 0.6 : 1), input.aim ? -0.35 : -0.12, 1.2);
     input.look.x = input.look.y = 0;
     view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(input.wheel * 0.001), 2.6, 12); input.wheel = 0;
-    const m = input.read(dt), I = hero.input;
+    const m = input.read(dt), I = hero.input; let swing = 0;
     fwd.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); right.set(-fwd.z, 0, fwd.x);
     I.move.set(0, 0, 0).addScaledVector(fwd, -m.y * m.speed).addScaledVector(right, m.x * m.speed);
     if (m.speed > 0.05 && !input.aim) {
       const h = hand.follow(Math.atan2(I.move.x, I.move.z), m.speed, dt); I.heading = h.heading; I.move.set(Math.sin(h.heading), 0, Math.cos(h.heading)).multiplyScalar(h.speed);
       // touch: let the camera drift behind a moving character
       // Only as far as the stick also points ahead. Straight sideways the camera stays, or he runs in circles
-      if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * Math.max(0, -m.y) * dt * 1.6;
+      // and gently: the way he should go turns along with the camera. Faster than this and a sprinter with the stick held at a slant never gets out of the bend
+      if (input.touch && Math.abs(m.x) > 0.15) swing = m.x * Math.max(0, -m.y);
     } else hand.speed = 0;
+    drift += (swing * 1.0 - drift) * (1 - Math.exp(-dt * 6)); view.yaw -= drift * dt;
     I.crouch = input.crouch; if (input.jump) I.jump = true; input.jump = false;
     if (input.aim) {
       view.camera.getWorldDirection(eye); const o = view.camera.position, skip = view.dist * 0.4;

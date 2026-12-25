@@ -29,7 +29,7 @@ const SPACE = {
     p('legKp', 400, 1700); p('legKd', 35, 85); p('capThigh', 150, 500); p('capKnee', 300, 1000);
     p('trunkKp', 30, 260); p('trunkKd', 6, 40); p('trunkCap', 30, 160); p('heightKp', 20, 200); p('heightKd', 4, 32); p('tilt', .1, 6); p('yaw', .1, 5);
     p('copStart', -.04, .1); p('copEnd', .05, .165); p('copGain', 0, .15); p('land', -.2, 1); p('soonest', .04, .13); p('reach', .5, .8);
-    p('footAcc', 20, 100); p('footAccV', 0, 25); p('airAcc', 0, 45); p('airLegs', 0, 1); p('ffTurn', 0, .12); p('heel', .2, 1.1); p('half', .3, .7); p('brake', 0, .2); p('crossShort', -.1, .08); p('crossLong', -.15, .06);
+    p('footAcc', 20, 100); p('footAccV', 0, 25); p('airAcc', 0, 45); p('airLegs', 0, 1); p('heel', .2, 1.1); p('half', .3, .7); p('brake', 0, .2); p('crossShort', -.1, .08); p('crossLong', -.15, .06);
     p('sink', .08, .24); p('reachLeg', .82, .9); p('sideFar', 2, 10); p('sinkRate', .4, 2); p('riseRate', .02, .2); p('trail', 0, .7); p('spinHold', .3, .9); p('landDown', .3, 1.3); p('legMax', .83, .855); p('heelFrom', .35, .7); p('heelTime', .1, .35);
     s.push([G.width, 0, .04, .2], [G.width, 1, .02, .18]);
     return s;

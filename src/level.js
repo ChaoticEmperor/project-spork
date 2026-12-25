@@ -88,10 +88,16 @@ export function makeLevel() {
   return { solids, props, swings, sweepers, targets, signs, stations, bounds: { X0, X1, Z0, Z1 }, start: [0, 0, 0], partner: [-1.6, 0, 2.6] };
 }
 
+// The ground is an endless plane, not a big flat box. Against a box this wide Rapier now and then works out a contact point 10 m deep under a
+// rounded foot that stands quite still, and kicks the whole body up at 1 to 2 m/s. That happened in every fifth run of 8 s.
+export function addFloor(R, world) {
+  return world.createCollider(new R.ColliderDesc(new R.HalfSpace({ x: 0, y: 1, z: 0 })).setFriction(1).setCollisionGroups(GROUPS.world));
+}
+
 // ── physics for all of the above ─────────────────────────────────────────────
 export function buildLevel(RAPIER, world, level) {
   const R = RAPIER, q = (a) => (a ? { x: a[0], y: a[1], z: a[2], w: a[3] } : { x: 0, y: 0, z: 0, w: 1 });
-  world.createCollider(R.ColliderDesc.cuboid(120, 1, 120).setTranslation(0, -1, 0).setFriction(1).setCollisionGroups(GROUPS.world));
+  addFloor(R, world);
   for (const s of level.solids) {
     s.collider = world.createCollider(R.ColliderDesc.cuboid(s.s[0] / 2, s.s[1] / 2, s.s[2] / 2).setTranslation(...s.p).setRotation(q(s.q)).setFriction(1).setCollisionGroups(GROUPS.world));
   }
