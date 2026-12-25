@@ -64,6 +64,12 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Setting off has its own rules: careful at first (`goCalm`), or the first foot lands behind him. Whatever helps a walk to start must be tried on starts into a run too, that is where it made him fall.
 - Raising the heel needs the foot target with `tip` and `pivot` (`#heelEarly`), as in the run. The ankle spring alone is pressed flat by his weight.
 - Do not learn the walking speed while he is still speeding up. He then asks for far too much and lunges for seconds (`learnWithin`, `chase`).
+- How hard he can brake is weight on the foot × how far the foot is ahead of him ÷ his height, about 3 m/s² at a run. Only a foot that is down brakes: no long flight, land it on time (a leg asked to reach too far hangs in the air until he sits), push early in the stance.
+- Toes must come up early when he brakes too, or they catch the floor with the foot still 20 cm up.
+- Rolling on while he stops is no speed error: the learned drift correction sent him backwards after nearly every stop.
+- After a hard stop he is deep in his knees: come up slowly, in `stand()` as well, or his feet lose their weight and he steps again (`Gait.low`).
+- Up on the toes of one front foot he brakes hardest but falls sideways, and lifting a foot then costs a wide side step. With both feet down brake just enough (`STAND.brake`).
+- Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.

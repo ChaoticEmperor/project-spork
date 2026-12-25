@@ -108,8 +108,13 @@ export const WALK = {
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
   // quicker (to walk, to run), and let the asked speed rise this fast (m/s²)
   goBack: -0.045, goHurry: [1.1, 1.3], goAcc: 12,
+  goPush: 5, goLean: [0.1, 0.25],              // …push forward this hard while the first leg swings (m/s²), and lean forward by this much more, for a walk and for a run (rad)
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
+  // coming to a stop: one firm step out in front, one to close up, and he stands
+  stopAcc: 12, stopFront: 0.145,               // how fast the asked speed drops (m/s²), and how far forward under the sole the pressure may go (up on the toes, m)
+  stopFirm: 0.05, stopWide: [0.07, 0.18],      // the braking foot lands this much further ahead than it has to (m); least step width of that foot and of the last one (m)
+  stopHurry: 1.3, stopDip: 0.07,               // how much quicker those feet come down, and how much lower the hips go, so that the leg reaches out (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
   commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
   lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
@@ -235,25 +240,32 @@ export const RUN = {
   sway: 2.5,                                    // pushes smaller than this (m/s²) are asked for softly: running straight he sways from foot to foot, and fighting that costs speed
   sideFrom: 0.5,                                // from this much side push (m/s²) on, the landing is timed as when braking
   bendBrake: 2, bendFast: 4.3, bendQuick: 0.9,  // sprinting into a bend faster than bendFast (m/s) he brakes a little with every step, at most this hard (m/s²), or his feet land too late and he pitches over them. Those feet still stand at least bendQuick of their usual time
+  bendPlant: 0.8, bendCatch: 0.2, bendLean: 0.09,   // …and how such a step differs from a real stop, see stopPlant, stopCatch and stopLean
   bank: 0.8,                                    // how much of the lean of the legs the trunk joins in
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
-  stopAcc: 8,                                   // the wished speed drops this fast (m/s²)
-  stopWait: 0.14, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
-  stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
-  stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
-  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
-  stopSink: 0.02, stopLean: 0.09,               // per m/s² of braking: hips lower (m), chest further back (rad)
+  stopAcc: 8,                                   // the wished speed drops this fast (m/s²), but never further than this below the speed he still has (m/s)
+  stopWait: 0.05, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
+  stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)…
+  stopRate: 40,                                 // …and how fast that builds up (m/s³)
+  stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
+  stopLeg: 0.825,                               // …and never further than a leg of this length reaches (m). With a straight leg he hangs in the air until his hips have dropped, and lands sitting
+  stopReach: 0.1, stopQuick: 0.5,               // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
+  // the next two: [out of a run, out of a sprint]
+  stopFly: [0.05, 0.1],                         // the foot on the ground when he makes up his mind is behind him and cannot brake: only this long in the air after it (s), then the first braking foot is down
+  stopSwing: [0.36, 0.42],                      // time a leg gets to swing through from then on (s). Too little out of a sprint and the foot lands beside the other one, and he pitches over it
+  stopEarlyPush: 1,                             // 1 = most of the push comes early in the stance, while the foot is still far ahead; 0 = evenly, as in a run
+  stopSink: 0.02, stopLean: 0.05,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
-  walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
+  walkBelow: 2.1, stopWalk: 1.6, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed (stopWalk: when he brakes), run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.5, steady: 0.15,
 };
 
 // Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
-  aheadFrom: 0.12, wideFrom: 0.20,             // …or less, down to this, if that is where he comes to a stop
+  aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0.06,             // …or less, down to this, if that is where he comes to a stop (aheadStop: straight out of a walk or a run)
   out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
   near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
   after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
@@ -261,6 +273,8 @@ export const STAND = {
   lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
   h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
   lean: [0.13, 0.24], shift: [5, 15], move: 1.6,   // weight off the middle by this share (from … to), changing legs after so many seconds, how briskly (1/s)
+  settle: 0.9, short: 0.04,                    // just stopped, he takes this long (s) to shift the last few centimetres (m) to the middle…
+  brake: 0.15, toes: 0.185,                    // …and until then brakes this much harder than he has to (m/s²), and stands on his toes to the very tip (m ahead of the ankle)
   middle: 0.03,                                // the balance point is this far in front of the ankles (m). A foot that points outward reaches less far forward
   sway: 0.006,                                 // nobody stands like a post: slow drift of the balance point (m)
   hips: -0.03, belly: 0.03, chest: 0.15, head: 0.05,   // tilt forward from hips to head (rad): the back curves a little
@@ -270,7 +284,8 @@ export const STAND = {
   curious: 0.6, away: 0.35,                    // how often he looks at something that moves, and how often he looks away from the person he stands with
   breath: 0.018,                               // the chest rocks by this much with each breath (rad)
   pushAside: 3,                                // …while he steers his weight to just inside that foot this eagerly
-  push: 0.45, over: 0.09,                      // setting off with one foot ahead: the foot behind pushes until his fall carries him this far past the front ankle (m), but no longer than this (s)
+  pushHard: 8,                                 // …and keeps pushing nearly all the way instead of letting go gently
+  push: 0.45, over: 0.06,                      // setting off with one foot ahead: the foot behind pushes until his fall carries him this far past the front ankle (m), but no longer than this (s)
   leg: 0.985,                                  // no leg is asked to be longer than this share of its length, or its foot hangs in the air
   passes: 8,                                   // extra solver passes for his joints and soles while he stands
   ease: [0.9, 5],                              // how fast he relaxes, and how fast he is back on duty (1/s)

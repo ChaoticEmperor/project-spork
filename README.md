@@ -141,6 +141,7 @@ More rules that paid off here:
 npm test                                # 33 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
 node test/stick.mjs                     # a player who works the stick: circles, zigzags, jumps in a turn
+node test/stop.mjs                      # stopping and setting off: seconds, metres, extra steps
 node test/sprint.mjs                    # 8 seconds flat out, 24 times
 node test/obstacles.mjs all 12          # every obstacle of the yard from many starts
 node test/golden.mjs                    # did the motion change at all since the last commit?
