@@ -47,7 +47,7 @@ const TRUNK = ['hips', 'chest', 'lean', 'bow', 'tip'];
 export class Actions {
   constructor(body, RAPIER) {
     this.b = body; this.R = RAPIER;
-    this.name = null; this.goals = []; this.clock = 0; this.held = 0; this.leaving = false; this.count = 0;
+    this.name = null; this.goals = []; this.clock = 0; this.held = 0; this.leaving = false; this.count = 0; this.wait = 0;
     this.arms = [0, 1].map(() => ({ p: new Path(3), e: new Path(3), k: 0, up: new Quaternion(), w: new Vector3(), bend: 0, rate: 0, kp: 0, kd: 0 }));
     this.path = Object.fromEntries([...LEGS, ...TRUNK].map((k) => [k, new Path(1)])); this.foot = new Path(3); this.pitch = new Path(1); this.lift = [new Path(1), new Path(1)]; this.heel = [0, 0];
     this.trunk = null;                       // what posture.js adds to hips, belly and chest (null = nothing)
@@ -60,6 +60,8 @@ export class Actions {
   }
 
   get on() { return this.name !== null; }
+  // drop everything at once (put back on his feet by hand)
+  stop() { this.#dropBall(); this.#end(); this.b.input.act = null; }
 
   // ── begin ───────────────────────────────────────────────────────────────────
   // may he do this right now? A wave goes while walking too, a punch needs both feet on good ground
@@ -107,7 +109,8 @@ export class Actions {
   // ── every tick, before the legs decide anything ─────────────────────────────
   tick() {
     const { b } = this, I = b.input;
-    if (I.act) { if (this.can(I.act)) this.start(I.act); I.act = null; }
+    // asked for, but he is busy? He does it as soon as he can, or forgets about it
+    if (I.act) { if (this.can(I.act) && this.start(I.act) || (this.wait += dt) > ACT.patience) { I.act = null; this.wait = 0; } } else this.wait = 0;
     this.#ballTick();
     if (!this.name) return;
     if (!this.leaving && this.#broken()) this.leave();
@@ -130,7 +133,13 @@ export class Actions {
   }
 
   // his fall has left the feet that stand
-  get lost() { const { b } = this; return b.balance.margin < (this.air ? -ACT.lostOne : -ACT.lostTwo); }
+  get lost() {
+    const { b, air } = this, i = b.balance.icp; if (!air) return b.balance.margin < -ACT.lostTwo;
+    if (b.balance.margin > -ACT.lostOne) return false;
+    // …but on his way down onto the foot that is about to land he may fall towards it: that is a step, not a stumble
+    const g = this.#goal('foot'); if (!g?.down) return true;
+    const A = b.gait.legs[1 - air.i].ankle, d = v1.copy(this.spot[air.i]).sub(A).setY(0), e = v2.copy(i).sub(A).setY(0), k = clamp(e.dot(d) / max(d.lengthSq(), 1e-4), 0, 1); return e.addScaledVector(d, -k).length() > ACT.lostStep;
+  }
 
   #open(g) {
     const { b } = this, i = b.balance.icp;
@@ -266,6 +275,8 @@ export class Actions {
     const span = v1.copy(F).sub(R).setY(0).addScaledVector(b.fwd, tf - tr), w = P.weight, a = P.ahead, n = P.in, side = -legs[this.air ? 1 - this.air.i : w.x[0] > 0.5 ? this.front : 1 - this.front].side;
     S.mid.copy(R).addScaledVector(span, w.x[0]).addScaledVector(b.fwd, tr + a.x[0] - this.pull).addScaledVector(b.left, side * n.x[0]);
     S.v.copy(span).multiplyScalar(w.v[0]).addScaledVector(b.fwd, a.v[0]).addScaledVector(b.left, side * n.v[0]);
+    // the hip over the leg that carries him is the higher one, as when he stands about (posture.js reads it from there)
+    const left = this.front ? 1 - w.x[0] : w.x[0], r = b.rest; r.weight += (clamp(left, 0.5 - STAND.lean[1], 0.5 + STAND.lean[1]) - r.weight) * 0.02; r.rate = 0; r.goal = r.weight; r.shiftIn = STAND.shift[0];
     S.h = P.high.x[0]; S.hv = P.high.v[0]; S.ha = P.high.a[0];
     const g = this.#goal('foot');
     if (g && !this.air && g.done !== true) { // off it goes
@@ -278,7 +289,8 @@ export class Actions {
       const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; this.#run(this.foot, g, g.down ? [g.to[0], this.#tall(g.pitch) - 0.015 - late * 0.3, g.to[2]] : g.to);
       this.#run(this.pitch, { ...g, speed: null }, [g.pitch ?? 0], null);
       if (g.down) this.spot[L.i].copy(o.ankle).add(this.#out(g.to, L.side, v1));
-      if (g.down && this.clock > g.from + 0.6 * (g.by - g.from) && L.touch) { for (const q of this.goals) if (q.what === 'foot' && q.from <= this.clock) q.done = true; L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; this.lift[L.i].set([g.pitch]); L.peel = this.heel[L.i] = g.pitch; this.air = null; this.spot[L.i].copy(L.ankle); b.onStep(L); }
+      if (g.down && this.clock > g.from + 0.6 * (g.by - g.from) && L.touch && (L.foot.load > ACT.lands || late > 0.4)) {      // down is down only when the floor pushes back: a foot that hovers would slide away under him
+        for (const q of this.goals) if (q.what === 'foot' && q.from <= this.clock) q.done = true; L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; this.lift[L.i].set([g.pitch]); L.peel = this.heel[L.i] = g.pitch; this.air = null; this.spot[L.i].copy(L.ankle); b.onStep(L); }
     }
   }
   // how much higher an ankle is when the foot stands on its toes, tipped this far (m)

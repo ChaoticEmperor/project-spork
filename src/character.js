@@ -38,7 +38,7 @@ export class Character {
     this.pelvis = this.rig.byName.pelvis; this.chest = this.rig.byName.chest;
 
     // the player's wishes
-    this.input = { move: new Vector3(), heading, strafe: false, crouch: false, jump: false, aim: null };
+    this.input = { move: new Vector3(), heading, strafe: false, crouch: false, jump: false, aim: null, act: null };
 
     this.careful = false;                // extra solver passes switched on? (see tick)
     this.mode = 'stand';                 // stand | walk | jump | vault | fall
@@ -288,7 +288,7 @@ export class Character {
     this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
     this.asked.set(0, 0, 0); this.vGoal.set(0, 0, 0);
     this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = this.strain = 0; this.crouch = 0;
-    this.gait.leap = null; this.pivot.stop(); this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
+    this.actions.stop(); this.gait.leap = null; this.pivot.stop(); this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
     this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1);
     this.setMode('stand');

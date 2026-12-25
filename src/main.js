@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PHYSICS, WALK, RUN, ANKLE, SPINE } from './config.js';
+import { PHYSICS, WALK, RUN, ANKLE, SPINE, ACTIONS } from './config.js';
 import { Character } from './character.js';
 import { Partner } from './partner.js';
 import { makeLevel, buildLevel, tickLevel } from './level.js';
@@ -70,6 +70,12 @@ export async function boot(saved = {}) {
   $('d-home').onclick = () => { respawn(level.start); openSheet(false); };
   $('t-mute').onclick = () => { sound.mute(!sound.muted); $('t-mute').setAttribute('aria-pressed', sound.muted); };
   input.onKey = (c) => { if (c === 'KeyX') $('t-xray').click(); if (c === 'KeyT') $('t-slow').click(); if (c === 'KeyR') respawn(level.start); };
+  // ── the list of actions: one small button opens it, number keys do the same ──
+  const DOES = { wave: ['Wave', 'Waving'], clap: ['Clap', 'Clapping'], cheer: ['Cheer', 'Cheering'], jab: ['Jab', 'Punching'], cross: ['Cross', 'Punching'], throw: ['Throw', 'Throwing'], pickup: ['Pick up', 'Reaching'], kneel: ['Kneel', 'Kneeling'], kick: ['Kick', 'Kicking'] }, ORDER = Object.keys(ACTIONS);
+  const list = $('actlist'), openList = (o) => { list.hidden = !o; $('b-act').setAttribute('aria-expanded', o); };
+  list.innerHTML = ORDER.map((k, i) => `<button data-act="${i}"><small>${i + 1}</small>${DOES[k][0]}</button>`).join('');
+  $('b-act').onclick = () => openList(list.hidden); list.onclick = (e) => { const b = e.target.closest('button'); if (b) { input.act = +b.dataset.act; openList(false); } };
+  canvas.addEventListener('pointerdown', () => openList(false));
   addEventListener('pointerdown', () => sound.wake(), { once: false }); addEventListener('keydown', () => sound.wake());
 
   function respawn([x, , z], heading = 0) {
@@ -91,6 +97,7 @@ export async function boot(saved = {}) {
     else if (hero.mode === 'stand' && hero.crouch > 0.5) s = 'Crouching';
     else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : 'Walking';
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
+    if (hero.actions.on && !hero.actions.leaving && (hero.mode === 'stand' || hero.mode === 'walk')) s = DOES[hero.actions.name][1];
     if (s !== shown) { $('state').textContent = shown = s; }
     const t = (v < 0.12 ? 0 : v).toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
     helpShown += (hero.support.level - helpShown) * 0.2; const help = Math.round(helpShown * 100);
@@ -127,6 +134,7 @@ export async function boot(saved = {}) {
       if (input.touch && Math.abs(m.x) > 0.15) swing = m.x * Math.max(0, -m.y);
     } else hand.speed = 0;
     drift += (swing * 1.0 - drift) * (1 - Math.exp(-dt * 6)); view.yaw -= drift * dt;
+    if (input.act !== null) { const k = ORDER[input.act]; input.act = null; if (k) { I.act = k; if (!ACTIONS[k].walking && (m.speed > 0.05 || input.crouch || input.aim)) toast(input.crouch ? 'Stand up first' : input.aim ? 'Put the gun away first' : 'Stand still for that'); } }
     I.crouch = input.crouch; if (input.jump) I.jump = true; input.jump = false;
     if (input.aim) {
       view.camera.getWorldDirection(eye); const o = view.camera.position, skip = view.dist * 0.4;
@@ -175,6 +183,7 @@ export async function boot(saved = {}) {
     for (const e of hero.events) {
       if (e.type === 'step') { sound.step(e.v); if (e.v > 2.4) view.kick(e.p.setY(e.p.y - 0.09), 2, 0.035, 0.35); }
       if (e.type === 'land') { sound.thud(Math.min(1, e.v / 4)); view.kick(hero.pelvis.p.clone().setY(hero.groundY), 7, 0.07, 1.1); }
+      if (e.type === 'clap') sound.clap(); if (e.type === 'throw') sound.whoosh();
       if (e.type === 'fall' || e.type === 'roll') sound.thud(0.8);
       if (e.type === 'shove') { sound.thud(0.55); view.kick(him.chest.p, 5, 0.05, 0.9); }
     }

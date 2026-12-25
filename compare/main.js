@@ -58,6 +58,10 @@ const ACTS = {
   cheer:  { group: 'actions', name: 'Cheer', look: 3.2, does: [0.83, 0.75, 2.79], every: 5.2, view: 'front', note: 'The clip stretches faster, and its balance point leaves the soles.' },
   jab:    { group: 'actions', name: 'Jab', look: 1.8, does: [0.59, 0.24], every: 4, note: 'The clip hits in 0.1 s. That needs more grip than soles have and 1.5 times the strength of his waist.' },
   cross:  { group: 'actions', name: 'Cross', look: 2.0, does: [0.66, 0.30], every: 4.2, note: 'Hips first, then chest, shoulder, elbow. In the clip all of them move in the same instant.' },
+  throw:  { group: 'actions', name: 'Throw', look: 2.4, does: [1.0, 0.69], every: 4.6, note: 'A real ball: it leaves his hand by physics alone. The clip has none, and ends in a stand nobody could hold.' },
+  pickup: { group: 'actions', name: 'Pick up', look: 2.8, does: [0.95, 0.80], every: 5, note: 'Hands to the floor and up. The clip stops 20 cm above it.' },
+  kneel:  { group: 'actions', name: 'Kneel', look: 5, does: [2.2, 1.9], every: 7.4, note: 'The clip drags its loaded foot 57 cm over the floor. Ours lifts it, and he also gets up again.' },
+  kick:   { group: 'actions', name: 'Kick', look: 2.8, does: [1.1, 0.40], every: 5, note: 'Ours brings his weight over one foot first. In the clip the floor would have to pull him down.' },
 };
 const GO = 0.8;               // one-off moves begin this long after the start
 const FADE = 0.3;
