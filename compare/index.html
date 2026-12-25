@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Physics next to baked</title>
-<meta name="claude:search" content="Two crash-test mannequins side by side on one painted court: the left one is moved by physics in real time, the right one plays baked animation clips. Buttons make both stand, walk, run, sprint, start, stop, turn, jump and crouch, at the same speed and seen by the same camera. The view turns by touch, with slow motion, pause and a switch that shows the bones of both. A comparison viewer for game character movement.">
+<meta name="claude:search" content="Two crash-test mannequins side by side on one painted court: the left one is moved by physics in real time, the right one plays baked animation clips. Buttons make both stand, walk, run, sprint, start, stop, turn, jump, crouch, sneak, go backwards and step sideways, at the same speed and seen by the same camera. The view turns by touch, with slow motion, pause and a switch that shows the bones of both. A comparison viewer for game character movement.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600&display=swap">
@@ -40,6 +40,7 @@ body{margin:0;background:var(--ink);color:var(--cream);font:500 15px/1.35 Barlow
 #note{margin:0 2px;min-height:60px;font-size:14px}
 .row{display:grid;gap:5px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .six{grid-template-columns:repeat(7,minmax(0,1fr))}
+.tabs{display:flex;gap:5px}.tabs button{flex:1;background:none;color:var(--cream);border-radius:0;border-bottom:3px solid #4a4552}.tabs button[aria-pressed=true]{background:none;color:var(--mustard);border-color:var(--mustard)}
 button{font:600 15px/1 Barlow,system-ui,sans-serif;min-height:44px;padding:0 2px;border:0;border-radius:9px;color:var(--ink);background:var(--cream);cursor:pointer;touch-action:manipulation}
 .six button{background:#4a4552;color:var(--cream);font-size:14px}
 button[aria-pressed=true]{background:var(--mustard);color:var(--ink)}
@@ -52,6 +53,7 @@ small a{color:inherit}
   .row,.six{grid-template-columns:repeat(3,minmax(0,1fr))}button{min-height:40px}
   #panel>*{flex:none}#note{min-height:38px;font-size:13px;line-height:1.25}
 }
+@media (orientation:portrait) and (max-height:480px){#note,#from{display:none}}      /* a tiny window: the figures matter more than the words */
 @media (min-width:900px) and (min-height:561px){#panel{grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding-inline:20px}.row{grid-template-columns:repeat(9,minmax(0,1fr))}.six{grid-template-columns:repeat(7,minmax(0,1fr))}#note{min-height:0}}
 </style>
 </head>
@@ -65,6 +67,7 @@ small a{color:inherit}
   <div id="wait" role="status">Fetching the physics engine (a few MB)</div>
 </div>
 <div id="panel">
+  <div class="tabs" id="groups" role="group" aria-label="Which kind of move"></div>
   <div class="row" id="acts" role="group" aria-label="What both do"></div>
   <div class="row six" role="group" aria-label="How you look at it">
     <button data-view="side" aria-pressed="true">Side</button><button data-view="front" aria-pressed="false">Front</button><button data-view="back" aria-pressed="false">Back</button>
