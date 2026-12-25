@@ -611,7 +611,14 @@ export class Gait {
     // a pitched foot touches heel (or toe) first, so its ankle is a little higher when it lands
     L.landY = ANKLE_H * cos(now.strike) + (now.strike < 0 ? -0.07 : 0.2) * sin(now.strike);
     p.y = b.terrain.foothold(p, b, L) + L.landY;
-    if (!L.aimed) { L.target.copy(p); L.aimed = true; } else L.target.lerp(p, 1 - exp(-dt * 40));
+    const rough = b.rough > 0 && !this.running;
+    // Nearly down between stairs or bars? Then the choice is made: only sideways may it still move. A spot that slides on would drag
+    // the foot back against the edge it has just cleared, or ask it over the next one with no time left to rise
+    if (!L.aimed) { L.target.copy(p); L.aimed = true; }
+    else {
+      const k = 1 - exp(-dt * 40);
+      if (b.stepped > 0 && !this.running && L.s > G.commit) L.target.addScaledVector(b.left, k * v4.copy(p).sub(L.target).dot(b.left)); else L.target.lerp(p, k);
+    }
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
@@ -620,7 +627,11 @@ export class Gait {
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
     // Edges on the way (stairs, bars)? Rise just in time for each of them: up first, then forward.
-    const lift = b.rough > 0 && !this.running ? this.#clearEdges(L, P, Tsw) : -1e9;
+    if (rough) { // the foot got caught and the plan went on without it? Plan again from where the foot really is, or it will never come free
+      const lead = v4.copy(P.p).sub(L.ankle).setY(0), far = lead.length();
+      if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
+    }
+    const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
     if (lift < 150) {
       glide(P.p, P.v, P.a, L.target, b.vDes.x * vf, T, dt, 'x', A);
       glide(P.p, P.v, P.a, L.target, b.vDes.z * vf, T, dt, 'z', A);
@@ -630,7 +641,10 @@ export class Gait {
     const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + 0.2 * big - L.s) * Tsw;       // a big lift gets more time
     if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
     else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -G.landDown : -0.2, T, dt, 'y', A * 1.5); }
-    if (lift > P.a.y) { const more = min(lift, 140) - P.a.y; P.a.y += more; P.v.y += more * dt; }
+    if (lift > P.a.y) { // …but never faster than he can stop again just above the edge: without this the foot flew up to hip height and came down anywhere
+      const most = sqrt(2 * A * 1.5 * max(0, this.over + G.overEdge - P.p.y)), more = min(min(lift, 140) - P.a.y, (most - P.v.y) / dt);
+      if (more > 0) { P.a.y += more; P.v.y += more * dt; }
+    }
     if (this.running) { // the landing spot is where the body WILL be. Until then, never stretch further than the leg is long
       const hip = L.thigh.jointPos, d = v5.copy(P.p).sub(hip), len = d.length();
       if (len > G.legMax) {
@@ -680,13 +694,14 @@ export class Gait {
     if ((L.look = (L.look ?? 0) - 1) <= 0 || !L.floorPlan) { L.look = 5; terrain.profile(L, P.p, L.target, this.b.groundY); }
     const F = L.floorPlan, here = v5.copy(P.p).sub(F.o).dot(F.dir), speed = max(P.v.dot(F.dir), 0.9);
     const toes = TOE * max(0, -v6.set(0, 0, 1).applyQuaternion(L.foot.q).y); // pointing down, they hang lower than the ankle tells
-    let a = -1e9, last = 9;
+    let a = -1e9, last = 9; this.over = -9;                                // over = height the ankle needs for the tallest edge on the way
     for (let i = 0; i < F.s.length; i++) {
       const { d, h } = F.s[i], next = F.s[i + 1];
       const front = h > last + 0.05; last = h;                             // the front of a step: clear it, even if he lands right behind it
       if (d + 0.07 < here) continue;                                       // the heel is past it
       // the front of a step, or the lip he steps down from. A slope has neither: there the foot may come down at any time
       const edge = front || h + ANKLE_H > F.level + 0.02 && !!next && next.h < h - 0.05, need = h + ANKLE_H + (front ? 0.04 + toes : edge ? 0.04 : -0.02) - P.p.y, gap = d - 0.21 - here;
+      if (need > -0.05) this.over = max(this.over, need + P.p.y);
       if (gap > 0.012) { const t = gap / speed; a = max(a, 2 * (need - P.v.y * t) / (t * t)); }
       else if (need > 0) a = max(a, edge && need > 0.03 && gap > -0.12 ? 200 : 60);
     }

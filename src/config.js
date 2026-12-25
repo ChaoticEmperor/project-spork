@@ -109,6 +109,8 @@ export const WALK = {
   goBack: -0.045, goHurry: 1.3, goAcc: 12,
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
+  overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
+  commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
   lowerFrom: 0.4,                              // going down a stair, the hips start to sink at this share of the swing
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
@@ -167,10 +169,11 @@ export const RUN = {
 
 // Reading the floor for the next foothold: a drop of more than `drop` (m) is too deep for one step if there is a stair on the way,
 // at most `back` × 6 cm short of the planned spot. Up to `steepest` (rise per metre) a slope is ground to stand on.
+// `short` × 6 cm: a step that has to stop shorter than this is worse than a big step up (a kerb).
 // `retreat`: going down, how far (m) a foot may be pulled back again to reach the stair he has chosen. `again`: the same going up (m).
 // `toesOver`: going down, a foot stands if the floor reaches at least this far in front of the ankle (m).
 // `pace`: walking speed over high steps (m/s)
-export const FLOOR = { drop: 0.22, back: 8, retreat: 0.15, again: 0.5, steepest: 0.35, toesOver: 0.04, pace: 0.65 };
+export const FLOOR = { drop: 0.22, back: 8, short: 4, retreat: 0.15, again: 0.5, steepest: 0.35, toesOver: 0.04, pace: 0.65 };
 
 // Jumping from a run: the last stride comes in lower, then one short strong push
 export const LEAP = {
