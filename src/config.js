@@ -114,6 +114,7 @@ export const WALK = {
   lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
   stepAgain: 0.32,                             // …and one that hangs over a spot he is already falling past, by this much (m), is carried on forward at once
   lowerFrom: 0.4,                              // going down a stair, the hips start to sink at this share of the swing
+  sinkAcc: 6,                                  // stairs and kerbs: how hard the hips may drop (m/s²). Too gentle and the foot hangs above the next stair while the body runs away
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
   heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
