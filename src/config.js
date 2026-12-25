@@ -161,6 +161,7 @@ export const RUN = {
   pushFly: 0.09, pushSwing: 0.36,               // time in the air per step (s). A leg needs at least this long to swing through (s), or it does not get there
   pushToes: [0.2, 0.7],                         // the toes come up in this part of the swing, sooner than in a steady run: hanging toes caught the floor and threw him on his nose
   pushSink: 0.03,                               // hips lower by this much per m/s² of push (m), so the leg can reach back
+  turnMost: 3,                                  // wants to run, but another way, and is still slow: turn at most this fast (rad/s; a walker does 2)
   bendKeep: 0.7, bendTill: 1.9,                 // a bend at a run costs him at most this share of the wished speed, unless the new way is further round than this (rad)
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip

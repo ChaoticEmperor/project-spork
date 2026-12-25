@@ -143,7 +143,7 @@ export class Character {
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
     const fast = this.gait.running || this.balance.vel.length() > 1.6;   // running, or a walk that has only just stopped being one
-    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
+    const fastest = min(lerp(this.speed < 0.3 ? 2.3 : 2.0, RUN.turnMost, clamp(wish - 1.8, 0, 1)), (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
