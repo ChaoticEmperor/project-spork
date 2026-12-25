@@ -71,7 +71,7 @@ export class Rest {
   place(L, O, p, b) {
     if (!this.idle || abs(b.headingRate) > 0.6 || O.state === 'swing') { L.out = 0; return false; }
     const ahead = (p.x - O.ankle.x) * b.fwd.x + (p.z - O.ankle.z) * b.fwd.z;
-    if (L.s < (b.gait.ending ? 0.8 : 0.4) || !L.lead) L.lead = ahead > (L.lead > 0 ? -0.06 : -0.02) ? 1 : -1;
+    if (L.s < (b.gait.ending ? 0.8 : 0.4) || !L.lead) L.lead = ahead > (b.gait.ending ? 0.03 : L.lead > 0 ? -0.06 : -0.02) ? 1 : -1;
     // the nearest spot that still makes a relaxed stance. The further from where balance wants the foot, the more steps he needs to come to rest
     const wide = (p.x - O.ankle.x) * b.left.x + (p.z - O.ankle.z) * b.left.z, a = L.lead * clamp(ahead * L.lead, b.gait.ending ? S.aheadStop : S.aheadFrom, S.ahead), w = L.side * clamp(wide * L.side, S.wideFrom, S.wide);
     // …and only if that will be the last step: his fall must come to rest between the two feet
