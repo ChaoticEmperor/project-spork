@@ -162,7 +162,7 @@ export const RUN = {
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
   legMax: 0.842,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
-  sideAcc: 3.2, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
+  sideAcc: 2.8, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
   pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow, the most (m/s²), and how fast it may change (m/s³)
   pushTill: 3.2,                                // no extra push above this speed (m/s): a sprint builds up gently, or he rocks himself over
@@ -171,8 +171,8 @@ export const RUN = {
   pushFly: 0.09, pushSwing: 0.36,               // time in the air per step (s). A leg needs at least this long to swing through (s), or it does not get there
   pushToes: [0.2, 0.7],                         // the toes come up in this part of the swing, sooner than in a steady run: hanging toes caught the floor and threw him on his nose
   pushSink: 0.03,                               // hips lower by this much per m/s² of push (m), so the leg can reach back
-  turnMost: 3,                                  // wants to run, but another way, and is still slow: turn at most this fast (rad/s; a walker does 2)
-  bendKeep: 0.7, bendTill: 1.9,                 // a bend at a run costs him at most this share of the wished speed, unless the new way is further round than this (rad)
+  turnMost: 3, turnFrom: 2.4,                   // not running yet and wants to run off somewhere behind him (further round than turnFrom, rad): turn at most this fast (rad/s; a walker does 2)
+  bendPace: 2.3, bendTill: 1.9,                 // in a bend at a run he slows down to this at most (m/s, just above a walk), unless the new way is further round than this (rad)
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
   stopAcc: 8, behind: 1.2,                      // the wished speed drops this fast (m/s²), but never further than this below the speed he still has (m/s)
