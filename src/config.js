@@ -192,7 +192,7 @@ export const RUN = {
 // Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
-  aheadFrom: 0.12, wideFrom: 0.20,             // …or less, down to this, if that is where he comes to a stop
+  aheadFrom: 0.12, aheadStop: 0.06, wideFrom: 0.20,             // …or less, down to this, if that is where he comes to a stop
   out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
   near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
   after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
@@ -200,7 +200,7 @@ export const STAND = {
   lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
   h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
   lean: [0.13, 0.24], shift: [5, 15], move: 1.6,   // weight off the middle by this share (from … to), changing legs after so many seconds, how briskly (1/s)
-  settle: 0.9,                                 // just stopped, he takes this long (s) to shift his weight to the middle
+  settle: 0.9, short: 0.04,                                 // just stopped, he takes this long (s) to shift the last few centimetres (m) to the middle
   middle: 0.03,                                // the balance point is this far in front of the ankles (m). A foot that points outward reaches less far forward
   sway: 0.006,                                 // nobody stands like a post: slow drift of the balance point (m)
   hips: -0.03, belly: 0.03, chest: 0.15, head: 0.05,   // tilt forward from hips to head (rad): the back curves a little

@@ -39,7 +39,7 @@ export class Gait {
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
-    this.ending = false; this.dip = this.settle = 0;                // walking: he wants to stand but still rolls on
+    this.ending = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
     this.halt = 0; this.brakes = 0;     // running: how hard he is braking right now (m/s²), and how many feet have come down since he began
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
@@ -113,6 +113,7 @@ export class Gait {
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
     const c = b.crouch; this.#wantsToGo();
+    this.ended = this.ending ? 0.6 : max(0, this.ended - dt);
     this.ending = !this.running && !this.leap && b.wish < 0.05 && b.vDes.lengthSq() < b.balance.vel.lengthSq() && b.balance.vel.dot(b.fwd) > 0.25 && !(b.rough > 0) && c < 0.05 && !(b.alert > 0);   // wants to stand, but still rolls on
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
@@ -264,7 +265,8 @@ export class Gait {
     this.sum.set(0, 0, 0); this.count = 0;
   }
 
-  plantBoth() { this.settle = this.b.balance.vel.length() > 0.12 && this.apart === 0 ? 1 : 0; this.b.rest.step = this.setOff = null; for (const L of this.legs) { L.state = 'stance'; L.s = 0; L.ground = null; } }
+  plantBoth() { this.settle = this.b.balance.vel.length() > 0.12 && this.apart === 0 ? 1 : 0; if (this.ended > 0) this.b.rest.settled = true;   // (…and no tidying-up step after a stop)
+    this.b.rest.step = this.setOff = null; for (const L of this.legs) { L.state = 'stance'; L.s = 0; L.ground = null; } }
 
   footTwist() { return max(...this.legs.map((L) => this.b.rest.twist(L))); }
 
@@ -275,7 +277,7 @@ export class Gait {
     if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running || abs(b.headingRate) > 0.5 || this.footTwist() > 0.35) return false;
     const d = v1.copy(legs[0].ankle).sub(legs[1].ankle), lat = d.dot(b.left);
     // (changed his mind halfway down? Then he stays on both feet as they are. Lifting the one that carries him throws him backwards)
-    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && (b.crouch > 0 ? abs(this.uneven()) < CROUCH.stopAt : abs(d.dot(b.fwd)) < (b.rough > 0 ? 0.14 : STAND.ahead + 0.1));
+    return b.balance.margin > (this.ended > 0 && b.balance.vel.length() < 0.35 ? 0.013 : 0.03) && lat > 0.13 && lat < 0.40 && (b.crouch > 0 ? abs(this.uneven()) < CROUCH.stopAt : abs(d.dot(b.fwd)) < (b.rough > 0 ? 0.14 : STAND.ahead + 0.1));
   }
 
   // ── the clock: lift-off, touch-down and gait changes ────────────────────────
@@ -439,6 +441,7 @@ export class Gait {
         if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
         else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
       } else if (v > 0.4) { if (steady) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
+      else if (this.ending) bias.z = 0;                                                // …stopping, rolling on is no mistake either. Learning from it sent him backwards after nearly every stop
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
       this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
     }
@@ -486,8 +489,8 @@ export class Gait {
     // relaxed (k): the weight wanders from leg to leg, and the balance point drifts a little. The muscles are told how fast it should move, or they brake every shift
     const k = rest.k, w = lerp(0.5, rest.weight, k), t = rest.time, foot = (L) => (L.state === 'swing' ? L.lift : L.ankle), span = v2.copy(foot(legs[0])).sub(foot(legs[1]));
     const mid = v1.copy(foot(legs[1])).addScaledVector(span, w).addScaledVector(b.fwd, lerp(0.045, STAND.middle, k) + shift + k * STAND.sway * sin(t * 0.9)).addScaledVector(b.left, k * STAND.sway * sin(t * 0.63 + 1));
-    // only just stopped: first come to rest right here, then settle into the middle at leisure. Hurrying on to the middle looks as if he could not stop
-    if (this.settle > 0) { mid.lerp(v3.copy(com).setY(mid.y), smooth(this.settle)); this.settle -= dt / STAND.settle; }
+    // only just stopped: a few centimetres short of the middle will do for now, he settles into it at leisure. Hurrying on to the middle looks as if he could not stop
+    if (this.settle > 0) { mid.addScaledVector(b.fwd, -clamp(v3.copy(mid).sub(com).dot(b.fwd), 0, STAND.short) * smooth(this.settle)); this.settle -= dt / STAND.settle; }
     const acc = muscles.wantAcc, goX = k * rest.rate * span.x, goZ = k * rest.rate * span.z;
     // Down in a crouch he rests on the front foot and the toes of the other one. The rear heel comes up once his weight has settled over them, and stays up
     const R = legs[this.lead > 0 ? 1 : 0], F = legs[1 - R.i];
@@ -727,7 +730,10 @@ export class Gait {
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
-    if (this.ending) p.addScaledVector(b.fwd, G.stopFirm);               // coming to a stop: put the foot down firmly, beyond the spot where he would just come to rest over it. Any shorter and he rolls on over it and needs another step
+    // Coming to a stop: put the braking foot down firmly, beyond the spot where he would just come to rest over it. Any shorter and he rolls on over it and needs another step.
+    // The last foot only closes up: beyond his balance point it would push him back again
+    const roll = this.ending ? smooth((v5.copy(b.balance.icp).sub(other.ankle).dot(b.fwd) - 0.1) / 0.15) : 0;
+    if (roll > 0) p.addScaledVector(b.fwd, G.stopFirm * roll);
     if (this.apart > 0 && !this.running) {                                // coming to rest in a crouch: the leading foot goes well in front, the other stays well behind. He is caught between them either way
       const front = this.lead * L.side, gone = v4.copy(p).sub(other.ankle).dot(b.fwd) * front;
       if (gone < this.apart) p.addScaledVector(b.fwd, front * (this.apart - gone));
@@ -741,7 +747,7 @@ export class Gait {
       if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - G.crossFrom) * G.crossGain, 0, G.crossMax);
       else least -= clamp((-L.side * vel.dot(b.left) - G.crossFrom) * G.crossGain, 0, G.crossMax);   // sliding over it at a run: the same
       if (this.apart > 0 && !this.running) least = max(least, CROUCH.wide);
-      if (this.ending) least = lerp(G.stopWide[1], G.stopWide[0], smooth((v5.copy(b.balance.icp).sub(other.ankle).dot(b.fwd) - 0.1) / 0.15));   // the braking foot under him, the last one comes down beside it
+      if (this.ending) least = lerp(G.stopWide[1], G.stopWide[0], roll);   // the braking foot under him, the last one comes down beside it
       if (lat < least) p.addScaledVector(b.left, L.side * (least - lat));
     }
     // do not over-reach
@@ -755,7 +761,7 @@ export class Gait {
       most = min(most, sqrt(max(0.04, G.stopLeg ** 2 - up * up)));
     }
     if (d > most) p.set(hip.x + v4.x * most / d, 0, hip.z + v4.z * most / d);
-    if (!this.running) b.rest.place(L, other, p, b);                      // about to stand still: a relaxed stance, one foot ahead
+    if (!this.running && roll < 0.5) b.rest.place(L, other, p, b);                      // about to stand still: a relaxed stance, one foot ahead
     return p;
   }
 
