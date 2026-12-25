@@ -59,7 +59,7 @@ export class Gait {
       sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.8 })),
       toe: new Vector3(), footFwd: new Vector3(), peel: 0, peel0: 0, hit: 0, down: 1, floorY: 0, ground: null,
       lift: new Vector3(), liftPitch: 0, liftYaw: 0,
-      path: { p: new Vector3(), v: new Vector3(), a: new Vector3() },
+      caught: 0, path: { p: new Vector3(), v: new Vector3(), a: new Vector3() },
       target: new Vector3(), aimed: false, pitch: 0, push: 0,
       ik: { upper: new Quaternion(), angle: 0 }, ik2: { upper: new Quaternion(), angle: 0 },
     }));
@@ -361,7 +361,7 @@ export class Gait {
       if (vault) this.b.skills.vault.fly();
     }
     L.push = this.boost;
-    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.scuff = 0; L.fold = null; L.plain = this.running; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.scuff = L.caught = 0; L.fold = null; L.plain = this.running; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
@@ -490,8 +490,12 @@ export class Gait {
       const hit = L.hit - L.ground.pitch; if (L.down < 1 && hit < 0) { q1.multiply(q2.setFromAxisAngle(X, hit * (1 - smooth(L.down)))); for (const c of L.sole) if (c.sz > 0) c.load *= max(0.02, smooth(L.down)); }
       return;
     }
-    const off = smooth(L.peel / 0.06);
+    const off = smooth(L.peel / 0.06), T = b.muscles.targets[L.foot.i];
     q1.multiply(q2.setFromAxisAngle(X, L.peel));
+    if (G.heelDrive > 0) { // tell the muscles that the foot is MEANT to turn over its toes, and how fast. The soft ankle spring alone was pressed flat again by his weight
+      T.pivot.set(0, -ANKLE_H, SOLE.toe).applyQuaternion(L.foot.q).add(L.ankle);
+      T.q.copy(q1); T.w.copy(b.left).multiplyScalar((L.peel - was) / dt); T.kp = G.heelKp; T.kd = G.heelKd; T.cap = 400; T.tip = off * G.heelDrive;
+    }
     for (const c of L.sole) {
       if (c.sz < 0) c.load = max(0.001, c.load * (1 - off));
       else c.p.set(c.sx * SOLE.half, -ANKLE_H, SOLE.toe).applyQuaternion(L.foot.q).add(L.ankle);
@@ -678,6 +682,8 @@ export class Gait {
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
+    // Toes caught on the floor on the way? Then pull the foot up and turn the toes up at once, however far the step is, or he drags it behind him and falls over it
+    L.caught = !this.running && !rough && L.touch && L.s > 0.12 && this.#toesFirst(L) > G.foldCaught ? 0.1 : max(0, L.caught - dt);
     // Sliding on out of a run, or sideways out of a turn? Then this step has to catch him: no time to fold the knee first
     // The knee folds less and less the more he slides, so that two steps after each other never look like two different walks. A turn always slides a little: that part does not count
     const slip = max(b.balance.vel.dot(b.fwd) - min(b.vDes.dot(b.fwd), b.wanted), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) - G.foldTurn * abs(b.headingRate) * b.speed);
@@ -695,7 +701,8 @@ export class Gait {
     // Walking on level ground the heel peel has already carried the ankle up, so clearance counts from the FLOOR. Broken ground gets the high step
     v4.y = this.running || b.rough > 0 || b.crouch ? max(L.lift.y, L.target.y) + now.lift : max(L.lift.y + G.swingUp + L.scuff, max(L.floorY, L.target.y - L.landY) + ANKLE_H + G.clear);
     const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + 0.2 * big - L.s) * Tsw;       // a big lift gets more time
-    if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
+    if (L.caught > 0) { v4.y = L.ankle.y + 0.12; glide(P.p, P.v, P.a, v4, 0, 0.1, dt, 'y', A * 1.5); }
+    else if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
     else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -G.landDown : -0.2, T, dt, 'y', A * 1.5); }
     if (lift > P.a.y) { // …but never faster than he can stop again just above the edge: without this the foot flew up to hip height and came down anywhere
       const most = sqrt(2 * A * 1.5 * max(0, this.over + G.overEdge - P.p.y)), more = min(min(lift, 140) - P.a.y, (most - P.v.y) / dt);
@@ -719,7 +726,7 @@ export class Gait {
       const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
       pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - from) / (till - from)));
     }
-    this.#turnFoot(L, pitch, tr, Tst);
+    this.#turnFoot(L, L.caught > 0 ? 0 : pitch, tr, Tst);
   }
 
   // The swinging foot: pitched like this, and turned to where the body will face when it lands
@@ -748,7 +755,8 @@ export class Gait {
     const wait = (G.foldTill - L.s) * Tsw;
     if (L.s >= G.foldHold) glide(o.p, o.v, o.a, end, back, T, dt, 'x', A * 1.3); else { o.p.x += o.v.x * dt; o.a.x = 0; }
     glide(o.p, o.v, o.a, end, 0, T, dt, 'z', A);
-    if (wait > 0.03) { v4.y = lerp(G.foldLeast, G.foldLen, L.loose); glide(o.p, o.v, o.a, v4, 0, wait, dt, 'y', A * 1.5); }
+    if (L.caught > 0) { v4.y = max(0.5, min(o.p.y, v5.copy(L.ankle).sub(hip).length()) - 0.12); glide(o.p, o.v, o.a, v4, 0, 0.1, dt, 'y', A * 1.5); }
+    else if (wait > 0.03) { v4.y = lerp(G.foldLeast, G.foldLen, L.loose); glide(o.p, o.v, o.a, v4, 0, wait, dt, 'y', A * 1.5); }
     else glide(o.p, o.v, o.a, end, 0.1, T, dt, 'y', A * 1.5);
     const s = sin(o.p.x), c = cos(o.p.x), R = o.p.y;
     P.p.copy(hip).addScaledVector(F, s * R).addScaledVector(W, o.p.z); P.p.y = hip.y - c * R;
@@ -757,9 +765,9 @@ export class Gait {
     // the foot hangs loose from the shin, toes down, and comes up in time to land on the heel
     v4.set(0, -1, 0).applyQuaternion(L.shin.q);
     // …but never so steep that they touch the floor, that is what trips him: from the toe tip (0.2 m ahead of the ankle) up to the ankle is all the height he has
-    const high = P.p.y - max(L.floorY, L.target.y - L.landY) - G.foldToe, steepest = asin(clamp(high / hypot(0.2, ANKLE_H), -1, 1)) - atan2(ANKLE_H, 0.2);
+    const high = min(P.p.y, L.ankle.y) - max(L.floorY, L.target.y - L.landY) - G.foldToe, steepest = asin(clamp(high / hypot(0.2, ANKLE_H), -1, 1)) - atan2(ANKLE_H, 0.2);
     const hang = clamp(atan2(-v4.dot(F), -v4.y) + G.foldTrail, 0, max(0, steepest));
-    this.#turnFoot(L, lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.2)), now.strike, smooth((L.s - G.foldToes) / (0.92 - G.foldToes))), tr, Tst);
+    this.#turnFoot(L, L.caught > 0 ? 0 : lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.2)), now.strike, smooth((L.s - G.foldToes) / (0.92 - G.foldToes))), tr, Tst);
   }
 
   // A leap flies four times longer than a running step. Left on its usual path the leg that pushed off would stay

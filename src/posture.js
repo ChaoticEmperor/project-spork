@@ -30,6 +30,8 @@ export class Posture {
     const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
     const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
+    // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
+    const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;
 
     // lean into speed changes and turns
@@ -38,7 +40,8 @@ export class Posture {
     this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
     const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
     let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running ? G.leanBack : 0.03) * push + (moving ? 0 : 0.008 * sin(this.breath));
-    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
+    // (+ = left side up. So leaning INTO a turn to the left is minus)
+    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
 
@@ -46,13 +49,13 @@ export class Posture {
     const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1));
     const kp = over.kp ?? lerp(G.trunkKp, max(G.trunkKp, 170), tense), kd = over.kd ?? lerp(G.trunkKd, max(G.trunkKd, 26), tense);
     const cap = over.cap ?? lerp(G.trunkCap, max(G.trunkCap, 120), tense);
-    const set = (part, yaw, spin, pitch, roll) => {
+    const set = (part, yaw, spin, pitch, roll, spinR = 0) => {
       const t = T[part.i];
-      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0); t.kp = kp; t.kd = kd; t.cap = cap;
+      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0).addScaledVector(b.fwd, spinR); t.kp = kp; t.kd = kd; t.cap = cap;
     };
-    set(n.pelvis, yawP, spinP, lean * G.hipLean, bank);
-    set(n.abdomen, (yawP + yawC) * 0.5, (spinP + spinC) * 0.5, lean * 0.85, bank);
-    set(n.chest, yawC, spinC, lean, bank);
+    set(n.pelvis, yawP, spinP, lean * G.hipLean, bank + tip * hips, spinT * hips);
+    set(n.abdomen, (yawP + yawC) * 0.5, (spinP + spinC) * 0.5, lean * 0.85, bank + tip * (1 + hips) / 2, spinT * (1 + hips) / 2);
+    set(n.chest, yawC, spinC, lean, bank + tip, spinT);
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
     b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
     b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);

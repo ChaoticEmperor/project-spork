@@ -118,6 +118,7 @@ export const WALK = {
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
   heelUp: 0, heelFrom: 0.1, heelSpan: 0.3,     // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
+  heelDrive: 1, heelKp: 900, heelKd: 60,       // how firmly the muscles turn the foot over its toes (0..1), with this spring
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
   learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
@@ -133,13 +134,17 @@ export const WALK = {
   // foldTrail: the toes hang this far below the line of the shin (rad).   foldToes: from this share on they come up to land.   foldToe: room they keep over the floor (m)
   // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
   fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.4,
+  // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once
+  foldCaught: 0.35,
   // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
   foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
   // setting off: seconds the weight shifts before the first foot lifts, and how far ahead of the standing foot the first step lands at least (m)
   goHold: 0.1, goStep: 0.08, goCalm: 0,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
   armLead: 1,
-  twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.16, armOut: 0.17,
+  twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.22, armOut: 0.17,
+  tipHips: 0.04, tipChest: 0.08,               // …and tip from side to side this far (rad), towards the foot that lands
+  bank: -0.8,                                  // how far he leans into a turn (− = inwards), 1 = all that the turn needs
   leanBack: 0.15,                              // slowing down he leans back this much (rad per m/s too fast)
   roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
 };
@@ -154,14 +159,14 @@ export const STROLL = {
     { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.29, arm: 0.9, elbow: 0.75, strike: -0.3 },
   ],
   roll: 0.655, rollFrom: -0.0406, rollTo: 0.102, steer: 0.0695,   // how much the pressure under the sole runs by itself (0..1), from where to where (m ahead of the ankle), and how far it may leave that to steer (m)
-  rise: 0.7, dip: 0.025, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
+  rise: 0.9, dip: 0.035, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
   legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
   toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
   peel: 1.22, peelAt: 0.198, evenPeel: 0,  // heel-off angle (rad), reached when the foot is this far behind the hips (m). evenPeel 0 = the heel gathers speed, so the leg swings through with a running start
-  heelUp: 0.428, heelFrom: 0.0543, heelSpan: 0.325,
+  heelUp: 0.6, heelFrom: 0.0543, heelSpan: 0.325,
   aimReach: 0.33, aimRate: 27.4,             // how far ahead of the hip he aims a foot at most (m), how fast the aim may move (1/s)
   land: 1.15, footAcc: 93.3, clear: 0.0769, swingUp: 0.0132, wait: 0.104,
-  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: -0.1, gainMax: 0.3, fresh: 1, narrow: 0.65,
+  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: 0.05, gainMax: 0.45, fresh: 1, narrow: 0.65,
 };
 
 export const RUN = {
@@ -177,6 +182,7 @@ export const RUN = {
   twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
   hipLean: 0.3, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
   armBack: 0.6, armOut: 0.35,                   // arms hang this far back and out from the body (rad)
+  bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
   width: [0.081, 0.095],
   legKp: 732, legKd: 57.7, capThigh: 233, capKnee: 511,
