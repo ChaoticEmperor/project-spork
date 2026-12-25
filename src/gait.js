@@ -172,9 +172,9 @@ export class Gait {
     if (!(this.halt > 0)) { this.brakes = 0; return; }
     this.back = -this.halt / g * b.balance.com.y;
     now.h -= G.stopSink * this.halt; now.lean -= G.stopLean * this.halt;
-    const stand = this.nominal * this.quick, fly = now.step - this.nominal;
+    const stand = this.nominal * this.quick, fly = now.step - this.nominal, fast = clamp(go - 3.5, 0, 1);      // (out of a sprint the legs swing further and need more time)
     // The foot on the ground when he makes up his mind is behind him already: it cannot brake. So no more push-off, the next foot comes down at once
-    const hop = lerp(fly, this.brakes ? max(min(fly, G.pushFly), (G.stopSwing - stand) / 2) : min(fly, G.stopFly), min(1, this.halt));
+    const hop = lerp(fly, this.brakes ? max(min(fly, G.pushFly), (lerp(...G.stopSwing, fast) - stand) / 2) : min(fly, lerp(...G.stopFly, fast)), min(1, this.halt));
     now.step = stand + hop; now.duty = stand / (2 * now.step);
   }
 
@@ -688,9 +688,12 @@ export class Gait {
     // Braking hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it
     if (!leap && L.y0) y0 += (L.y0 - y0) * min(1, this.halt) * (1 - smooth(u));
     const A = (vEnd - v0) / Tst + g;
-    const aPlan = -g + A * (PI / 2) * sin(PI * u);
-    const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
-    const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
+    // a = how the push is spread over the stance (its mean is 1), v and y = its sums. Even for a run. Braking, most of it comes early, while the foot is still far out in front:
+    // how hard he can brake is weight on the foot × how far ahead the foot is. More than that and he pitches over it
+    const k0 = leap ? 0 : min(1, this.halt) * G.stopEarlyPush, mix = (x, y) => x + (y - x) * k0;
+    const aPlan = -g + A * mix((PI / 2) * sin(PI * u), 12 * u * (1 - u) ** 2);
+    const vPlan = v0 - g * t + A * Tst * mix((1 - cos(PI * u)) / 2, u * u * (6 - 8 * u + 3 * u * u));
+    const yPlan = y0 + v0 * t - g * t * t / 2 + A * Tst * Tst * mix(u / 2 - sin(PI * u) / (2 * PI), u ** 3 * (2 - 2 * u + 0.6 * u * u));
     acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);

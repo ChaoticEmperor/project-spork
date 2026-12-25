@@ -181,7 +181,7 @@ export const RUN = {
   stopWait: 0.14, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
   stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
-  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.36, stopFly: 0.05, stopRate: 40, stopLeg: 0.825, stopLead: 1, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
+  stopReach: 0.1, stopQuick: 0.5, stopSwing: [0.36, 0.42], stopFly: [0.05, 0.1], stopEarlyPush: 1, stopRate: 40, stopLeg: 0.825, stopLead: 1, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
   stopSink: 0.02, stopLean: 0.015,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
