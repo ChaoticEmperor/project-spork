@@ -48,7 +48,7 @@ export class Gait {
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
     this.tips = 0;                      // running: how far the swinging legs pitch the chest forward in the air (rad), learned step by step
-    this.dropped = 0; this.wall = false; // running: how low he landed (0 to 1), and is there a wall ahead?
+    this.dropped = this.tall = 0; this.wall = false; // running: how low he landed (0 to 1), and is there a wall ahead?
     this.leftAt = 0;                    // height of the hips when a foot last left the ground (m)
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
@@ -175,7 +175,7 @@ export class Gait {
     const { b, G, now } = this, slide = abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left));
     const hard = b.alert > 0 || b.braking || b.rough > 0 || b.skills.vault.pending || this.wall || this.leap || this.flying ? 1 : max(this.dropped, clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1));
     this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
-    now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk);
+    now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk); this.tall = now.h; now.h = lerp(now.h, now.quickH, this.brisk);
   }
 
   // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit.
@@ -363,7 +363,7 @@ export class Gait {
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
       // Ordered to turn or brake while he is pushing off for a long step? He still flies as long as that push lasts. Told the short time of the quick step to come,
       // the foot was down too early, hung there on a straight leg, and he had run past it by the time it touched
-      if (this.fresher) { const v = b.balance.vel.y; this.landIn = max(this.landIn, (v + sqrt(max(0, v * v + 2 * g * RUN.landReach))) / g); this.fresher = false; }
+      if (this.fresher) { const v = b.balance.vel.y; if (v > g * now.step * (0.5 - now.duty) * 1.05) this.landIn = max(this.landIn, (v + sqrt(max(0, v * v + 2 * g * RUN.landReach))) / g); this.fresher = false; }
       this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom || b.crouch > 0 && !this.flying && !this.leap ? min(land, this.landIn - dt) : land);        // (braking or going down into a crouch, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
     } else { this.fresher = true; this.rate += (this.#pace() - this.rate) * 0.2; this.phase = frac(this.phase + this.rate * dt / T); }
@@ -510,7 +510,7 @@ export class Gait {
     L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.fresh = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
     // Landed low, after a turn, a shove or a stumble? First come up with quick steps. Bouncing off out of deep knees he flew too long, the foot came down too close under him, and he dived over it
-    if (this.running) { this.dropped = clamp((this.now.h + this.sunk - b.pelvisY - G.quickLow[0]) / G.quickLow[1], 0, 1); this.wall = !!b.terrain.obstacleAhead(b, G.quickWall[0] + G.quickWall[1] * b.speed); } else this.dropped = this.wall = 0;    // …and a wall he can vault is met with quick steps, so that he can hit the right spot
+    if (this.running) { this.dropped = clamp((this.tall - b.pelvisY - G.quickLow[0]) / G.quickLow[1], 0, 1); this.wall = !!b.terrain.obstacleAhead(b, G.quickWall[0] + G.quickWall[1] * b.speed); } else this.dropped = this.wall = 0;    // …and a wall he can vault is met with quick steps, so that he can hit the right spot
     L.v0 = b.pelvis.v.y; L.vy0 = b.balance.vel.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
     if (this.leap?.armed && this.running) { // this stance throws us up, unless the button came too late to get the foot out in front: then the next one does
@@ -781,8 +781,8 @@ export class Gait {
     const leap = this.leap && !this.leap.armed;
     if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd); }
     else { // the spin he leaves the ground with stays with him until he lands: leave with just enough to have the chest at its lean by then
-      const { muscles, chest, left, fwd } = b, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia / max(0.08, Tf);
-      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - this.tips - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
+      const { muscles, chest, left, fwd } = b, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia / max(0.08, Tf), most = lerp(G.spinMost, G.quickSpin, this.brisk);
+      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - this.tips - asin(up.dot(fwd))), -most, most)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -most, most));
       muscles.spinHold = lerp(now.spin, G.spinHold, this.brisk) * smooth((u - lerp(now.spinFrom, G.spinFrom, this.brisk)) / 0.3);
     }
     // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it.
@@ -921,7 +921,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, now.soonest ?? G.soonest), P = L.path, vf = G.land;
+    const T = max(tr - 0.01, now.soonest ?? G.soonest), P = L.path, vf = this.running ? lerp(G.land, G.quickLand, this.brisk) : G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
