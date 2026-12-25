@@ -478,7 +478,7 @@ export const ACT = {
   learn: 0.25, learnMost: 0.6,                 // how fast he notices that the floor pushes him differently than planned (s), and the most he allows for it (m/s²)
   toes: [0.02, 0.05],                          // a heel starts to rise when his fall is this close to the edge of the toes, and is free this much further on (m)
   heelTime: 0.2,                               // …and it takes at least so long (s): the floor cannot pull a foot down, so one that goes up faster hops
-  leave: 0.35, letGo: 0.55, rise: 0.6, lowest: 0.82, putDown: 0.25,   // giving way: seconds for the trunk, for the arms, to come up when the hips are lower than this (m), and to put a foot down
+  leave: 0.35, letGo: 0.55, rise: 0.7, lowest: 0.82, putDown: 0.25,   // giving way: seconds for the trunk, for the arms, to come up when the hips are lower than this (m), and to put a foot down
   clear: 0.07,                                 // a foot on its way to a new place clears the floor by this much (m)
   lands: 80,                                   // …and has landed once the floor pushes back this hard (N)
   knee: [150, 8, 60],                          // how firmly a kneeling leg keeps its knee in front (N·m/rad, N·m·s/rad), and with how much at most (N·m)
@@ -494,7 +494,7 @@ export const ACT = {
 //   lean, bow: chest and hips further forward (rad)    weight: 0 = all on the rear foot, 1 = on the front one    ahead, in: weight this far in front of the ankles, and to the inside of the loaded one (m)    high: hip height (m)    brisk: the weight may move this many times faster than usual, for a step in which he lets himself fall forward
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). down: true → and stands there
 //   again: repeat so often, every: … s. `to` may then hold two points to go back and forth between
-// close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks
+// close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so (over: his weight is over that foot, inside: his fall is this far inside his soles, m), at most so long (s)    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks
 export const ACTIONS = {
   // Measured on the clip (compare/tools/moves.json): hand 0.32 ahead of the shoulder and level with it after 0.8 s, 4 waves of 0.68 s, 10 cm to each side
   wave: { walking: true, firm: 0.5, close: 0.04, goals: [
@@ -540,10 +540,10 @@ export const ACTIONS = {
     { hand: 'both', from: 1.15, by: 1.8, free: true },
   ] },
   // Hands to the floor and up again: the hips go back and down so that his weight stays over the soles
-  pickup: { firm: 0.4, look: [0.5, 0], goals: [
+  pickup: { firm: 0.4, look: [0.5, 0], gates: [{ at: 0.05, inside: 0.055, most: 1 }], goals: [
     { hand: 'both', from: 0.25, by: 0.95, to: [0.09, 0.08, 0.34], floor: true, elbow: [0.6, 0, -0.8] },
     { weight: 0.5, ahead: 0.045, from: 0, by: 0.6 },
-    { high: 0.47, from: 0.05, by: 0.9 }, { lean: 1.2, bow: 0.8, from: 0.05, by: 0.9 },
+    { high: 0.47, from: 0.06, by: 0.9 }, { lean: 1.2, bow: 0.8, from: 0.06, by: 0.9 },
     { high: 0.952, from: 1.1, by: 1.95 }, { lean: 0, bow: 0, from: 1.1, by: 1.95 },
     { hand: 'both', from: 1.1, by: 1.7, to: [0.16, -0.32, 0.30], elbow: [0.4, -0.2, -0.9] },
     { hand: 'both', from: 1.75, by: 2.5, free: true },

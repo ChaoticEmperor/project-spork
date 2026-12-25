@@ -34,7 +34,7 @@ export class Pivot {
   wants() {
     const { b } = this, far = abs(this.left);
     if (this.go ? far < (b.wish > RUN_FROM ? T.runFrom : T.goFrom) || far > T.goTill : far < T.from) return false;
-    return b.mode === 'stand' && b.time > 0.3 && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch < 0.05 && !b.input.crouch && !b.rest.busy
+    return b.mode === 'stand' && b.time > 0.3 && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch < 0.05 && !b.input.crouch && !b.rest.busy && !b.actions.odd
       && b.trouble < 0.25 && b.balance.margin > 0 && b.gait.legs.every((L) => L.touch);
   }
 

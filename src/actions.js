@@ -60,6 +60,8 @@ export class Actions {
   }
 
   get on() { return this.name !== null; }
+  // broken off, and he stands with his feet far apart or all his weight on one of them? No place to turn on the spot from (pivot.js): he walks out of it
+  get odd() { if (!this.leaving) return false; const { b } = this, [L, R] = b.gait.legs, d = v1.copy(L.ankle).sub(R.ankle).setY(0), w = v2.copy(b.balance.icp).sub(R.ankle).dot(d) / max(d.lengthSq(), 1e-4); return abs(d.dot(b.fwd)) > 0.36 || w < 0.2 || w > 0.8; }
   // drop everything at once (put back on his feet by hand)
   stop() { this.#dropBall(); this.#end(); this.b.input.act = null; }
 
@@ -152,19 +154,19 @@ export class Actions {
   #open(g) {
     const { b } = this, i = b.balance.icp;
     if (g.over !== undefined) { const S = b.gait.legs[g.over === 'front' ? this.front : 1 - this.front], d = v1.copy(i).sub(S.ankle), yaw = yawOf(S.foot.q), sn = Math.sin(yaw), cs = Math.cos(yaw), out = (d.x * cs - d.z * sn) * S.side, on = d.x * sn + d.z * cs; return out > ACT.over[0] && out < ACT.over[1] && on > ACT.over[2] && on < ACT.over[3]; }
-    if (g.down) return !this.air;
-    return true;
+    return b.balance.margin > g.inside;
   }
 
   // Break it off: everything goes back by the shortest smooth way. A foot in the air comes down first, and he comes up out of a deep knee bend before he goes
   leave() {
-    const T = ACT.leave, now = this.clock, goals = []; this.leaving = true; this.gates = [];
+    const deep = this.stance && this.path.high.x[0] < ACT.lowest, T = deep ? ACT.rise : ACT.leave, now = this.clock, goals = [];      // (out of a deep bend chest and legs come up together. The chest alone would throw him back onto his heels)
+    this.leaving = true; this.gates = [];
     for (const k of TRUNK) if (this.path[k].on) goals.push({ what: k, from: now, by: now + T, to: [0] });
     for (const i of [0, 1]) if (this.arms[i].k > 0) goals.push({ what: 'hand' + i, from: now, by: now + ACT.letGo, free: true, to: [0, 0, 0] });
     if (this.stance) {
-      const low = this.path.high.x[0] < ACT.lowest, t = low ? ACT.rise : T;
+      const t = T;
       if (this.air) goals.push({ what: 'foot', i: this.air.i, from: now, by: now + ACT.putDown, to: [0.2, 0, clamp(this.foot.x[2], -0.2, 0.2)], down: true, pitch: 0 });
-      else if (!low) this.#giveLegs();
+      else if (!deep) this.#giveLegs();
       if (this.stance) { goals.push({ what: 'high', from: now, by: now + t, to: [STAND.h] }, { what: 'heel0', from: now, by: now + t, to: [0] }, { what: 'heel1', from: now, by: now + t, to: [0] }); if (!this.air) goals.push({ what: 'weight', from: now, by: now + t, to: [0.5] }, { what: 'ahead', from: now, by: now + t, to: [0.035] }); }
     }
     this.goals = goals; this.over = max(now, ...goals.map((g) => g.by)); this.eyes = null; this.#dropBall();
