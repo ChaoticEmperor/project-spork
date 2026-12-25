@@ -55,7 +55,7 @@ export class Actions {
     this.lean = 0;                           // how far he leans on purpose (rad): that is not falling over
     this.sight = null; this.look = new Vector3();
     this.spot = [new Vector3(), new Vector3()];
-    this.front = 0; this.air = null; this.ball = null;
+    this.front = 0; this.air = this.knee = null; this.ball = null;
     this.ik = [0, 1, 2].map(() => ({ upper: new Quaternion(), angle: 0 }));
   }
 
@@ -97,11 +97,11 @@ export class Actions {
   #takeLegs() {
     const { b } = this, F = b.gait.legs[this.front], R = b.gait.legs[1 - this.front], P = this.path;
     b.gait.legs.forEach((L, i) => this.spot[i].copy(L.ankle));
-    const span = v1.copy(F.ankle).sub(R.ankle).setY(0), c = v2.copy(b.balance.com).sub(R.ankle).setY(0), v = b.balance.vel;
+    const span = v1.copy(F.ankle).sub(R.ankle).setY(0), c = v2.copy(b.balance.icp).sub(R.ankle).setY(0);      // (his fall is what gets steered, see #planLegs)
     // weight along the line from the rear to the front foot, and what is left of it straight ahead
-    const l = span.dot(b.left), w = abs(l) > 0.08 ? c.dot(b.left) / l : 0.5, wv = abs(l) > 0.08 ? v.dot(b.left) / l : 0;
-    P.weight.set([w], [wv]); P.ahead.set([c.dot(b.fwd) - w * span.dot(b.fwd)], [v.dot(b.fwd) - wv * span.dot(b.fwd)]); P.in.set([0]); P.high.set([b.pelvisY], [b.pelvis.v.y]);
-    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), a: new Vector3(), h: b.pelvisY, hv: 0, ha: 0 }; this.air = null; this.lifted = 0;
+    const l = span.dot(b.left), w = abs(l) > 0.08 ? c.dot(b.left) / l : 0.5;
+    P.weight.set([w]); P.ahead.set([c.dot(b.fwd) - w * span.dot(b.fwd)]); P.in.set([0]); P.high.set([b.pelvisY], [b.pelvis.v.y]);
+    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0 }; this.air = null; this.lifted = 0;
   }
 
   // ── every tick, before the legs decide anything ─────────────────────────────
@@ -134,7 +134,7 @@ export class Actions {
 
   #open(g) {
     const { b } = this, i = b.balance.icp;
-    if (g.over !== undefined) { const S = b.gait.legs[g.over === 'front' ? this.front : 1 - this.front], d = v1.copy(i).sub(S.ankle); return abs(d.dot(b.left)) < ACT.over[0] && d.dot(b.fwd) > ACT.over[1] && d.dot(b.fwd) < ACT.over[2]; }
+    if (g.over !== undefined) { const S = b.gait.legs[g.over === 'front' ? this.front : 1 - this.front], d = v1.copy(i).sub(S.ankle), out = d.dot(b.left) * S.side, on = d.dot(b.fwd); return out > ACT.over[0] && out < ACT.over[1] && on > ACT.over[2] && on < ACT.over[3]; }
     if (g.down) return !this.air;
     return true;
   }
@@ -155,7 +155,7 @@ export class Actions {
 
   #giveLegs() {
     const { b } = this, G = b.gait; if (!this.stance) return;
-    this.stance = this.air = null; G.hSmooth = b.pelvisY; G.hRate = b.pelvis.v.y;
+    this.stance = this.air = this.knee = null; G.hSmooth = b.pelvisY; G.hRate = b.pelvis.v.y;
     // he goes on standing as he stands now
     const [A, B] = G.legs, d = v1.copy(A.ankle).sub(B.ankle).setY(0), w = clamp(v2.copy(b.balance.com).sub(B.ankle).dot(d) / max(d.lengthSq(), 1e-4), 0.2, 0.8);
     b.rest.weight = w; b.rest.rate = 0; b.rest.goal = 0.5 + (w > 0.5 ? 1 : -1) * STAND.lean[0]; b.rest.shiftIn = STAND.shift[0];
@@ -164,10 +164,23 @@ export class Actions {
 
   // ── the plan: every path one tick further ───────────────────────────────────
   #goal(what) { let best = null; for (const g of this.goals) if (g.what === what && g.from <= this.clock && (!best || g.from >= best.from)) best = g; return best; }
+  // A knee that lies on the floor carries him too
+  kneel() {
+    const { b } = this; let on = null;
+    if (this.stance.h < ACT.kneeBelow) for (const L of b.gait.legs) {
+      if (L.shin.jointPos.y - b.groundY > 0.13) continue;
+      b.world.contactPairsWith(L.shin.collider, (o) => b.world.contactPair(L.shin.collider, o, (m) => { if (m.numSolverContacts() && abs(m.normal().y) > 0.6) on = L; }));
+      if (on) break;
+    }
+    if (!on) { this.knee = null; return; }
+    const K = this.knee ??= { p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.6, sx: 0, sz: 0 }; if (K.part !== on.shin) { K.part = on.shin; K.load = 0; }
+    K.load = min(1, K.load + dt / 0.15); K.p.copy(on.shin.jointPos).setY(b.groundY); b.muscles.contacts.push(K);
+  }
+
   #run(path, g, goal = g.to, end = g.speed, least = 0) { const T = max(g.by - this.clock + dt, least); if (T > dt * 0.5) path.to(goal, end, max(T, dt)); else path.stay(goal, null); }
 
-  // His weight cannot be hurried: the feet can only push it as hard as they stand beside it. The smoothest way over d metres needs 5.8 × d ÷ T² at its hardest
-  #soonest(d) { return d < 0.002 ? 0 : sqrt(5.8 * d / ACT.sway); }
+  // His weight cannot be hurried: the feet can only push him as far as they stand beside him. The smoothest way over d metres is 1.9 × d ÷ T fast at its fastest
+  #soonest(d) { return 1.9 * d / ACT.sway; }
 
   #plan() {
     const { b, path: P } = this;
@@ -234,6 +247,9 @@ export class Actions {
   }
 
   // ── the legs of a standing man ──────────────────────────────────────────────
+  // What gets steered from foot to foot is not his weight but his FALL (the capture point, balance.js). To bring that over one foot the feet only
+  // ever press behind it, so the old foot pushes and the new one never has to catch him. With the weight itself planned that way, the new foot
+  // would have to brake it from outside its own edge, and he toppled over it.
   #planLegs() {
     const { b, path: P, stance: S } = this, { legs } = b.gait, F = this.spot[this.front], R = this.spot[1 - this.front];
     legs.forEach((L, i) => { if (L !== this.air) this.spot[i].copy(L.ankle); });
@@ -245,10 +261,11 @@ export class Actions {
       const past = v3.set(0, -ANKLE_H, SIZE.TOE).applyQuaternion(L.foot.q).add(L.ankle).sub(b.balance.icp).dot(b.fwd) * -1;
       this.#run(this.lift[i], g, [g.to[0] * smooth((past + ACT.toes[0]) / ACT.toes[1])], null, ACT.heelTime); this.heel[i] = max(0, this.lift[i].x[0]);
     }
-    const span = v1.copy(F).sub(R).setY(0), w = P.weight, a = P.ahead, n = P.in, side = -legs[this.front].side;
-    S.mid.copy(R).addScaledVector(span, w.x[0]).addScaledVector(b.fwd, a.x[0] - this.pull).addScaledVector(b.left, side * n.x[0]);
+    // a foot up on its toes carries him with the toes: the line his fall has to stay on ends there
+    const tip = (i) => SIZE.TOE * smooth(this.heel[i] / 0.5), tf = tip(this.front), tr = tip(1 - this.front);
+    const span = v1.copy(F).sub(R).setY(0).addScaledVector(b.fwd, tf - tr), w = P.weight, a = P.ahead, n = P.in, side = -legs[this.air ? 1 - this.air.i : w.x[0] > 0.5 ? this.front : 1 - this.front].side;
+    S.mid.copy(R).addScaledVector(span, w.x[0]).addScaledVector(b.fwd, tr + a.x[0] - this.pull).addScaledVector(b.left, side * n.x[0]);
     S.v.copy(span).multiplyScalar(w.v[0]).addScaledVector(b.fwd, a.v[0]).addScaledVector(b.left, side * n.v[0]);
-    S.a.copy(span).multiplyScalar(w.a[0]).addScaledVector(b.fwd, a.a[0]).addScaledVector(b.left, side * n.a[0]);
     S.h = P.high.x[0]; S.hv = P.high.v[0]; S.ha = P.high.a[0];
     const g = this.#goal('foot');
     if (g && !this.air && g.done !== true) { // off it goes
@@ -257,15 +274,22 @@ export class Actions {
       this.foot.set(this.#in(v1.copy(L.ankle).sub(o.ankle), L.side, []), [0, 0, 0]); this.pitch.set([L.peel]); L.peel = 0;
     }
     if (this.air && g) {
-      const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; this.#run(this.foot, g, g.down ? [g.to[0], -0.015 - late * 0.3, g.to[2]] : g.to);      // (not there yet when its time is up? Then further down until it meets the floor) this.#run(this.pitch, { ...g, speed: null }, [g.pitch ?? 0], null);
+      // not there yet when its time is up? Then further down until it meets the floor
+      const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; this.#run(this.foot, g, g.down ? [g.to[0], this.#tall(g.pitch) - 0.015 - late * 0.3, g.to[2]] : g.to);
+      this.#run(this.pitch, { ...g, speed: null }, [g.pitch ?? 0], null);
       if (g.down) this.spot[L.i].copy(o.ankle).add(this.#out(g.to, L.side, v1));
-      if (g.down && this.clock > g.from + 0.6 * (g.by - g.from) && L.touch) { for (const q of this.goals) if (q.what === 'foot' && q.from <= this.clock) q.done = true; L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; L.peel = this.heel[L.i] > 0 ? clamp(this.pitch.x[0], 0, 1.1) : 0; this.air = null; this.spot[L.i].copy(L.ankle); b.onStep(L); }
+      if (g.down && this.clock > g.from + 0.6 * (g.by - g.from) && L.touch) { for (const q of this.goals) if (q.what === 'foot' && q.from <= this.clock) q.done = true; L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; this.lift[L.i].set([g.pitch]); L.peel = this.heel[L.i] = g.pitch; this.air = null; this.spot[L.i].copy(L.ankle); b.onStep(L); }
     }
   }
+  // how much higher an ankle is when the foot stands on its toes, tipped this far (m)
+  #tall(p) { return SIZE.TOE * Math.sin(p) + ANKLE_H * (Math.cos(p) - 1); }
+
   // gait.js asks: move the leg that is in the air
   swing(L) {
     const { b, foot: f } = this, o = b.gait.legs[1 - L.i], P = L.path;
     P.p.copy(o.ankle).add(this.#out(f.x, L.side, v1)); this.#out(f.v, L.side, P.v);
+    // on its way to a new place on the floor a foot has to clear it, toes and all: a small arch on top, highest half-way
+    const g = this.#goal('foot'), s = g?.down ? clamp((this.clock - g.from) / (g.by - g.from), 0, 1) : 0; if (s > 0 && s < 1) { P.p.y += ACT.clear * 16 * s * s * (1 - s) * (1 - s); P.v.y += ACT.clear * 32 * s * (1 - s) * (1 - 2 * s) / (g.by - g.from); }
     const T = b.muscles.targets, kick = f.v[2] * f.v[2] + f.v[1] * f.v[1] > 4; b.gait.aimLeg(L);
     if (kick || this.lifted > 0) { T[L.thigh.i].cap = ACT.leg[0]; T[L.shin.i].cap = ACT.leg[1]; }
     const t = T[L.foot.i]; euler(t.q, b.heading, this.pitch.x[0]); t.w.copy(b.left).multiplyScalar(this.pitch.v[0]); t.kp = 900; t.kd = 60; t.cap = 500;
