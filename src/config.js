@@ -189,6 +189,14 @@ export const FALL = {
   one: 0.9, upright: 0.7, high: 0.5,           // from this time on (s) one foot on the floor is enough, if the chest is this upright and the hips this high (m): the other foot takes a step
 };
 
+// Shoving the other character. He only gets pushed while a hand really touches him
+export const SHOVE = {
+  force: 420,                                  // most push per hand (N)
+  time: 0.18,                                  // the push swells and fades within this time after the first touch (s)
+  reach: 0.80,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off his hands no longer get there
+  lean: 0.45, over: 0.75,                      // how far he leans in (rad), and when the whole move ends (s)
+};
+
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
 
