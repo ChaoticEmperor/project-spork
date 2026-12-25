@@ -107,7 +107,7 @@ export class Scene {
   #land([i0, k0, i1, k1], reach = 1e9) {
     const { place: P } = this, { M, n, H, cell, world, paints, p } = P, pos = this.land.geometry.attributes.position, col = this.land.geometry.attributes.color, A = pos.array, B = col.array, seed = P.recipe.seed;
     const tone = (paints.length ? paints : [{ colour: '#edc9a0' }]).map((k) => { const w = new THREE.Color(k.colour); return [w.r, w.g, w.b, k.vary ?? 0.07]; });
-    const dye = (j, k, a, b) => { const t = tone[k] ?? tone[0], f = b < 0 ? 1 : 1 + t[3] * (2 * hash(a, b, seed, 5) - 1); B[j * 3] = t[0] * f; B[j * 3 + 1] = t[1] * f; B[j * 3 + 2] = t[2] * f; };
+    const dye = (j, k, a, b) => { const t = tone[k] ?? tone[0], f = b < 0 ? 1 : 1 + t[3] * (2 * hash(a, b, seed, 5) - 1); B[j * 3] = t[0] * f; B[j * 3 + 1] = t[1] * f; B[j * 3 + 2] = t[2] * f; if (this.marks && b >= 0 && P.W[j] && (a + b) % 4 < 2) { const w = P.W[j] / 255; B[j * 3] += (0.9 - B[j * 3]) * w; B[j * 3 + 1] += (0.45 - B[j * 3 + 1]) * w; B[j * 3 + 2] += (0.03 - B[j * 3 + 2]) * w; } };
     i0 = Math.max(0, i0 - 1); k0 = Math.max(0, k0 - 1); i1 = Math.min(n, i1 + 1); k1 = Math.min(n, k1 + 1);
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const j = i * M + k, x = i * cell - HALF, z = k * cell - HALF; A[j * 3] = x; A[j * 3 + 1] = H[j]; A[j * 3 + 2] = z; dye(j, reach > 90 || hypot(x - P.start.x, z - P.start.z) < reach ? P.P[j] : 0, i, k); }
     const all = i1 - i0 >= n && k1 - k0 >= n, edge = i0 === 0 || k0 === 0 || i1 === n || k1 === n;
@@ -123,6 +123,9 @@ export class Scene {
     }
     for (const at of [pos, col]) { at.clearUpdateRanges(); if (!all && !edge) at.addUpdateRange((i0 * M + k0) * 3, ((i1 - i0) * M + k1 - k0 + 1) * 3); at.needsUpdate = true; }
   }
+
+  /** show where the ground is locked (stripes), for the editor */
+  showLocks(on) { if (on === !!this.marks) return; this.marks = on; if (this.land && this.place) this.#land([0, 0, this.place.n, this.place.n]); this.dirty = true; }
 
   // ── water, weather, stars ──────────────────────────────────────────────────
   #sheets() {
@@ -179,7 +182,7 @@ export class Scene {
     if (this.growing) this.#delays();
   }
   // only these have new places: a brush stroke runs this many times a second
-  #shift(list) { for (const o of list) { const w = this.where.get(o.id); if (w) { w[0].mesh.setMatrixAt(w[1], this.matrix(o)); w[0].mesh.instanceMatrix.needsUpdate = true; } else { const s = this.signs.find((k) => k.userData.id === o.id); if (s) s.position.y = o.top + (o.s?.[1] ?? 0.5) / 2; } } }
+  #shift(list) { for (const o of list) { const w = this.where.get(o.id); if (w) { w[0].mesh.setMatrixAt(w[1], this.matrix(o)); w[0].mesh.instanceMatrix.needsUpdate = true; } else { const s = this.signs.find((k) => k.userData.id === o.id); if (s) { s.position.set(o.x, o.top + (o.s?.[1] ?? 0.5) / 2, o.z); s.rotation.y = o.turn; } } } }
   #sign(o) { // painted with a canvas, so no picture files. Two or three per place are fine, twenty are not
     const [w, h] = o.s ?? [1.6, 0.5], k = document.createElement('canvas'); k.width = 256; k.height = Math.max(16, Math.round(256 * h / w)); const g = k.getContext('2d');
     g.fillStyle = o.colour ?? '#26232b'; g.fillRect(0, 0, k.width, k.height); g.fillStyle = o.ink ?? '#fff3df'; g.font = `800 ${Math.round(k.height * 0.72)}px "Barlow Condensed","Arial Narrow",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.text ?? '', k.width / 2, k.height * 0.54, k.width * 0.9);

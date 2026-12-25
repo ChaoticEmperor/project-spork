@@ -16,7 +16,9 @@ module.exports = async function open({ w = 360, h = 740, hash = '', scale = 1, a
   if (hash) await page.waitForFunction('!!window.places.place || !document.getElementById("say").hidden && /mistake|not built/.test(document.getElementById("say").textContent)', null, { timeout: 60000 });
   const cdp = await cx.newCDPSession(page), pts = new Map(), send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [...pts].map(([id, [x, y]]) => ({ id, x, y })) });
   const T = {
-    async down(id, x, y) { pts.set(id, [x, y]); await send('touchStart'); }, async move(id, x, y) { pts.set(id, [x, y]); await send('touchMove'); }, async up(id) { pts.delete(id); await send('touchEnd'); if (pts.size) await send('touchStart'); },
+    async down(id, x, y) { pts.set(id, [x, y]); await send('touchStart'); }, async move(id, x, y) { pts.set(id, [x, y]); await send('touchMove'); }, async up(id) { pts.delete(id); await send(pts.size ? 'touchMove' : 'touchEnd'); }      // (a move without a finger that was there before lifts that finger)
+   ,
+    async two(x, y, a, b, n = 6) { pts.set(1, [x - a, y]); pts.set(2, [x + a, y]); await send('touchStart'); for (let i = 1; i <= n; i++) { const d = a + (b - a) * i / n; pts.set(1, [x - d, y]); pts.set(2, [x + d, y]); await send('touchMove'); } await T.up(1); await T.up(2); },      // two fingers, from a to b pixels from their middle
     async drag(x0, y0, x1, y1, n = 8) { await T.down(1, x0, y0); for (let i = 1; i <= n; i++) await T.move(1, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); await T.up(1); },
     async middle(sel) { return page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width, b.height]; }, sel); },
     async tap(sel) { await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'nearest' }), sel); const [x, y] = await T.middle(sel); await T.down(5, x, y); await T.up(5); await page.waitForTimeout(80); },

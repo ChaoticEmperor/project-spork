@@ -9,16 +9,17 @@ import { Place } from './place.js';
 import { Scene } from './scene.js';
 import { Look } from './look.js';
 import { clamp } from './kit.js';
+import { Editor } from './editor.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, canvas = $('view');
 const view = new View(canvas, Math.min(innerWidth, innerHeight) < 560), scene = new Scene(view), look = new Look(canvas, view.camera);
-export const app = { view, scene, look, place: null, walk: null, walking: false, open, menu, startWalk, stopWalk, say, onopen: [], onframe: [] };      // what an editor can hook into
+export const app = { view, scene, look, place: null, walk: null, walking: false, open, menu, startWalk, stopWalk, say, fit: () => fit(), onopen: [], onframe: [] };      // what an editor can hook into
 
 // keys typed into a box are text, not steering (runs before the game's own key handling)
 for (const t of ['keydown', 'keyup']) addEventListener(t, (e) => { if (e.target.matches?.('input:not([type=range]),textarea')) e.stopImmediatePropagation(); }, true);
 
 // the middle of the picture is the middle of what the panel at the bottom leaves free
-const fit = () => { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, under = app.walking || !app.place ? 0 : $('bar').offsetHeight; view.camera.setViewOffset(w, h, 0, Math.round(under * 0.42), w, h); if (view.w !== w || view.h !== h) view.resize(w, h); };      // (a resize wipes the canvas)
+const fit = () => { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, under = app.walking || !app.place ? 0 : app.editor?.on ? app.editor.high : $('bar').offsetHeight; view.camera.setViewOffset(w, h, 0, Math.round(under * 0.42), w, h); if (view.w !== w || view.h !== h) view.resize(w, h); };      // (a resize wipes the canvas)
 new ResizeObserver(fit).observe(canvas); fit();
 
 // ── menu ──
@@ -39,7 +40,7 @@ async function open(id, recipe = {}) {
   const info = PLACES.find((p) => p.id === id) ?? { id, name: id.slice(0, 20) }, mine = ++asked; if (!/^[a-z]+$/.test(id)) return menu(); stopWalk(); say('Building ' + info.name, 0); body.classList.remove('home');
   let world; try { world = await load(id); } catch (e) { console.warn(e); if (mine === asked) { menu(); say(/fetch|import|load/i.test(e.message) ? `${info.name} is not built yet` : `${info.name} has a mistake in it: ${e.message}`, 5000); } return; }
   if (mine !== asked) return;
-  const from = performance.now(); app.place = new Place(world, recipe); scene.show(app.place); app.buildTime = performance.now() - from; say('');
+  const from = performance.now(); app.place = new Place(world, recipe); app.place.given = Object.keys(recipe).length > 0; scene.show(app.place); app.buildTime = performance.now() - from; say('');
   const drawn = app.place.onchange; app.place.onchange = (c) => { drawn(c); if (c.all) show(); };       // undo can move the sliders too
   look.reset(world.camera); $('name').textContent = info.name; fit(); document.title = info.name + ' · Places'; show(); app.onopen.forEach((f) => f(app.place));
 }
@@ -65,7 +66,7 @@ $('grow').onclick = () => { if (scene.growing) { scene.stopGrowing(); say(''); }
 
 // ── walking ──
 let input = null, hand = null, person = null; const fwd = new THREE.Vector3(), right = new THREE.Vector3();
-async function startWalk() {
+async function startWalk(at) { // at: { x, y, z, turn } = drop him in there, else at the start
   if (!app.place || app.walking) return; scene.stopGrowing(); const place = app.place;
   if (!app.walk) {
     say('Fetching the physics engine (a few MB)', 0); $('walk').disabled = true;
@@ -77,11 +78,12 @@ async function startWalk() {
     $('walk').disabled = false; say(''); if (app.place !== place) { see(false); return; }
   }
   app.walk.enter(place, (kind) => scene.shape(kind), (o, K, t, out) => scene.moved(o, K, t, out));
+  if (Number.isFinite(at?.x) && !app.walk.drop(at.x, at.y, at.z, at.turn)) say('He does not fit in there, so he begins at the start');
   app.walking = true; look.on = false; body.classList.add('walking'); fit(); see(true); scene.wide(false); const h = app.walk.hero; view.yaw = h.heading + Math.PI + 0.25; view.pitch = 0.34; view.focus.copy(h.pelvis.p); input.crouch = input.jump = false; input.look.x = input.look.y = 0;
 }
 const see = (on) => { view.puffs.visible = on; if (!person) return; for (const g of person.limbs.values()) g.visible = on; for (const o of person.smooth) o.visible = on; };
 function stopWalk() { if (!app.walking) return; app.walking = false; look.on = true; app.walk.leave(); body.classList.remove('walking'); fit(); see(false); scene.wide(true); if (scene.place) scene.update({ things: true }); }
-$('walk').onclick = startWalk; $('stop').onclick = stopWalk; $('start').onclick = () => app.walk.home();
+$('walk').onclick = () => startWalk(); $('stop').onclick = stopWalk; $('start').onclick = () => app.walk.home();
 function steer(dt) { // the same thumb rules as in the game (src/main.js)
   view.yaw -= input.look.x * 0.0052; view.pitch = clamp(view.pitch + input.look.y * 0.004, -0.05, 1.3); input.look.x = input.look.y = 0; view.dist = clamp(view.dist * Math.exp(input.wheel * 0.001), 2.6, 12); input.wheel = 0;
   const m = input.read(dt), I = app.walk.hero.input; fwd.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); right.set(-fwd.z, 0, fwd.x); I.move.set(0, 0, 0).addScaledVector(fwd, -m.y * m.speed).addScaledVector(right, m.x * m.speed);
@@ -110,4 +112,5 @@ function frame(now) {
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span>`; seen = now; times.length = 0; }
   slow += (took - slow) * 0.03; if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }
 }
+app.editor = new Editor(app);
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');

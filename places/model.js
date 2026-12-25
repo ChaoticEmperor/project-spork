@@ -62,19 +62,46 @@ export class Model {
 /** all shapes of one kind: → [{ geometry, solids }], one per variant */
 export function makeKind(K) { return Array.from({ length: K.variants ?? 1 }, (_, i) => { const d = dice(1, K.name, i), M = new Model(d); K.make(M, d, i); return { geometry: M.geometry(), solids: M.solids }; }); }
 
-// ── kinds every place has. `unit` = drawn 1 × 1 × 1 and stretched by s: [width, height, depth]; always takes the thing's colour ─────
+const inv = new Matrix4(), size = new Vector3(), o3 = new Vector3(), d3 = new Vector3(), reach = new WeakMap();
+/** A straight drop onto one thing: the highest upward face of its solids at (x, z), not above `from` → height or null. top: height the thing stands at */
+export function dropOn(o, solids, top, x, z, from = Infinity) { const high = Math.min(from + 1e-4, top + 200), t = rayOn(o, solids, top, [x, high, z], [0, -1, 0]); return t === null ? null : high - t; }
+/** How far along a ray (from A, direction B of length 1) is the outside of its solids? → metres or null */
+export function rayOn(o, solids, top, A, B) {
+  if (!solids.length) return null; const s = o.s ?? [1, 1, 1], k = o.size;
+  if (!reach.has(solids)) { let r = 0; for (const S of solids) for (let i = 0; i < S.hull.length; i += 3) r = Math.max(r, Math.hypot(S.hull[i], S.hull[i + 1], S.hull[i + 2])); reach.set(solids, r); }
+  const r = reach.get(solids) * k * Math.max(s[0], s[1], s[2] ?? 1), gx = o.x - A[0], gy = top - A[1], gz = o.z - A[2], along = gx * B[0] + gy * B[1] + gz * B[2]; if (along < -r || gx * gx + gy * gy + gz * gz - along * along > r * r) return null;
+  const [a, b] = o.lean ?? [0, 0]; m.compose(v.set(o.x, top, o.z), q.setFromEuler(e.set(a, o.turn, b, 'YXZ')), size.set(s[0] * k, s[1] * k, (s[2] ?? 1) * k)); inv.copy(m).invert();
+  o3.set(...A).applyMatrix4(inv); d3.set(A[0] + B[0], A[1] + B[1], A[2] + B[2]).applyMatrix4(inv).sub(o3); let best = Infinity;
+  for (const { hull: H } of solids) for (let i = 0; i < H.length; i += 9) {
+    const ux = H[i + 3] - H[i], uy = H[i + 4] - H[i + 1], uz = H[i + 5] - H[i + 2], wx = H[i + 6] - H[i], wy = H[i + 7] - H[i + 1], wz = H[i + 8] - H[i + 2];
+    const px = d3.y * wz - d3.z * wy, py = d3.z * wx - d3.x * wz, pz = d3.x * wy - d3.y * wx, det = ux * px + uy * py + uz * pz; if (det < 1e-9) continue;        // the back of a face, or on edge
+    const tx = o3.x - H[i], ty = o3.y - H[i + 1], tz = o3.z - H[i + 2], f = (tx * px + ty * py + tz * pz) / det; if (f < -1e-6 || f > 1 + 1e-6) continue;
+    const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, g = (d3.x * qx + d3.y * qy + d3.z * qz) / det; if (g < -1e-6 || f + g > 1 + 1e-6) continue;
+    const t = (wx * qx + wy * qy + wz * qz) / det; if (t >= 0 && t < best) best = t;
+  }
+  return best === Infinity ? null : best;
+}
+
+// Colours for the ground that the brush offers in every place, after the place's own. Only ever add to the end
+export const EARTHS = [['meadow', '#8fae5d'], ['soil', '#a9764f'], ['beach', C.sand], ['stones', C.stone], ['snow', '#f4f3ee'], ['ice, slippery', C.ice, { grip: 0.4 }], ['lava, too hot', '#ff7038', { hot: true }], ['coral', C.coral], ['teal', C.teal], ['mustard', C.mustard], ['cream', C.cream], ['night', C.night]].map(([name, colour, o]) => ({ name, colour, vary: 0.05, extra: true, ...o }));
+
+// ── kinds every place has. `unit` = drawn 1 × 1 × 1 and stretched by s: [width, height, depth]; always takes the thing's colour. `fresh`: its size when a hand places it. `label`: its name in the editor. `hand: false`: not offered there ─────
 const U = (make, o = {}) => ({ unit: true, r: 0.5, stage: 'big', make, tints: [C.sand], ...o });
 export const BASIC = {
-  box: U((b) => b.box(1, 1, 1, 'tint', { solid: true })),
-  wall: U((b) => b.box(1, 1, 1, 'tint', { solid: true, cut: true })),            // cut open when it stands between you and him
-  post: U((b) => b.post(0.5, 0.5, 1, 'tint', { solid: true, sides: 10 })),
-  ball: U((b) => b.ball(0.5, 'tint', { at: [0, 0.5, 0], detail: 1, solid: true })),
-  cone: U((b) => b.cone(0.5, 1, 'tint', { solid: true, sides: 8 })),
-  ramp: U((b) => b.ramp(1, 1, 1, 'tint', { solid: true })),
-  roof: U((b) => b.roof(1, 1, 1, 'tint', { solid: true })),
-  glow: U((b) => b.box(1, 1, 1, 'tint', { glow: 1 }), { shadow: false, stage: 'light', block: false, tints: [C.mustard] }),   // a shining box: windows, lamps, strips
-  glass: U((b) => b.box(1, 1, 1, 'tint', { solid: true }), { clear: 0.35, shadow: false, tints: [C.aqua] }),
-  mat: U((b) => b.box(1, 1, 1, 'tint'), { shadow: false, stage: 'small', block: false }),                                      // rugs, stripes, plates: no collider, does not keep others away
+  box: U((b) => b.box(1, 1, 1, 'tint', { solid: true }), { fresh: [1, 0.5, 1] }),
+  wall: U((b) => b.box(1, 1, 1, 'tint', { solid: true, cut: true }), { fresh: [2, 2.2, 0.16], tints: [C.cream] }),            // cut open when it stands between you and him
+  post: U((b) => b.post(0.5, 0.5, 1, 'tint', { solid: true, sides: 10 }), { fresh: [0.4, 2.2, 0.4], label: 'pillar' }),
+  ball: U((b) => b.ball(0.5, 'tint', { at: [0, 0.5, 0], detail: 1, solid: true }), { fresh: [0.8, 0.8, 0.8] }),
+  cone: U((b) => b.cone(0.5, 1, 'tint', { solid: true, sides: 8 }), { fresh: [0.8, 1.2, 0.8] }),
+  ramp: U((b) => b.ramp(1, 1, 1, 'tint', { solid: true }), { fresh: [1.6, 0.5, 2.8] }),
+  roof: U((b) => b.roof(1, 1, 1, 'tint', { solid: true }), { fresh: [3, 1.2, 3], tints: [C.coral] }),
+  glow: U((b) => b.box(1, 1, 1, 'tint', { glow: 1 }), { fresh: [0.3, 0.3, 0.3], label: 'lamp box', shadow: false, stage: 'light', block: false, tints: [C.mustard] }),   // a shining box: windows, lamps, strips
+  glass: U((b) => b.box(1, 1, 1, 'tint', { solid: true }), { fresh: [1.6, 1.4, 0.05], clear: 0.35, shadow: false, tints: [C.aqua] }),
+  mat: U((b) => b.box(1, 1, 1, 'tint'), { fresh: [1.6, 0.03, 1.2], tints: [C.coral], shadow: false, stage: 'small', block: false }),                                      // rugs, stripes, plates: no collider, does not keep others away
+  stairs: { r: 1, tints: [C.sand, C.mustard, C.clay], make: (b) => { for (let i = 0; i < 6; i++) b.box(1.6, 0.15 * (i + 1), 0.42, i % 2 ? C.wood : 'tint', { at: [0, 0, (i - 2.5) * 0.42], solid: true }); } },       // six steps up to 0.9 m
   crate: { r: 0.4, loose: 6, tints: [C.mustard], make: (b) => b.box(0.5, 0.5, 0.5, 'tint', { solid: true }).box(0.52, 0.08, 0.52, C.wood, { at: [0, 0.05, 0] }).box(0.52, 0.08, 0.52, C.wood, { at: [0, 0.37, 0] }) },   // he can kick it about
-  sign: { r: 0.3, stage: 'small', shadow: false, block: false, sign: true, make: (b) => b.box(1, 1, 0.02, C.cream) },            // { text, s: [w, h], colour, ink, glow }
+  bush: { r: 0.5, variants: 2, tints: ['#4f8a55', '#6f8f4a', C.pine], make: (b, d) => b.ball(0.5, 'tint', { at: [0, 0.32, 0], squash: [1.1, 0.8, 1], rough: 0.16, sway: 0.15 }).ball(d.range(0, 0.25, 0.36), 'tint', { at: [0.38, 0.22, 0.12], rough: 0.16 }) },
+  rock: { r: 0.6, variants: 2, tints: [C.stone, '#b5aa9c', '#8f8a88'], make: (b, d) => b.ball(0.55, 'tint', { at: [0, 0.18, 0], squash: [1.1, d.range(0, 0.6, 0.9), 0.95], rough: 0.2, solid: true }) },
+  grass: { r: 0, stage: 'small', tints: ['#8fae5d', '#a5b860', '#7f9f58'], make(b, d) { for (let i = 0; i < 4; i++) b.sheet(0.06, d.range(i, 0.18, 0.34), 'tint', { at: [0.1 * (d(i + 5) - 0.5), 0, 0.1 * (d(i + 9) - 0.5)], turn: i * 1.6, lean: [0.3, 0], tip: 0, sway: 0.6 }); } },
+  sign: { hand: false, r: 0.3, stage: 'small', shadow: false, block: false, sign: true, make: (b) => b.box(1, 1, 0.02, C.cream) },            // { text, s: [w, h], colour, ink, glow }
 };

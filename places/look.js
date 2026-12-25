@@ -18,8 +18,8 @@ export class Look {
     this.act = { begin() {}, work() {}, end() {}, tap() {}, grab: () => false };         // an editor puts its own functions here
     this.reset();
     const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    canvas.addEventListener('pointerdown', (e) => { if (!this.on) return; try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } this.#down(e.pointerId, ...at(e), performance.now(), e.button === 2 || e.shiftKey); });
-    canvas.addEventListener('pointermove', (e) => { if (this.on) this.#move(e.pointerId, ...at(e), performance.now()); });
+    canvas.addEventListener('pointerdown', (e) => { if (!this.on) return; try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } this.#down(e.pointerId, ...at(e), e.timeStamp, e.button === 2 || e.shiftKey); });
+    canvas.addEventListener('pointermove', (e) => { if (this.on) this.#move(e.pointerId, ...at(e), e.timeStamp); });
     canvas.addEventListener('pointerup', (e) => this.#up(e.pointerId)); canvas.addEventListener('pointercancel', (e) => this.#up(e.pointerId, true));
     canvas.addEventListener('wheel', (e) => { if (this.on) { this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.001), 3, 60); e.preventDefault(); } }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());

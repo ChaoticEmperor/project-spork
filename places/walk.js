@@ -47,6 +47,7 @@ export class Walk {
         const t = d.translation, r = d.rotation; v.set(t.x, t.y, t.z).applyQuaternion(rot); q.set(r.x, r.y, r.z, r.w).premultiply(rot); d.setTranslation(v.x + o.x, v.y + o.top, v.z + o.z).setRotation(q); fix(d);
       }
     }
+    this.slick = place.paints.some((k, i) => (k.grip || k.hot) && place.P.includes(i)); for (const L of this.hero.gait.legs) if (L.grip && L.grip !== 1.1) { L.grip = 1.1; L.foot.collider.setFriction(1.1); L.foot.collider.setFrictionCombineRule(R.CoefficientCombineRule.Max); }
     this.moved = moved; world.step(); this.home();
   }
   #shape(S, [a, b, c]) {
@@ -69,6 +70,17 @@ export class Walk {
     hero.revive(turn); hero.groundY = y; hero.rig.read(); hero.rig.read();
   }
 
+  /** Drop him in at a spot of your choice (y: the floor there), or the nearest place beside it where he fits → true, or false if there is none */
+  drop(x, y, z, turn = 0) {
+    const { R, world, place } = this, body = new R.Capsule(0.5, 0.24), none = { x: 0, y: 0, z: 0, w: 1 };
+    for (const r of [0, 0.4, 0.8, 1.3, 1.8]) for (let i = 0; i < (r ? 8 : 1); i++) {
+      const a = turn + i * Math.PI / 4, X = x + r * Math.sin(a), Z = z + r * Math.cos(a), hit = world.castRay(new R.Ray({ x: X, y: y + 1, z: Z }, { x: 0, y: -1, z: 0 }), 2, true, undefined, GROUPS.fixed); if (!hit || hit.timeOfImpact === 0 || Math.max(Math.abs(X), Math.abs(Z)) > HALF - 0.5) continue;
+      const floor = y + 1 - hit.timeOfImpact; if (world.intersectionWithShape({ x: X, y: floor + 1.06, z: Z }, none, body, undefined, GROUPS.fixed)) continue;
+      this.home(X, Z, turn, floor); return true;
+    }
+    return false;
+  }
+
   // ── stepping ───────────────────────────────────────────────────────────────
   /** real seconds → physics steps. `control()` runs once before them. t: the clock of the picture, for driven things */
   tick(real, t = 0) {
@@ -87,7 +99,7 @@ export class Walk {
   }
   // what is under each foot? A paint may have `grip` (0.4 = ice he can still walk on; under 0.3 he falls) or `hot` (touch it and start again)
   #grip() {
-    if (!this.place.paints.some((k) => k.grip || k.hot)) return; const C = this.R.CoefficientCombineRule;
+    if (!this.slick) return; const C = this.R.CoefficientCombineRule;
     for (const L of this.hero.gait.legs) { const p = L.foot.p, k = L.touch && p.y - this.place.height(p.x, p.z) < 0.16 ? this.place.paintAt(p.x, p.z) : null, g = k?.grip ?? 1.1; if (k?.hot && L.force > 60) this.burnt = true; if (L.grip !== g) { L.grip = g; L.foot.collider.setFriction(g); L.foot.collider.setFrictionCombineRule(g < 1 ? C.Min : C.Max); } }
   }
 
