@@ -377,7 +377,8 @@ export const LOOK = {
 };
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
-export const ANKLE = { stiffness: 300, damping: 6 };
+// free, lever: an ankle turns its foot with at most `free` (N·m) in the air, and this much more for every newton the floor carries (m: more than the foot is long, for the calf has to pull a moment before the floor pushes back)
+export const ANKLE = { stiffness: 300, damping: 6, free: 70, lever: 0.35, fade: 0.02 };
 
 // The named muscles (strands.js): seconds to tense up and to let go, and the joint speed (rad/s) at which they give out.
 // Real muscle needs about 0.02 to 0.04 s to build force. Longer = heavier and more human, but harder to balance.

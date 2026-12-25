@@ -12,7 +12,7 @@
 // springs stay SOFT and still hold 75 kg up.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS } from './config.js';
+import { PHYSICS, ANKLE } from './config.js';
 import { rotationError } from './util.js';
 
 const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3();
@@ -166,6 +166,8 @@ export class Muscles {
       const cap = p.max * this.strength, len = tau.length();
       if (len > cap) tau.multiplyScalar(cap / len);
       this.strands?.make(p, tau, this.strength, PHYSICS.dt);               // …and only what the named muscles can really pull
+      // The ankle can push no harder than the floor pushes back. With the full pull of the calf on a foot that has just lost the floor, one tick spins it like a top
+      if (p.load !== undefined) tau.clampLength(0, ANKLE.free + ANKLE.lever * p.load);
       p.torque.add(tau);
       parts[p.parentIndex].torque.sub(tau);
     }
