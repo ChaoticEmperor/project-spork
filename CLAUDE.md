@@ -15,6 +15,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
+- `node test/turn.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -50,6 +51,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
 - The physics itself is sound (checked: 9.81 in the air, no outside pull, no spin out of nothing, grip never above the soles' 1.1). What feels wrong is what the planner asks for.
+- Turning on the spot is not marching on the spot. `pivot.js` plans two steps for 90°: weight onto the inner foot, the outer one swings round. The swinging leg pulls at him with up to 100 N·m, so the fall never ends quite where planned and the foothold has to move along. The first foot must land behind the other one, where his weight already is, or he ends up falling backwards.
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
 
 ## State (25 December 2026)
