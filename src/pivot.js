@@ -121,6 +121,9 @@ export class Pivot {
     r.weight = w; r.rate = 0; r.goal = 0.5 + other.side * STAND.lean[0]; r.shiftIn = STAND.shift[0];
   }
 
+  // both feet down and pointing about the same way?
+  get square() { const { N, S } = this; return N.state !== 'swing' && abs(wrap(yawOf(N.foot.q) - yawOf(S.foot.q))) < T.square; }
+
   // lost it? Then the walking clock has to catch him
   get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && b.balance.margin < -T.slip) || b.trouble > 0.6; }
 

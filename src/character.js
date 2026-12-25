@@ -194,7 +194,7 @@ export class Character {
   // ── which behaviour runs this tick? ─────────────────────────────────────────
   #decide() {
     const { gait, balance, input, skills } = this;
-    const wait = this.pivot.on && this.pivot.N.state === 'swing';        // half-way through a turn on the spot: that foot comes down first, then he jumps
+    const wait = this.pivot.on && !this.pivot.square;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();

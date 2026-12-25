@@ -351,6 +351,7 @@ export const TURN = {
   goReach: 1.6, goStep: 0.2, goOver: 0.7, goAhead: 0.22, goSpeed: 0.3,
   goPast: 0.10, goIn: 0.03, goWait: 0.4,       // …but first both feet push him until his fall is this far past the front foot and this far to the inside of it (m), for at most so long (s)
   tilt: 2,                                     // how much an upright trunk matters against landing where planned: the swinging leg pulls at him, and the trunk may give way a little (WALK has 5)
+  square: 0.8,                                 // asked to jump, he waits until his feet point the same way to within this (rad)
   slip: 0.04, lost: 0.45,                                  // both feet down and falling this far outside them, or further than this away from the standing foot (m)? He gives up the turn and catches himself
   look: [0.75, 9, 3.5],                         // the head goes ahead of the hips by at most this (rad), how eagerly (1/s), and no faster than this (rad/s)
   chest: [0.5, 0.35, 7],                       // the shoulders go ahead by this share of what is left to turn, at most this far (rad), and how eagerly (1/s)
