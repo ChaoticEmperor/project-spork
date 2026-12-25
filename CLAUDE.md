@@ -85,6 +85,9 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A foot that is down a little too early lands under him instead of ahead of him: the leg is straight, he runs past it and the next flight is short. It has to come down as fast as the body falls (`landWith`).
 - A table row stays in `now` when he changes from run to walk. A number that only RUN has must be read with `this.running`, or the walk quietly uses it: that made him fall on the ramp two seconds after a run.
 - When he bounces long, the moment of an order counts even more. "Sprint, then turn after exactly 4.5 s" always met the same foot: the same version fell 11 times in 48, and not once in 48 with the moment spread over a stride.
+- What he learned about the long flight (`tips`) must survive the quick steps in between, and while he still speeds up out of a turn a foot that lands hardly ahead of him means quick steps again (`quickShort`). Without both he dived on his chest 3 s after a hard turn at a sprint. At full speed that rule must be off: one quick step there breaks the rhythm for good.
+- Off one foot, the knee that comes up tips him over to the side. Every running jump landed 18° crooked until the take-off got some spin the other way (`LEAP.roll`).
+- The head nods if it takes its share of a wobble of the trunk, or if the neck's damping holds it against the chest. It is held against the world (`posture.js`, `#absorbShortfall`).
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.

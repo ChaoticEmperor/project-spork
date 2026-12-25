@@ -168,7 +168,7 @@ export const STROLL = {
     { v: 1.4, step: 0.477, duty: 0.578, lift: 0.111, h: 0.972, lean: 0.27, arm: 0.68, elbow: 0.85, strike: -0.3 },
     { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.29, arm: 0.8, elbow: 1.0, strike: -0.3 },
   ],
-  roll: 0.655, rollFrom: -0.0406, rollTo: 0.102, steer: 0.0695,   // how much the pressure under the sole runs by itself (0..1), from where to where (m ahead of the ankle), and how far it may leave that to steer (m)
+  roll: 5.5,                                   // …and extra towards the leading leg: off one foot, that knee coming up tips him over the other way. Without it he landed leaning 18° to the side (kg·m²/s)
   rise: 0.9, dip: 0.035, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
   legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
   toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
@@ -199,6 +199,7 @@ export const RUN = {
   legAhead: 1,                                  // how much of the speeding up and slowing down of the swing the leg muscles are told (0..1), so the foot follows its path instead of stamping on the floor
   tipLearn: 0.3, tipMost: 0.4,                  // the swinging legs pitch the chest forward in the air. He learns by how much: share per step, and the most (rad)
   quickLow: [0.06, 0.05], quickWall: [2, 0.8],  // landed this much lower than planned (m, fully after so much more), or a wall to vault within this many metres (plus so much per m/s): quick steps
+  quickShort: [0.045, 0.025], quickBehind: 0.4,  // …or still slower than he wants to be by this much (m/s, fully at twice that) and landed with the foot less than this far ahead of his weight (s: he is over it that soon. Running evenly it is 0.06 to 0.07; fully after so much less): quick steps too. Not at his full speed: there one quick step breaks the rhythm, and the next landing is short again
   quickLand: 0.7, quickSpin: 6,                 // `land` and `spinMost` for quick steps
   landReach: 0.03,                              // a turn or stop ordered during the push of a long step: he lands about this much lower than he left (m)
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
@@ -335,6 +336,7 @@ export const LEAP = {
   time: 0.22, full: 0.995, heel: 0.8,          // length of the push (s); it ends early once the leg is this straight; heel-off angle
   tilt: 8, yaw: 8,                             // how much the spin at take-off matters compared with the push
   inertia: 7, lean: 0.3, fold: 4,              // spin to leave with: kg·m² that turn, wanted chest lean at landing, extra for the folding legs
+  roll: 5.5,                                   // …and extra towards the leading leg: off one foot, that knee coming up tips him over the other way. Without it he landed leaning 18° to the side (kg·m²/s)
   from: 0.3, till: 0.7,                        // part of the push in which the spin goal takes over from "chest steady"
   knee: { out: 0.40, down: 0.46, toes: 0.35 }, reach: 0.22,      // the leading foot in the air: knee high, foot this far in front of and below the hip (m), toes hanging (rad); it reaches for the floor this many seconds before landing
   turn: 0,                                     // how fast the heading may still turn while he flies (rad/s)

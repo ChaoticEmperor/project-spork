@@ -87,6 +87,7 @@ export class Posture {
     if (quick === LOOK.gazeSpeed) quick = lerp(quick, LOOK.restSpeed, r);              // (at ease he turns his head without hurry)
     const swing = clamp((turn - this.turn) * quick, -LOOK.headMost, LOOK.headMost); this.turn += swing * b.dt; this.nod += (nod - this.nod) * lerp(0.05, 0.02, r);
     euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate + swing, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+    b.rig.holdWorld(n.head, h.q, 0, 1);         // (the neck's own damping holds it against the world, not against a chest that rocks with every step)
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {

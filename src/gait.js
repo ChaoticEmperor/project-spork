@@ -524,15 +524,16 @@ export class Gait {
     const { b, G, bias } = this;
     L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.fresh = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
-    // Landed low, after a turn, a shove or a stumble? First come up with quick steps. Bouncing off out of deep knees he flew too long, the foot came down too close under him, and he dived over it
-    if (this.running) { this.dropped = clamp((this.tall - b.pelvisY - G.quickLow[0]) / G.quickLow[1], 0, 1) * (1 - min(1, this.boost)); this.wall = !!b.terrain.obstacleAhead(b, G.quickWall[0] + G.quickWall[1] * b.speed); } else this.dropped = this.wall = 0;    // …and a wall he can vault is met with quick steps, so that he can hit the right spot
+    // Landed low, or still much too slow and the foot hardly in front of him, after a turn, a shove or a stumble? First come up with quick steps. Bouncing off out of deep knees he flew too long, the foot came down too close under him, and he dived over it
+    if (this.running) { const lead = v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) / max(1, b.balance.vel.dot(b.fwd)); this.dropped = clamp(max((this.tall - b.pelvisY - G.quickLow[0]) / G.quickLow[1], min((G.quickShort[0] - lead) / G.quickShort[1], (b.vDes.dot(b.fwd) - this.pace) / G.quickBehind - 1)), 0, 1) * (1 - min(1, this.boost)); this.wall = !!b.terrain.obstacleAhead(b, G.quickWall[0] + G.quickWall[1] * b.speed); } else this.dropped = this.wall = 0;    // …and a wall he can vault is met with quick steps, so that he can hit the right spot
     L.v0 = b.pelvis.v.y; L.vy0 = b.balance.vel.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
     if (this.leap?.armed && this.running) { // this stance throws us up, unless the button came too late to get the foot out in front: then the next one does
       if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.ahead * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
     }
-    // Running on evenly, the legs that swing through in the air pitch the chest forward by as much every time. He learns by how much, and takes off with that much spin the other way
-    if (this.running) { const over = asin(v2.set(0, 1, 0).applyQuaternion(b.chest.q).dot(b.fwd)) - this.now.lean; this.tips = this.even && this.brisk < 0.5 ? clamp(this.tips + G.tipLearn * over, 0, G.tipMost) : this.tips * 0.5; } else this.tips = 0;
+    // Running on evenly, the legs that swing through in the air pitch the chest forward by as much every time. He learns by how much, and takes off with that much spin the other way.
+    // (Quick steps in between do not make him forget it: with the first long flight after a turn it is needed at once, or the chest dives)
+    if (this.running) { const over = asin(v2.set(0, 1, 0).applyQuaternion(b.chest.q).dot(b.fwd)) - this.now.lean; this.tips = this.even && this.brisk < 0.5 ? clamp(this.tips + G.tipLearn * over, 0, G.tipMost) : this.tips; } else this.tips = 0;
     if (this.running) this.#timePush(L); else { this.quick = 1; this.short = 0; }
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
@@ -839,10 +840,10 @@ export class Gait {
     const u = clamp(L.phase / now.duty, 0, 1), Ts = now.step, Tf = Ts - Tst, t = u * Tst;
     let v0 = -g * Tf / 2, vEnd = g * Tf / 2, y0 = now.h;
     const leap = this.leap && !this.leap.armed;
-    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd); }
+    if (leap) { v0 = clamp(L.v0 ?? 0, -1.5, 0); vEnd = this.leap.v; y0 = L.y0 ?? now.h; this.aimSpin(u, vEnd, LEAP.fold, L.side * LEAP.roll); }
     else { // the spin he leaves the ground with stays with him until he lands: leave with just enough to have the chest at its lean by then
       const { muscles, chest, left, fwd } = b, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia / max(0.08, Tf), most = lerp(G.spinMost, G.quickSpin, this.brisk);
-      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - this.tips - asin(up.dot(fwd))), -most, most)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -most, most));
+      muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - this.tips * (1 - this.brisk) - asin(up.dot(fwd))), -most, most)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -most, most));
       muscles.spinHold = lerp(now.spin, G.spinHold, this.brisk) * smooth((u - lerp(now.spinFrom, G.spinFrom, this.brisk)) / 0.3);
     }
     // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it.
@@ -883,9 +884,10 @@ export class Gait {
 
   // The spin we leave the ground with is the spin we keep until we land. So ask the take-off foot for just enough of
   // it to have the chest upright by then. `fold` makes up for the legs: folding them in the air turns the chest too.
-  aimSpin(u, v, fold = LEAP.fold) {
+  // `roll` does the same sideways: off one foot, the knee that comes up tips him over towards the foot he left with.
+  aimSpin(u, v, fold = LEAP.fold, roll = 0) {
     const { muscles, chest, left, fwd } = this.b, W = muscles.weights, up = v1.set(0, 1, 0).applyQuaternion(chest.q), k = LEAP.inertia * g / (2 * v);
-    muscles.spinGoal.copy(left).multiplyScalar(k * (LEAP.lean - asin(up.dot(fwd))) + fold).addScaledVector(fwd, k * asin(up.dot(left)));
+    muscles.spinGoal.copy(left).multiplyScalar(k * (LEAP.lean - asin(up.dot(fwd))) + fold).addScaledVector(fwd, k * asin(up.dot(left)) + roll);
     muscles.spinHold = smooth((u - LEAP.from) / (LEAP.till - LEAP.from)); W.Mtilt = LEAP.tilt; W.Myaw = LEAP.yaw;
   }
 
