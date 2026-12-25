@@ -348,7 +348,6 @@ export const CROUCH = {
   settle: 1.1, swayDrop: 0.08, arrive: 0.7,    // for so long after the drop (s) he may be this far off balance without taking a step (m); and told to come up at once, he still goes down first for this long (s)
   duck: 0.55,                                  // on the way out of a walk or a run he only goes down by this share, the rest once he stands
   line: 0.3, beside: 0.1,                      // feet further apart than this (m): falling past the line between them, the foot he falls towards stays and the other one steps. The rear foot may only come along if his weight is this close to the front one (m)
-  early: 0.05,                                 // sneaking off out of the long stance, the rear foot leaves once his fall is this close behind the front ankle (m)
   heelApart: 0.2,                              // the rear heel comes up only if that foot is at least this far behind (m)
   ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
   walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
@@ -361,7 +360,7 @@ export const CROUCH = {
   near: 0.3,                                   // getting down, this far off `apart` is good enough (m), so that he goes straight down out of his relaxed stance. Asking for more made him step out twice and lose his balance
   over1: 0.03,                                 // the first foot steps out only once his weight is this far in front of the other ankle (m)
   stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
-  goOver: 0.03,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
+  goOver: 0.07,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
   goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
   calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)

@@ -249,7 +249,7 @@ export class Gait {
   // Still leaning onto the front foot, to get out of a staggered crouch? (He gets 0.6 s for it.)
   leaving() {
     const { legs, b } = this, F = legs[this.lead > 0 ? 0 : 1];
-    if (abs(this.ahead()) < 0.2 || this.waits > 0.6 || v6.copy(b.balance.icp).sub(F.ankle).dot(b.fwd) > -CROUCH.early) { this.waits = 0; return false; }
+    if (abs(this.ahead()) < 0.2 || this.waits > 0.6 || v6.copy(b.balance.icp).sub(F.ankle).dot(b.fwd) > 0) { this.waits = 0; return false; }
     this.waits += dt; return true;
   }
   // …and how far that is from what he wants
