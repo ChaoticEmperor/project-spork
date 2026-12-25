@@ -17,26 +17,43 @@ const $ = (id) => document.getElementById(id), DT = PHYSICS.dt, LANE = -40, { cl
 const say = (t) => { $('wait').hidden = !t; if (t) $('wait').textContent = t; };
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-// speed = how fast the floor goes by under the standing foot of the clip (m/s), left = when its left foot lands (s). Both read off the clip by measure() in clip.js
+// ── A new move = one line in CLIPS and one in ACTS. Buttons, trace and compare/tools/all.cjs find it there by themselves. ──
+// speed = how fast the floor goes by under the standing foot of the clip (m/s), left = when its left foot lands (s). Both read off the clip by measure() in clip.js. once = does not loop
 const CLIPS = {
   stand: { file: 'idle-a' }, stand2: { file: 'idle-subtle' },
   walk: { file: 'walk-relaxed', speed: 0.90, left: 0.09 }, run: { file: 'run-female', speed: 3.30, left: 0.47 }, sprint: { file: 'jog', speed: 4.75, left: 0.05 },
   turn: { file: 'turn-left-90', once: true }, jump: { file: 'jump-start', once: true }, land: { file: 'jump-land', once: true }, crouch: { file: 'crouch-idle' },
+  back: { file: 'walk-backwards', speed: 0.94, left: 0.43 }, sideL: { file: 'strafe-right', speed: 0.70, left: 0.39 }, sideR: { file: 'strafe-left', speed: 0.70, left: 0.95 },      // (the clips are called left and right as seen by somebody who faces him)
+  sneak: { file: 'crouch-walk', speed: 0.57, left: 2.43 }, quiet: { file: 'walk-stealth', speed: 1.00, left: 0.13 }, about: { file: 'turn-left-180', once: true }, turnR: { file: 'turn-right-90', once: true }, brisk: { file: 'walk-happy', speed: 1.30, left: 0.1 },
 };
-// ask = what we tell ours to do (m/s), so that he really goes as fast as the clip. warm = seconds he runs before you see him. every = start again after this long
+// The rows of buttons. A group without a move stays hidden
+const GROUPS = { basic: 'Basic', moves: 'Moves', actions: 'Actions' };
+// group: which row of buttons · gait: the clip while he travels · ask: what we tell ours to do (m/s), so that he really goes as fast as the clip · go: which way, [left, forward]
+// strafe: keep facing ahead · crouch: stay down · turn: how far (rad, + = left), with the clip of the same name · warm: seconds he runs before you see him
+// begins / ends: starts from / comes to a stand · every: start again after this long (s) · look: how long the tools watch (s) · view: seen from here at first
 const ACTS = {
-  stand:  { name: 'Stand', note: 'Both just stand.' },
-  walk:   { name: 'Walk', gait: 'walk', ask: 0.87, warm: 4, note: 'Same speed. Clip: Walk_Relaxed.' },
-  run:    { name: 'Run', gait: 'run', ask: 3.3, warm: 6, note: 'Same speed. The clip (Run_Female) has feet that slide by themselves.' },
-  sprint: { name: 'Sprint', gait: 'sprint', ask: 4.72, warm: 7, note: 'Same speed. The clip is called Jog. Its Sprint sister goes 7.1 m/s, too fast for ours.' },
-  start:  { name: 'Start', gait: 'run', ask: 3.3, every: 4.6, note: 'There is no start clip, so the baked one fades into the run in 0.3 s, as many games do. Ours needs about 1.8 s.' },
-  stop:   { name: 'Stop', gait: 'run', ask: 3.3, warm: 4, every: 4.2, note: 'There is no stop clip, so the baked one fades in 0.3 s and its feet slide. Ours really has to brake.' },
-  turn:   { name: 'Turn', every: 4.2, note: 'A quarter turn to the left on the spot.' },
-  jump:   { name: 'Jump', every: 4.4, note: 'The jump clips hold only the pose. The page lifts the baked one as high as ours jumps (30 cm).' },
-  crouch: { name: 'Crouch', every: 5.6, note: 'There is no clip for going down, so the baked one fades in 0.35 s.' },
+  stand:  { group: 'basic', name: 'Stand', look: 4, note: 'Both just stand.' },
+  walk:   { group: 'basic', name: 'Walk', look: 4, gait: 'walk', ask: 0.87, warm: 4, note: 'Same speed. Clip: Walk_Relaxed.' },
+  run:    { group: 'basic', name: 'Run', look: 3, gait: 'run', ask: 3.3, warm: 6, note: 'Same speed. The clip (Run_Female) has feet that slide by themselves.' },
+  sprint: { group: 'basic', name: 'Sprint', look: 3, gait: 'sprint', ask: 4.72, warm: 7, note: 'Same speed. The clip is called Jog. Its Sprint sister goes 7.1 m/s, too fast for ours.' },
+  start:  { group: 'basic', name: 'Start', look: 2.6, begins: true, gait: 'run', ask: 3.3, every: 4.6, note: 'There is no start clip, so the baked one fades into the run in 0.3 s, as many games do. Ours needs about 1.8 s.' },
+  stop:   { group: 'basic', name: 'Stop', look: 2.6, ends: true, gait: 'run', ask: 3.3, warm: 4, every: 4.2, note: 'There is no stop clip, so the baked one fades in 0.3 s and its feet slide. Ours really has to brake.' },
+  turn:   { group: 'basic', name: 'Turn', look: 2.6, turn: Math.PI / 2, every: 4.2, note: 'A quarter turn to the left on the spot.' },
+  jump:   { group: 'basic', name: 'Jump', look: 2.4, every: 4.4, note: 'The jump clips hold only the pose. The page lifts the baked one as high as ours jumps (30 cm).' },
+  crouch: { group: 'basic', name: 'Crouch', look: 2.8, every: 5.6, note: 'There is no clip for going down, so the baked one fades in 0.35 s.' },
+  back:   { group: 'moves', name: 'Back', look: 4, gait: 'back', ask: 0.9, go: [0, -1], strafe: true, warm: 5, note: 'Backwards, still facing ahead. Clip: Walk_Backwards.' },
+  sideL:  { group: 'moves', name: 'Side left', look: 4, gait: 'sideL', ask: 0.85, go: [1, 0], strafe: true, warm: 5, view: 'front', note: 'To his left. The clip crosses its legs at every step, and its feet slide.' },
+  sideR:  { group: 'moves', name: 'Side right', look: 4, gait: 'sideR', ask: 0.85, go: [-1, 0], strafe: true, warm: 5, view: 'front', note: 'To his right. The clip crosses its legs at every step, and its feet slide.' },
+  sneak:  { group: 'moves', name: 'Sneak', look: 5, gait: 'sneak', ask: 0.57, crouch: true, warm: 6, note: 'Walking in a crouch. Clip: Crouch_Walk.' },
+  quiet:  { group: 'moves', name: 'Quiet', look: 4, gait: 'quiet', ask: 0.97, warm: 5, note: 'The clip creeps half sideways on bent knees. Ours has no such walk yet: this is his normal one at the same speed.' },
+  about:  { group: 'moves', name: 'Turn back', look: 3.4, turn: Math.PI - 0.01, every: 5, note: 'Half a turn to the left on the spot.' },
+  turnR:  { group: 'moves', name: 'Turn right', look: 2.6, turn: -Math.PI / 2, every: 4.2, note: 'A quarter turn to the right on the spot.' },
+  slow:   { group: 'moves', name: 'Go slow', look: 3.4, gait: 'walk', ask: 0.6, begins: true, every: 5.4, note: 'From a stand to 0.6 m/s. There is no start clip: the baked one fades into Walk_Relaxed in 0.3 s, played at two thirds of its pace.' },
+  brisk:  { group: 'moves', name: 'Go brisk', look: 3.4, gait: 'brisk', ask: 1.35, begins: true, every: 5.4, note: 'From a stand to 1.35 m/s. There is no start clip: the baked one fades into Walk_Happy in 0.3 s.' },
 };
 const GO = 0.8;               // one-off moves begin this long after the start
 const FADE = 0.3;
+const way = (A) => A.go ?? [0, 1], steady = (A) => !!(A.gait && A.warm && !A.ends);      // which way he goes; is it one and the same walk all the time?
 
 async function boot() {
   const data = fetch(new URL('./mannequin.json', import.meta.url)).then((r) => r.json());
@@ -66,18 +83,19 @@ async function boot() {
 
   // ── what is going on ──
   const see = { yaw: -Math.PI / 2, pitch: 0.06, zoom: 1, slow: false, paused: false, bones: false, trace: false };
-  let act = 'stand', time = 0, ticks = 0, bank = 0, warm = 0, last = performance.now(), ourSteps = [], leftLanded = -1, peak = 0, falls = 0;
-  const bake = { t: 0, x: LANE, z: 0, heading: 0, rate: 1 }, pace = { v: 0, z: 0 };
+  let act = 'stand', time = 0, ticks = 0, bank = 0, warm = 0, run = 0, last = performance.now(), ourSteps = [], leftLanded = -1, peak = 0, falls = 0;
+  const bake = { t: 0, x: LANE, z: 0, heading: 0, rate: 1 }, pace = { v: 0 };
   const eyes = [{ p: new THREE.Vector3(), v: new THREE.Vector3() }, { p: new THREE.Vector3(), v: new THREE.Vector3() }];
 
-  function begin(name) {
-    act = name; const A = ACTS[name]; paths.forEach((p) => p.clear());
+  // more = let him stand or walk this much longer before it begins (s). The tools use it to see the same move from another moment
+  function begin(name, more = 0) {
+    act = name; const A = ACTS[name]; paths.forEach((p) => { p.clear(); p.way = way(A); });
     // a new man each time. Putting the old one back on his feet leaves a little of his last run in his head, and now and then he fell over it
     hero.remove(); hero = fresh(); person.ch = hero; person.solver.rig = hero.rig; person.limbs = new Map(hero.rig.parts.map((p, i) => [p, person.frames[i]]));
-    time = ticks = bank = 0; warm = A.warm ?? 0; ourSteps = []; leftLanded = -1; peak = 0; pace.v = A.warm ? A.ask : 0;
-    Object.assign(bake, { t: 0, z: 0, heading: 0, rate: 1 }); if (A.gait && !A.warm) bake.t = -1;
-    if (warm) say('Getting him up to speed'); else { settle(3); lookAt(true); }
-    for (const b of $('acts').children) b.setAttribute('aria-pressed', b.dataset.act === act);
+    time = ticks = bank = 0; warm = A.warm ? A.warm + more : 0; run = 0; ourSteps = []; leftLanded = -1; peak = 0; pace.v = A.warm ? A.ask : 0;
+    Object.assign(bake, { t: 0, x: LANE, z: 0, heading: 0, rate: A.begins ? A.ask / CLIPS[A.gait].speed : 1 });
+    if (warm) say('Getting him up to speed'); else { settle(3 + more); lookAt(true); }
+    showGroup(A.group);
     $('note').textContent = A.note;
   }
   // let him find his balance and take his easy step before the curtain goes up. Asked in the middle of that step, every move began with a step too many
@@ -85,37 +103,36 @@ async function boot() {
 
   // the player's side: what the stick says at this moment
   function order(t) {
-    const A = ACTS[act], I = hero.input; let v = 0, turn = 0; I.crouch = false;
-    if (A.gait) v = act === 'start' ? (t > GO ? A.ask : 0) : act === 'stop' ? (t < GO ? A.ask : 0) : warm && A.warm - warm < 1.4 ? Math.min(3.3, A.ask) : A.ask;
-    if (act === 'turn' && t > GO) turn = Math.PI / 2;
-    if (act === 'crouch') I.crouch = t > GO && t < 3.4;
-    I.move.set(0, 0, v); I.heading = turn;
+    const A = ACTS[act], I = hero.input, [x, z] = way(A); let v = 0;
+    if (A.gait) v = A.begins ? (t > GO ? A.ask : 0) : A.ends ? (t < GO ? A.ask : 0) : warm && run < 1.4 ? Math.min(3.3, A.ask) : A.ask;
+    I.crouch = act === 'crouch' ? t > GO && t < 3.4 : !!A.crouch; I.strafe = !!A.strafe;
+    I.move.set(x * v, 0, z * v); I.heading = A.turn && t > GO ? A.turn : 0;
   }
   function tick() {
     order(time); if (act === 'jump' && !warm && time <= GO && time + DT > GO) hero.input.jump = true;
     hero.tick(); world.step(); ticks++;
     for (const e of hero.events) { if (e.type === 'step') { ourSteps.push(hero.time); if (e.side === 1) leftLanded = hero.time; } if (e.type === 'fall') falls++; }
-    hero.events.length = 0; pace.v += (hero.balance.vel.z - pace.v) * DT / 0.8; peak = Math.max(peak, hero.balance.com.y);
-    if (warm) { warm = Math.max(0, warm - DT); if (!warm) curtain(); return; }
+    hero.events.length = 0; const A = ACTS[act], [x, z] = way(A); pace.v += (hero.balance.vel.x * x + hero.balance.vel.z * z - pace.v) * DT / 0.8; peak = Math.max(peak, hero.balance.com.y);
+    if (warm) { run += DT; warm = Math.max(0, warm - DT); if (!warm) curtain(); return; }
     time += DT;
     // the clip: forward by the speed of its own standing foot, at our speed as far as 10% of its rate allows
-    const A = ACTS[act], C = CLIPS[A.gait], k = moving(time);
-    if (C) { bake.rate = A.warm && act !== 'stop' ? clamp(pace.v / C.speed, 0.9, 1.1) : 1; bake.t += DT * bake.rate; bake.z += C.speed * bake.rate * k * DT; }
+    const C = CLIPS[A.gait], k = moving(time);
+    if (C) { if (steady(A)) bake.rate = clamp(pace.v / C.speed, 0.9, 1.1); const s = C.speed * bake.rate * k * DT; bake.t += DT * bake.rate; bake.x += s * x; bake.z += s * z; }
   }
   // both start the show with the left foot landing at the same moment
-  function curtain() { const C = CLIPS[ACTS[act].gait]; bake.t = C.left + (hero.time - Math.max(0, leftLanded)) * clamp(ACTS[act].ask / C.speed, 0.9, 1.1); bake.z = hero.pelvis.p.z; lookAt(true); say(''); }
-  const moving = (t) => act === 'start' ? smooth((t - GO) / FADE) : act === 'stop' ? 1 - smooth((t - GO) / FADE) : 1;
+  function curtain() { const C = CLIPS[ACTS[act].gait]; bake.t = C.left + (hero.time - Math.max(0, leftLanded)) * clamp(ACTS[act].ask / C.speed, 0.9, 1.1); bake.x = LANE + hero.pelvis.p.x; bake.z = hero.pelvis.p.z; lookAt(true); say(''); }
+  const moving = (t) => ACTS[act].begins ? smooth((t - GO) / FADE) : ACTS[act].ends ? 1 - smooth((t - GO) / FADE) : 1;
 
   // the clip's side: which pose at this moment?
   const layer = (k, t, more) => ({ clip: CLIPS[k].clip, t, x: bake.x, z: bake.z, heading: 0, ...more });
   const JUMP = { crouch: 0.22, off: 0.085, up: 0.30 };            // s to fade into the first pose of the jump clip, s from there until the feet leave, height (m)
   function poseBaked(t) {
-    const g = t - GO, still = layer('stand', t);
-    if (ACTS[act].gait) { const k = moving(t); if (k <= 0) baked.pose(still); else baked.pose(still, layer(ACTS[act].gait, act === 'start' ? CLIPS.run.left - 0.12 + g : bake.t), k); }
-    else if (act === 'turn') {
-      const T = CLIPS.turn.clip.length, a = layer('stand2', t);
-      if (g < T) baked.pose(a, layer('turn', g), smooth(g / 0.2));
-      else baked.pose(layer('turn', T), { ...a, heading: Math.PI / 2, x: bake.x + TURNED.x, z: bake.z + TURNED.z }, smooth((g - T) / 0.25));
+    const g = t - GO, still = layer('stand', t), A = ACTS[act];
+    if (A.gait) { const k = moving(t); if (k <= 0) baked.pose(still); else baked.pose(still, layer(A.gait, A.begins ? CLIPS[A.gait].left - 0.12 + g * bake.rate : bake.t), k); }
+    else if (A.turn) {
+      const C = CLIPS[act], T = C.clip.length, a = layer('stand2', t), to = C.turned ??= turned(C.clip, A.turn);
+      if (g < T) baked.pose(a, layer(act, g), smooth(g / 0.2));
+      else baked.pose(layer(act, T), { ...a, heading: A.turn, x: bake.x + to.x, z: bake.z + to.z }, smooth((g - T) / 0.25));
     } else if (act === 'jump') {
       const v = Math.sqrt(2 * 9.81 * JUMP.up), air = 2 * v / 9.81, off = JUMP.crouch + JUMP.off, down = off + air, s = g - off, lift = s > 0 && s < air ? v * s - 4.905 * s * s : 0;
       if (g < 0) baked.pose(still);
@@ -125,15 +142,15 @@ async function boot() {
     } else if (act === 'crouch') baked.pose(still, layer('crouch', t), smooth(g / 0.35) - smooth((t - 3.4) / 0.35));
     else baked.pose(still);
   }
-  // where the turn clip leaves him: put the standing pose there
+  // where a turn clip leaves him: put the standing pose there
   const middle = (p) => baked.pose(p).feet().flat().reduce((a, f) => a.add(f.now), new THREE.Vector3()).multiplyScalar(1 / 24);
-  const TURNED = middle({ clip: CLIPS.turn.clip, t: 9, x: 0, z: 0, heading: 0 }).sub(middle({ clip: CLIPS.stand2.clip, t: 0, x: 0, z: 0, heading: Math.PI / 2 }));
+  const turned = (clip, by) => middle({ clip, t: 9, x: 0, z: 0, heading: 0 }).sub(middle({ clip: CLIPS.stand2.clip, t: 0, x: 0, z: 0, heading: by }));
 
   // ── camera: one angle and distance for both, each follows the hips of its own figure ──
   const target = (i) => (i ? sticks[1].hips() : person.limbs.get(hero.pelvis).position);
   function lookAt(now, dt = 0) {
-    if (now) { view.frame(0, 1, hero); poseBaked(time); }
-    eyes.forEach((e, i) => { const p = target(i); if (now) { e.p.copy(p); e.v.set(0, 0, i ? (CLIPS[ACTS[act].gait]?.speed ?? 0) * moving(time) : ACTS[act].warm ? pace.v : 0); return; } if (!dt) return; const w = 7, d = p.clone().sub(e.p.addScaledVector(e.v, dt)); e.p.addScaledVector(d, 1 - Math.exp(-2 * w * dt)); e.v.addScaledVector(d, w * w * dt); });
+    if (now) { view.frame(0, 1, hero); poseBaked(time); } const A = ACTS[act], [x, z] = way(A);
+    eyes.forEach((e, i) => { const p = target(i); if (now) { e.p.copy(p); const v = i ? (CLIPS[A.gait]?.speed ?? 0) * moving(time) : A.warm ? pace.v : 0; e.v.set(x * v, 0, z * v); return; } if (!dt) return; const w = 7, d = p.clone().sub(e.p.addScaledVector(e.v, dt)); e.p.addScaledVector(d, 1 - Math.exp(-2 * w * dt)); e.v.addScaledVector(d, w * w * dt); });
   }
   const cam = view.camera, dir = new THREE.Vector3();
   function draw() {
@@ -170,8 +187,8 @@ async function boot() {
   // ── numbers under the names ──
   let shown = 0;
   function numbers(now) {
-    if (now - shown < 250) return; shown = now; const A = ACTS[act], C = CLIPS[A.gait], steady = C && A.warm && act !== 'stop', [o, b] = [$('ours').lastChild, $('clip').lastChild];
-    if (!steady) { const v = Math.hypot(hero.balance.vel.x, hero.balance.vel.z); o.textContent = hero.mode === 'fall' ? 'fell' : A.gait ? `${v.toFixed(1)} m/s` : ''; b.textContent = A.gait ? `${(C.speed * moving(time)).toFixed(1)} m/s` : ''; return; }
+    if (now - shown < 250) return; shown = now; const A = ACTS[act], C = CLIPS[A.gait], [o, b] = [$('ours').lastChild, $('clip').lastChild];
+    if (!steady(A)) { const v = Math.hypot(hero.balance.vel.x, hero.balance.vel.z); o.textContent = hero.mode === 'fall' ? 'fell' : A.gait ? `${v.toFixed(1)} m/s` : ''; b.textContent = A.gait ? `${(C.speed * bake.rate * moving(time)).toFixed(1)} m/s` : ''; return; }
     const S_ = ourSteps.slice(-13), per = S_.length > 3 ? (S_.length - 1) / (S_.at(-1) - S_[0]) * 60 : 0;
     o.textContent = hero.mode === 'fall' ? 'fell' : `${pace.v.toFixed(1)} m/s, ${per.toFixed(0)} steps/min`; b.textContent = `${(C.speed * bake.rate).toFixed(1)} m/s, ${(120 / C.clip.length * bake.rate).toFixed(0)} steps/min`;
     $('note').textContent = `${A.note} Clip at ${Math.round(bake.rate * 100)}% of its own pace.`;
@@ -194,11 +211,20 @@ async function boot() {
   }
 
   // ── buttons and touch ──
-  $('acts').innerHTML = Object.entries(ACTS).map(([k, a]) => `<button data-act="${k}" aria-pressed="false">${a.name}</button>`).join('');
-  $('acts').onclick = (e) => { const b = e.target.closest('button'); if (b) { see.paused = false; press(); begin(b.dataset.act); } };
+  // too many moves for one row on a phone: three groups, one is open. Opening one changes only the buttons
+  const has = (g) => Object.values(ACTS).some((a) => a.group === g);
+  $('groups').innerHTML = Object.entries(GROUPS).filter(([g]) => has(g)).map(([g, name]) => `<button data-group="${g}" aria-pressed="false">${name}</button>`).join('');
+  $('groups').onclick = (e) => { const b = e.target.closest('button'); if (b) showGroup(b.dataset.group); };
+  $('acts').innerHTML = Object.entries(ACTS).map(([k, a]) => `<button data-act="${k}" data-in="${a.group}" aria-pressed="false">${a.name}</button>`).join('');
+  $('acts').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const was = ACTS[act].view ?? 'side', now = ACTS[b.dataset.act].view ?? 'side'; see.paused = false; if (was !== now) look(now); press(); begin(b.dataset.act); };
+  function showGroup(g) {
+    for (const b of $('groups').children) b.setAttribute('aria-pressed', b.dataset.group === g);
+    for (const b of $('acts').children) { b.hidden = b.dataset.in !== g; b.setAttribute('aria-pressed', b.dataset.act === act); }
+  }
   const YAW = { side: -Math.PI / 2, front: 0, back: Math.PI };
+  const look = (from) => { see.view = from; see.yaw = YAW[from]; see.pitch = 0.06; see.zoom = 1; };
   const press = () => { for (const k of ['slow', 'bones', 'trace']) $(k).setAttribute('aria-pressed', see[k]); $('pause').setAttribute('aria-pressed', see.paused); $('pause').textContent = see.paused ? 'Play' : 'Pause'; for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', see.view === b.dataset.view); };
-  for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { see.view = b.dataset.view; see.yaw = YAW[see.view]; see.pitch = 0.06; see.zoom = 1; press(); };
+  for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { look(b.dataset.view); press(); };
   $('slow').onclick = () => { see.slow = !see.slow; press(); }; $('pause').onclick = () => { see.paused = !see.paused; press(); };
   $('bones').onclick = () => { see.bones = !see.bones; if (see.bones && see.trace) $('trace').onclick(); $('key').hidden = !see.bones; for (const k in person.skin) if (k.startsWith('smooth') || k === 'front' || k === 'back') { const m = person.skin[k]; m.transparent = see.bones; m.opacity = see.bones ? 0.22 : 1; m.depthWrite = !see.bones; m.needsUpdate = true; } press(); };
   $('trace').onclick = () => { see.trace = !see.trace; paths.forEach((p) => p.clear()); told = 0; $('path').hidden = $('parts').hidden = !see.trace; $('note').hidden = $('from').hidden = see.trace; if (see.trace && see.bones) $('bones').onclick(); press(); };
@@ -245,7 +271,7 @@ function bodyPath(joints) {
   for (const k in paint) paint[k] = new THREE.Color(paint[k]);
   const all = [...new Set([...Object.values(PARTS).flatMap((p) => p.bones).filter((n) => !/^(shin|mid)_/.test(n)), 'thigh_l', 'thigh_r'])], arrows = Object.values(FACING).flat(), low = {}; let was = {}, landed = [];
   const side = (n) => (/_[lr]$/.test(n) ? n.at(-1) : 'm'), deg = (x) => Math.round(x * 180 / Math.PI), cm = (x) => Math.round(x * 100), span = (a) => Math.max(...a) - Math.min(...a), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  return { mesh: d.mesh, home, shown,
+  return { mesh: d.mesh, home, shown, way: [0, 1],      // way = [left, forward], where he travels to: "along" and "ahead" mean that
     clear() { rows.length = shown.length = 0; landed = []; was = {}; for (const k in low) delete low[k]; d.count(0); },
     add(t) {
       const r = { t, at: {}, to: {}, down: {} }; for (const n of all) { joints.at(n, v); r.at[n] = [v.x, v.y, v.z]; } for (const [n] of arrows) { joints.ahead(n, v); r.to[n] = [v.x, v.y, v.z]; }
@@ -253,10 +279,11 @@ function bodyPath(joints) {
       for (const s of ['l', 'r']) {
         for (const m in MIDDLE) r.at[m + s] = r.at[MIDDLE[m][0] + s].map((x, i) => (x + r.at[MIDDLE[m][1] + s][i]) / 2);
         let down = false; for (const n of ['foot_', 'ball_']) { const y = r.at[n + s][1]; low[n + s] = Math.min((low[n + s] ?? 9) + 0.0002, y); if (y < low[n + s] + 0.02) down = true; }
-        r.down[s] = down; if (down && was[s] === false) landed.push(r.at['foot_' + s][2] - r.hips[2]); was[s] = down;
+        r.down[s] = down; if (down && was[s] === false) landed.push(this.along(r.at['foot_' + s]) - this.along(r.hips)); was[s] = down;
       }
       rows.push(r); while (rows[0].t < t - LAST) rows.shift(); while (landed.length > 6) landed.shift();
     },
+    along(p) { return p[0] * this.way[0] + p[2] * this.way[1]; },
     // where an evenly gliding point would be: a straight line through the hips of the last seconds
     glide(moving) {
       const N = rows.length, tm = mean(rows.map((r) => r.t)), D = rows.reduce((a, r) => a + (r.t - tm) ** 2, 0) || 1;
@@ -278,8 +305,8 @@ function bodyPath(joints) {
       if (k === 'legs') { const out = (b) => { const a = deg(mean(rows.map((r) => Math.atan2(r.to[b][0], Math.hypot(r.to[b][1], r.to[b][2]))))) * (b.endsWith('l') ? 1 : -1); return `${Math.abs(a)}° ${a < 0 ? 'in' : 'out'}`; };
         return `Knees point ${out('calf_l')}, ${out('calf_r')}\nFeet point ${out('foot_l')}, ${out('foot_r')}`; }
       if (k === 'facing') return FACING.facing.map(([b, name]) => { const down = rows.map((r) => Math.asin(clamp(-r.to[b][1], -1, 1))), turn = rows.map((r) => Math.atan2(r.to[b][0], r.to[b][2])); return `${name} ${deg(mean(down))}° down, nod ${deg(span(down))}°, turn ${deg(span(turn))}°`; }).join('\n');
-      const P = PARTS[k], b = P.bones[0], G = this.glide(true), along = rows.map((r) => r.at[b][2] - (P.glide ? G.z(r.t) : r.hips[2])), up = rows.map((r) => r.at[b][1]);
-      if (k === 'feet' && landed.length > 2) return `Feet reach ${cm(Math.max(...along))} cm ahead of the hip,\nland at ${cm(mean(landed))} cm, rise ${cm(span(up))} cm`;
+      const P = PARTS[k], b = P.bones[0], G = this.glide(true), along = rows.map((r) => this.along(r.at[b]) - this.along(P.glide ? [G.x(r.t), 0, G.z(r.t)] : r.hips)), up = rows.map((r) => r.at[b][1]);
+      if (k === 'feet' && landed.length > 2) return `Feet reach ${cm(Math.max(...along))} cm ${this.way[0] ? 'beside' : this.way[1] < 0 ? 'behind' : 'ahead of'} the hip,\nland at ${cm(mean(landed))} cm, rise ${cm(span(up))} cm`;
       return `${P.name} ↔ ${cm(span(along))} cm  ↕ ${cm(span(up))} cm`;
     } };
 }
