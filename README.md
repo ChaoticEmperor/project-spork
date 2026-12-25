@@ -135,6 +135,7 @@ More rules that paid off here:
 ```bash
 npm test                                # 29 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
+node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
 node test/tune.mjs walk 40 14           # let an optimiser look for better gait numbers
