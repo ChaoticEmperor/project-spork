@@ -108,11 +108,16 @@ export class Climb {
 
   // ── when does it begin and end? ─────────────────────────────────────────────
   // Asked each time a walking foot lands, and when he sets off from a stand
-  begins(S, N) {
+  begins(S, N, stood = false) {
     const { b, g } = this;
-    if (this.active || !C.on || g.running || g.leap || b.skills.vault.pending || b.skills.vault.gather || b.crouch > 0.1 || b.input.strafe || b.aim || b.mode === 'walk' && (b.wish < 0.05 || b.speed < 0.02) || !(b.stepped > 0) || abs(b.ahead.slope) > 0.08) return false;
+    if (this.active || !C.on || g.running || g.leap || b.skills.vault.pending || b.skills.vault.gather || b.crouch > 0.1 || b.input.strafe || b.aim || !stood && (b.wish < 0.05 || b.speed < 0.02) || !(b.stepped > 0) || abs(b.ahead.slope) > 0.08) return false;
     if (b.balance.vel.dot(b.fwd) > C.fastest) return false;
     if (b.wish >= 0.05 && abs(wrap(atan2(b.input.move.x, b.input.move.z) - b.heading)) > C.turnTill || abs(b.headingRate) > 0.35) return false;
+    // out of a walk only when that walk is in order. Half-way through a turn or a stumble (going sideways, feet crossed or far apart, hips low) the ordinary steps catch him better
+    if (!stood) {
+      const V = b.balance.vel, apart = v1.copy(N.ankle).sub(S.ankle).dot(b.left) * N.side;
+      if (V.dot(b.fwd) < C.steady.go || abs(V.dot(b.left)) > C.steady.aside || apart < C.steady.feet[0] || apart > C.steady.feet[1] || b.pelvis.p.y - min(S.ankle.y, N.ankle.y) < C.steady.tall || v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd) < C.steady.over) return false;
+    }
     this.stop = false; this.T = C.step; this.rush = this.stretch = 0;
     const q = this.#next(S.ankle, N.side * C.wide, this.plan[0]);
     if (this.#firstEdge(q.scan.list, S.ankle.y - ANKLE_H) > C.from || abs(S.ankle.y - N.ankle.y) > 0.25) return false;
@@ -121,7 +126,7 @@ export class Climb {
     this.aside = C.wide; this.omega = b.balance.omega; this.rate = this.pulse = 1; this.Tds = this.T * C.both;
     this.S = S; this.N = N; N.state = 'stance'; S.state = 'stance';
     this.#land(S, false);
-    if (b.mode === 'stand') { this.flat = true; N.state = 'stance'; N.peel = 0; }      // from a stand both soles stay flat until his weight has moved over the first foot
+    if (stood) { this.flat = true; N.state = 'stance'; N.peel = 0; }      // from a stand both soles stay flat until his weight has moved over the first foot
     this.#ahead(this.omega);
     return true;
   }
@@ -187,10 +192,13 @@ export class Climb {
     const { b, S, N, plan } = this, W = C.wide, s = N.side;
     this.scanIn = 8;
     const off = abs(wrap(atan2(b.input.move.x, b.input.move.z) - b.heading));
-    const still = b.input.move.length() < 0.05; this.turning = off > C.turnFirst && !still || still && abs(b.headingRate) > 0.4; this.stop = still || this.turning;
+    const still = b.input.move.length() < 0.05, was = this.stop, q = plan[0], { kind: k0, x: x0, y: y0, lo, hi, edge } = q; this.turning = off > C.turnFirst && !still || still && abs(b.headingRate) > 0.4; this.stop = still || this.turning;
     // his weight has gone far behind the foot he stands on: no way forward now, step back to catch it
     const back = v4.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); this.behind = back < -C.backStep && (N.state === 'swing' || this.flat && v3.copy(b.balance.icp).sub(N.ankle).dot(b.fwd) < -0.02); this.falls = this.behind ? max(-0.45, back * 1.7) : this.stop && back > C.oneMore ? min(0.45, back * 1.6) : 0;      // (or he wants to stop but still goes too fast: one more step)
-    this.#next(S.ankle, s * (this.aside ?? W), plan[0]); this.falls = 0; const { rush, stretch } = this; this.rush = this.stretch = 0; this.#next(plan[0].p, -s * W, plan[1]); this.#next(plan[1].p, s * W, plan[2]); this.rush = rush; this.stretch = stretch;
+    this.#next(S.ankle, s * (this.aside ?? W), plan[0]); this.falls = 0;
+    // the foot is on its way already and he still wants the same? Then it keeps its stair. A foothold that jumps to another stair in the middle of the swing is one he never reaches
+    if (N.state === 'swing' && !this.behind && was === this.stop && abs(q.y - y0) > 0.03) { q.kind = k0; q.x = x0; q.y = y0; q.lo = lo; q.hi = hi; q.edge = edge; q.p.copy(S.ankle).addScaledVector(b.fwd, x0).addScaledVector(b.left, s * (this.aside ?? W)); q.p.y = y0 + ANKLE_H; }
+    const { rush, stretch } = this; this.rush = this.stretch = 0; this.#next(plan[0].p, -s * W, plan[1]); this.#next(plan[1].p, s * W, plan[2]); this.rush = rush; this.stretch = stretch;
     const kind = plan[0].kind !== 'flat' ? plan[0].kind : plan[1].kind; this.dir = kind === 'up' ? 1 : kind === 'down' ? -1 : 0;
     // the tread sets the pace. The stick only says whether he takes his time
     const wish = this.stop ? 1 : clamp(b.input.move.length() / 1.2, 0, 1), rise = abs(plan[0].y - (S.ankle.y - ANKLE_H));
@@ -232,7 +240,7 @@ export class Climb {
         if (b.balance.margin > 0.03 && b.balance.vel.length() < 0.12 && b.speed < 0.05 && abs(v2.set(0, 1, 0).applyQuaternion(b.chest.q).dot(b.fwd)) < 0.06) { this.#leave(true); return; }
         if (b.balance.margin > -0.04 && !this.behind) { this.rate = 0; return; }
       }
-      const lost = !this.flat && !N.touch && this.t > Tds * 0.4 && f > C.goFlat || a > C.tooFar || a < -C.outside || this.behind;     // the rear foot no longer presses, or he falls to its side: only a step helps now
+      const lost = !this.flat && !N.touch && this.t > Tds * 0.4 && f > C.goFlat || (this.flat ? b.balance.margin < C.flatFall : a > C.tooFar || a < -C.outside) || this.behind;     // the rear foot no longer presses, or he falls to its side: only a step helps now. (On two flat soles his weight may well be in the middle: that is no fall, and lifting a foot then would make it one)
       const ready = S.air < 0.012 && (f > (plan[0].kind === 'flat' ? C.goFlat : C.go) && a < C.side + C.lean || f > C.toe || lost);        // (running away forward already? Then waiting only makes it worse)
       if (this.t > Tds * 0.5 && !ready && this.held < C.patience * (this.flat ? 3 : 1)) {
         rate = 0; this.held += dt;
@@ -273,6 +281,7 @@ export class Climb {
     N.state = 'swing'; N.s = 0; N.late = 0; N.aimed = true; N.front = SOLE.toe; N.landY = ANKLE_H; N.floorY = b.groundY; N.liftYaw = yawOf(N.foot.q);
     v2.set(0, 0, 1).applyQuaternion(N.foot.q); N.liftPitch = -asin(clamp(v2.y, -1, 1));
     if (O.p.distanceTo(N.ankle) > 0.04) O.p.copy(N.ankle);
+    P.flat = this.flat;                                                  // from flat on the floor, perhaps with the toes right in front of the next stair
     if (this.flat) { O.p.copy(N.ankle); O.v.set(0, 0, 0); this.flat = false; this.t = Tds; }
     N.lift.copy(O.p);
     this.#aim(N); P.saved = false;
@@ -298,14 +307,14 @@ export class Climb {
     const down = q.kind === 'down';     // down: over the edge first, then down. Up: up first, a little back if need be, then forward
     // For each way of going forward: how high must the top of the path be, so that heel, middle and toes stay clear at every moment? (its height at any moment grows in proportion to the top)
     const e0 = even(0.25);
-    for (const when of [at0, at0 + 0.08, at0 - 0.1, at0 + 0.16]) for (const early of down ? [0, 0.1, 0.2] : [0]) for (const back of down ? [0] : [0, 0.03, 0.06, 0.09]) for (let w = 0; w <= 0.28; w += 0.07) {
+    for (const when of [at0, at0 + 0.08, at0 - 0.1, at0 + 0.16]) for (const early of down ? [0, 0.1, 0.2] : [0]) for (const back of down ? [0] : P.flat ? [0, 0.03, 0.06, 0.09, 0.12] : [0, 0.03, 0.06, 0.09]) for (let w = 0; w <= 0.28; w += 0.07) {
       const extra = w * 0.12 + abs(when - at0) * 0.3 + back * 0.4 + early * 0.15; if (extra >= best) break;
       let top = low;
       for (let i = 0, s = 0.12; i < 16 && top - low + extra < best; s = 0.12 + 0.055 * ++i) {
         const x = x0 + (x1 - x0) * stride((s - w) / (1 - w - early)) - back * bump(s), p = this.#pitch(s, N.liftPitch, P.pitch), c = cos(p), n = sin(p);
         const up = s < when ? (even(0.25 + 0.75 * s / when) - e0) / (1 - e0) : 1 - even((s - when) / (1 - when)), rest = (1 - up) * (s < when ? P.a.y : N.target.y);      // ankle height = rest + up × top
         for (let j = 0; j < 3; j++) { // heel, middle and toes, each a little longer than the real foot
-          const d = j ? j > 1 ? 0.2 : 0.065 : -0.07, floor = at(x + d * c - ANKLE_H * n + (j ? 0.01 : -0.01)), own = abs(floor - (s < 0.3 ? from : s > (down ? 0.6 : 0.8) ? q.y : -9)) < 0.02;     // (the tread it leaves and the one it lands on need no room)
+          const d = j ? j > 1 ? 0.2 : 0.065 : -0.07, floor = at(x + d * c - ANKLE_H * n + (j ? (P.flat && !down && s < when ? C.toeLag : 0.01) : -0.01)), own = abs(floor - (s < 0.3 ? from : s > (down ? 0.6 : 0.8) ? q.y : -9)) < 0.02;     // (the tread it leaves and the one it lands on need no room)
           const lack = floor + (own ? -0.02 : j ? C.clear : C.clearHeel) + ANKLE_H * c + d * n - rest;
           if (lack > up * top) top = up > 0.05 ? lack / up : 9;
         }
@@ -396,7 +405,7 @@ export class Climb {
     // still time to choose: sideways follow the balance, along the tread give way a little
     if (s < 0.85) {
       const { icp } = b.balance, E = exp(this.omega * this.T), xi = v1.copy(icp).sub(this.want).multiplyScalar(exp(this.omega * (tr + this.Tds / 2 / max(1, this.pulse)))).add(this.want);
-      const off = v2.copy(xi).sub(S.ankle), W = C.wide, aside = this.stop ? C.stand : clamp(off.dot(b.left) * L.side + W / (1 + E) + C.inside, C.narrowest - clamp((v3.copy(icp).sub(S.ankle).dot(b.left) * -L.side - 0.03) * 2.5, 0, 0.35), C.widest);
+      const off = v2.copy(xi).sub(S.ankle), W = C.wide, aside = this.stop ? clamp(off.dot(b.left) * L.side + C.beside, C.stand, C.widest) : clamp(off.dot(b.left) * L.side + W / (1 + E) + C.inside, C.narrowest - clamp((v3.copy(icp).sub(S.ankle).dot(b.left) * -L.side - 0.03) * 2.5, 0, 0.35), C.widest);
       this.aside += (aside - this.aside) * (1 - exp(-dt * 25));
       const x = clamp(q.x + clamp((off.dot(b.fwd) - v3.copy(this.end).sub(S.ankle).dot(b.fwd)) * (q.kind === 'flat' ? 1 : 0.7), q.kind === 'flat' ? -0.3 : -C.nearer, q.kind === 'flat' ? 0.2 : q.kind === 'up' ? C.furtherUp : C.further), min(q.lo, q.x), max(q.hi, q.x));
       v4.copy(S.ankle).addScaledVector(b.fwd, x).addScaledVector(b.left, L.side * this.aside); v4.y = q.y + ANKLE_H * cos(P.pitch) + 0.17 * sin(P.pitch);

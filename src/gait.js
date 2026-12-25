@@ -292,7 +292,7 @@ export class Gait {
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
-    this.climb.begins(legs[1 - i], legs[i]);                            // standing in front of a stair: the very first step climbs
+    this.climb.begins(legs[1 - i], legs[i], true);                            // standing in front of a stair: the very first step climbs
   }
 
   // This foot has just landed out of a turn on the spot, and he walks on: the clock starts right here, with the other foot next
