@@ -21,7 +21,7 @@ export default {
     cell: 0.25,                                                         // finer than usual (0.5), so that the path has clean edges
     paints: [ // the first one is what "as yet unpainted" looks like while it grows
       { name: 'grass', colour: '#7f9f58', real: { stuff: 'grass', colour: '#55602f', blades: 0.8, steep: 'bank' } }, { name: 'moss', colour: '#5f8650', real: { stuff: 'moss', colour: '#4a5527', blades: 0.12, steep: 'bank' } }, { name: 'path', colour: C.earth, real: { stuff: 'soil', colour: '#7a6249' } },
-      { name: 'bank', colour: '#a98760', real: { stuff: 'soil', colour: '#5d4a37', blades: 0.1 } }, { name: 'pebbles', colour: C.stone, real: { stuff: 'gravel', colour: '#7c756a' } }, { name: 'leaves', colour: '#b98a52', real: { stuff: 'litter', colour: '#6e4f33', steep: 'bank' } },
+      { name: 'bank', colour: '#a98760', real: { stuff: 'soil', colour: '#5d4a37', blades: 0.1 } }, { name: 'pebbles', colour: C.stone, real: { stuff: 'gravel', colour: '#7c756a' } }, { name: 'leaves', colour: '#b98a52', real: { stuff: 'litter', colour: '#5e4a35', steep: 'bank' } },
     ],
     height(x, z, p) {
       const { stream, path, hills } = p.plan, r = hypot(x, z), s = stream.near(x, z).d;
@@ -56,7 +56,7 @@ export default {
     oak: { r: 1.1, variants: 2, tints: ['#8fae5d', '#c9a04a', '#a9b45a', '#d9824a'], make(b, d) {
       b.post(0.2, 0.13, 2, C.bark, { sides: 6, solid: true }); b.post(0.09, 0.05, 1.1, C.bark, { at: [0.05, 1.7, 0], lean: [0, -0.7], sides: 4 }); b.post(0.09, 0.05, 1.1, C.bark, { at: [-0.05, 1.6, 0], lean: [0.4, 0.6], sides: 4 });
       for (let i = 0; i < 4; i++) { const a = i * 1.7 + d(i); b.ball(d.range(9 + i, 0.75, 1.05), 'tint', { at: [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0], squash: [1.1, 0.82, 1.1], rough: 0.14, sway: 0.35 }); }
-    }, real: { far: true, tints: ['#5d6e2f', '#9a7a30', '#75762f', '#9c5c30'], make: (b, d, v, far) => broadleaf(b, d, { trunk: 0.18, fork: 1.75, far, crown: [0, 1, 2, 3].map((i) => { const a = i * 1.7 + d(i); return [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0, d.range(9 + i, 0.8, 1.1)]; }) }) } },
+    }, real: { far: true, tints: ['#5d6b30', '#87702f', '#70702f', '#7f4f2b'], make: (b, d, v, far) => broadleaf(b, d, { trunk: 0.18, fork: 1.75, far, crown: [0, 1, 2, 3].map((i) => { const a = i * 1.7 + d(i); return [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0, d.range(9 + i, 0.8, 1.1)]; }) }) } },
     log: { r: 1.2, make(b) { // the landmark: 0.6 m thick, right for a vault
       b.post(0.31, 0.25, 6.5, C.bark, { at: [-3.25, 0.26, 0], lean: [0, -Math.PI / 2], sides: 8, solid: true }); b.post(0.26, 0.26, 0.02, C.earth, { at: [-3.27, 0.26, 0], lean: [0, Math.PI / 2], sides: 8 });
       for (const [x, a] of [[-1.4, 0.7], [0.6, -0.6], [1.9, 0.5]]) b.post(0.07, 0.03, 0.8, C.bark, { at: [x, 0.42, 0], lean: [a, a * 0.5], sides: 4 });

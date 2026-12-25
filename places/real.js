@@ -39,6 +39,8 @@ export class Real {
     const him = this.him = new THREE.DirectionalLight('#ffffff', 0), k = him.shadow; him.castShadow = true; k.mapSize.setScalar(512); k.bias = -0.0008; k.normalBias = 0.012; k.radius = 2; Object.assign(k.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 16 }); him.visible = false; S.add(him, him.target);
     const turn = (light, who) => { const s = light.shadow, old = s.updateMatrices; s.updateMatrices = function (l) { if (scene.real) scene.real.cast(who); old.call(s, l); }; }; turn(scene.sun, 'place'); turn(him, 'him');
     this.plainSun = { bias: scene.sun.shadow.bias, size: scene.sun.shadow.mapSize.x };
+    // a phone may take the graphics memory away while the page is in the background: then all pictures made here are gone and have to be made again
+    R.domElement.addEventListener('webglcontextrestored', () => { stuff.lost(); this.level = null; this.known = null; this.stale = true; const l = scene.level; if (scene.real) { scene.level = ''; scene.setLevel(l); } });
     this.mats = {}; this.leafDark = shade.leafShadow(this.u); this.on = false; this.lamp = 1;
   }
   // ── a place opens, a place closes ──

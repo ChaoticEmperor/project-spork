@@ -149,6 +149,8 @@ export function stuff(renderer, side = 512) {
   renderer.setRenderTarget(before); renderer.toneMapping = tone; tri.geometry.dispose(); draw.dispose(); slope.dispose(); mean.dispose();
   made = { side, renderer, colour: colour.texture, relief: relief.texture, mean: Array.from({ length: LAYERS }, (_, i) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.max(px[i * 4 + k], 8) / 255))), free() { colour.dispose(); relief.dispose(); made = null; } }; return made;
 }
+/** the graphics memory was taken away: draw all of it again at the next call */
+stuff.lost = () => { made?.free(); };
 /** the STUFF table as numbers for the shaders */
 export function table(mean) {
   const A = [], B = [], C = []; for (const n of NAMES) { const s = STUFF[n], m = mean[s.layer]; A.push(new THREE.Vector4(s.layer, 1 / s.size, s.bump, s.grain ? 1 : 0)); B.push(new THREE.Vector4(s.rough[0], s.rough[1], s.metal, s.wear)); C.push(new THREE.Vector4(1 / m.x, 1 / m.y, 1 / m.z, s.vary)); } return { A, B, C };
