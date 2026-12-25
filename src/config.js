@@ -111,6 +111,8 @@ export const WALK = {
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
   commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
+  lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
+  stepAgain: 0.32,                             // …and one that hangs over a spot he is already falling past, by this much (m), is carried on forward at once
   lowerFrom: 0.4,                              // going down a stair, the hips start to sink at this share of the swing
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent

@@ -234,11 +234,17 @@ export class Gait {
         continue;
       }
       const wrapped = ph < now.duty;
-      if (L.touch && L.force > 20 && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
+      // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
         break;
+      } else if (wrapped && !this.running && b.rough > 0 && !L.again && b.ahead.slope > -0.08 && L.late > WALK.lightly && v1.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) > WALK.stepAgain) {
+        // (Not down a ramp, where the body always runs ahead.) Overdue, and he is already falling past the spot? Then that spot is of no use any more. Carry the foot on forward in one go
+        L.again = true; L.phase = now.duty + 0.3 * (1 - now.duty); this.phase = frac(L.phase + (L.i ? 0.5 : 0));
+        L.s = 0.3; L.late = 0; L.aimed = false; L.look = 0; L.lift.copy(L.ankle); L.path.p.copy(L.ankle); L.path.v.copy(L.foot.v);
       } else if (wrapped) {                                            // overdue: hold the clock, keep reaching
         this.phase = frac(1 - 1e-4 + (L.i ? 0.5 : 0));
         L.phase = 1 - 1e-4; L.s = 1; L.late += dt;
@@ -337,7 +343,7 @@ export class Gait {
       if (vault) this.b.skills.vault.fly();
     }
     L.push = this.boost;
-    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = false; L.look = 0; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
