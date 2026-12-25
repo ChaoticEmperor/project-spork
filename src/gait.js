@@ -241,7 +241,7 @@ export class Gait {
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
         break;
-      } else if (wrapped && !this.running && b.rough > 0 && !L.again && b.ahead.slope > -0.08 && !(L.target.y - L.landY < b.groundY - 0.06) && L.late > WALK.lightly && v1.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) > WALK.stepAgain) {
+      } else if (wrapped && !this.running && b.rough > 0 && !L.again && b.ahead.slope > -0.08 && !(L.target.y - L.landY < b.groundY - 0.06) && L.late > WALK.lightly && v1.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) > WALK.stepAgain[0] && b.balance.vel.dot(b.fwd) < WALK.stepAgain[1]) {
         // (Not down a ramp or a stair, where the body always runs ahead.) Overdue, and he is already falling past the spot? Then that spot is of no use any more. Carry the foot on forward in one go
         L.again = true; L.phase = now.duty + 0.3 * (1 - now.duty); this.phase = frac(L.phase + (L.i ? 0.5 : 0));
         L.s = 0.3; L.late = 0; L.aimed = false; L.look = 0; L.lift.copy(L.ankle); L.path.p.copy(L.ankle); L.path.v.copy(L.foot.v);

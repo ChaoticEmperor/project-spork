@@ -113,11 +113,11 @@ export class Terrain {
   }
 
   // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
-  // An edge he straddles counts too: speeding up while the rear foot is still behind a kerb leaves that foot hanging there
+  // An edge he straddles counts too: speeding up while the rear foot is still behind a kerb leaves that foot hanging there (a runner is past it before he could slow down)
   scan(b, far, out) {
     const { x, z } = b.pelvis.p, S = 0.11;
     let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = 0;
-    let rear = 0.2; for (const L of b.gait.legs) rear = min(rear, (L.ankle.x - x) * b.fwd.x + (L.ankle.z - z) * b.fwd.z);
+    let rear = 0.2; if (!b.gait.running) for (const L of b.gait.legs) rear = min(rear, (L.ankle.x - x) * b.fwd.x + (L.ankle.z - z) * b.fwd.z);
     for (let d = max(rear, -0.6); d < far; d += S) {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
       if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) { out.edge = max(out.edge, abs(s)); } bend = n = 0; }

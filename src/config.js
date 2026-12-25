@@ -112,7 +112,7 @@ export const WALK = {
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
   commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
   lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
-  stepAgain: 0.32,                             // …and one that hangs over a spot he is already falling past, by this much (m), is carried on forward at once
+  stepAgain: [0.32, 1.3],                      // …and one that hangs over a spot he is already falling past, by this much (m), is carried on forward at once. Only while slower than this (m/s): not when he stumbles out of a run
   lowerFrom: 0.4,                              // going down a stair, the hips start to sink at this share of the swing
   sinkAcc: 6,                                  // stairs and kerbs: how hard the hips may drop (m/s²). Too gentle and the foot hangs above the next stair while the body runs away
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
