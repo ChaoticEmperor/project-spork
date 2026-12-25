@@ -48,7 +48,7 @@ export class Gait {
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
     this.quick = 1; this.nominal = 1;   // …how much shorter this foot stands than usual (share), and that usual time (s)
     this.short = 0;                     // …how much lower than planned his hips are when he lands (m)
-    this.even = false; this.bigs = 0;    // running: may the legs swing in the big, folded way? And how many of the last two did (0 to 1)
+    this.even = false; this.bigs = 0; this.twist = 0;    // running: may the legs swing in the big, folded way? Does the leg whose turn it is do so (0 to 1, eased)? And how far he had to turn lately (rad)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.fresh = false;                 // walking: the first step out of standing still
@@ -136,9 +136,13 @@ export class Gait {
       const air = this.airStep;
       if ((this.halt > 0 || abs(this.side) > G.sideFrom) && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
     } else this.boost = this.back = this.halt = this.side = this.out = this.recent = this.airStep.step = 0;
-    // The big, folded swing is for running on. A jump, a vault, a sharp turn and braking need the foot somewhere else, and soon
-    this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && abs(wrap(b.input.heading - b.heading)) < G.foldTurn && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
-    if (this.running) { this.bigs += ((this.legs[0].did + this.legs[1].did) / 2 - this.bigs) * min(1, G.foldLeanRate * dt); now.lean -= G.foldLean * this.bigs; } else this.bigs = 0;
+    // The big, folded swing is for running on. A jump, a vault and braking need the foot somewhere else, and soon
+    this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
+    this.twist = max(this.twist - RUN.twistCalm * dt, min(RUN.twistMost, abs(wrap(b.input.heading - b.heading))));
+    if (this.running) { // the leg that folds next (or folds now) decides on the lean: it is about to pitch the chest forward. In a sharp turn the lean comes back slowly, or the chest dives on while the feet go another way
+      const S = this.legs[0].phase < this.legs[1].phase ? this.legs[0] : this.legs[1];
+      this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, (this.even && this.twist < G.foldTurn ? G.foldLeanRate : G.foldEase) * dt); now.lean -= G.foldLean * this.bigs;
+    } else this.bigs = 0;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
     if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
@@ -489,7 +493,7 @@ export class Gait {
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
       if (this.running) {
         if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + G.learnTrim * e, -0.12, 0.12);
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + this.now.learn * e * (e < 0 && this.trim > 0 ? G.unlearn : 1), -0.12, this.legs[0].did || this.legs[1].did ? G.foldTrim : 0.12);
       } else if (v > 0.4) { if (steady && abs(e) < WALK.learnWithin) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
       this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;
@@ -875,8 +879,8 @@ export class Gait {
       const lead = v4.copy(P.p).sub(L.ankle).setY(0), far = lead.length();
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
-    if (L.s < L.was) { L.did = L.folds = this.even && -L.side * b.balance.vel.dot(b.left) < lerp(G.foldSway, G.foldCross, this.brisk); L.leg = null; } L.was = L.s;      // chosen once per swing…
-    if (!this.even || L.s > G.foldTo) L.folds = false;                                  // …until half-way, or until he brakes, jumps or turns sharply
+    if (L.s < L.was) { L.did = L.folds = this.#mayFold(L); L.leg = null; } L.was = L.s;      // chosen once per swing…
+    if (!this.even || L.s > G.foldTo) L.folds = false;                                  // …until half-way, or until he brakes or jumps
     const folds = L.folds && this.running;
     if (folds) this.#foldRun(L, tr, Tsw, T);
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
@@ -1008,6 +1012,9 @@ export class Gait {
     }
     return a;
   }
+
+  // No big swing for a foot that has to land across the other one: it needs its whole time to get there. And none while the player throws him about
+  #mayFold(L) { const { b, G } = this; return this.even && -L.side * b.balance.vel.dot(b.left) < lerp(G.foldSway, G.foldCross, this.brisk) && this.twist < G.foldTurn; }
 
   // Running: plan the swinging LEG, not a path for the foot. Seen from the hip it has an angle and a length. First fold it, so it is short and
   // light, and drive it forward. Half-way #swing takes over and lets the FOOT glide to its spot: left to angle and length alone the leg came
