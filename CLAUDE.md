@@ -38,6 +38,10 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Shoved over the standing foot: cross over at once. A short step beside it first is what made him fall at the bags.
 - A number that divides by zero (NaN) freezes him for good and looks like "did not fall". `fallen()` in `test/harness.mjs` counts it as a fall. Settings that only WALK or only RUN has must be read from that table, not from `G`.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
+- A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
+- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
+- 24 sprints that all start and stop at the same time are one sprint, 24 times. Vary the moment of starting and letting go.
+- One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.

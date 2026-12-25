@@ -190,6 +190,7 @@ export const RUN = {
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
   stopAcc: 8,                                   // the wished speed drops this fast (m/s²)
+  stopWait: 0.14, stopEarly: 0.02,              // no braking begins from just before a foot comes down until this long after it (shares of a stride)
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
   stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
   stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
@@ -198,6 +199,32 @@ export const RUN = {
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
   learn: 0.25, gainMax: 0.5, steady: 0.15,
+};
+
+// Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
+export const STAND = {
+  ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
+  aheadFrom: 0.12, wideFrom: 0.20,             // …or less, down to this, if that is where he comes to a stop
+  out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
+  near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
+  after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
+  easy: 0.23,                                  // …this far back (m)
+  lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
+  h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
+  lean: [0.13, 0.24], shift: [5, 15], move: 1.6,   // weight off the middle by this share (from … to), changing legs after so many seconds, how briskly (1/s)
+  middle: 0.03,                                // the balance point is this far in front of the ankles (m). A foot that points outward reaches less far forward
+  sway: 0.006,                                 // nobody stands like a post: slow drift of the balance point (m)
+  hips: -0.03, belly: 0.03, chest: 0.15, head: 0.05,   // tilt forward from hips to head (rad): the back curves a little
+  turnHips: 0.13, turnChest: 0.22,             // hips and chest turned towards the foot behind (rad)
+  arms: { back: [0.12, 0.34], out: [0.19, 0.21], elbow: [0.52, 0.72] },   // arm on the side of the foot in front / behind (rad)
+  look: 0.85, lookTime: [1.6, 5],              // how far he looks round (rad), and how long he looks at one thing (s)
+  curious: 0.6, away: 0.35,                    // how often he looks at something that moves, and how often he looks away from the person he stands with
+  breath: 0.018,                               // the chest rocks by this much with each breath (rad)
+  pushAside: 3,                                // …while he steers his weight to just inside that foot this eagerly
+  push: 0.45, over: 0.09,                      // setting off with one foot ahead: the foot behind pushes until his fall carries him this far past the front ankle (m), but no longer than this (s)
+  leg: 0.985,                                  // no leg is asked to be longer than this share of its length, or its foot hangs in the air
+  passes: 8,                                   // extra solver passes for his joints and soles while he stands
+  ease: [0.9, 5],                              // how fast he relaxes, and how fast he is back on duty (1/s)
 };
 
 // Reading the floor for the next foothold: a drop of more than `drop` (m) is too deep for one step if there is a stair on the way,
@@ -227,7 +254,11 @@ export const FALL = {
 
 // Turning: people look where they want to go first, then the shoulders come round, then the hips. The head runs ahead of the hips by up to
 // this much (rad), the chest by this share of the way still to go and at most so far; how fast they get there (1/s)
-export const LOOK = { head: 1.0, chest: 0.4, chestMost: 0.4, headSpeed: 18, chestSpeed: 6 };
+export const LOOK = {
+  head: 1.0, chest: 0.4, chestMost: 0.4, headSpeed: 18, chestSpeed: 6,
+  headMost: 99,                                 // …and the neck never turns faster than this (rad/s): snapping round looks like a bird
+  gazeSpeed: 7, restSpeed: 3.4,                 // looking at something interesting on the way, and standing at ease (1/s)
+};
 
 export const SPINE = { stiffness: 1000, damping: 40 };   // N·m/rad, N·m·s/rad — implicit springs
 export const ANKLE = { stiffness: 300, damping: 6 };
@@ -249,7 +280,7 @@ export const BONES = {
     thumb:  { bend: [0.55, 0.70, 0.75], loose: 0.05 },
   },
   uneven: 0.03,                                 // …and the left hand closes this much more than the right, nobody hangs two equal hands
-  hand: { rest: 0.27, run: 0.46, open: 0.10, gun: 0.62, steady: 0.40, speed: 9 },   // "close" when nobody asks for anything: standing, running, catching himself, holding the gun, steadying it. speed = how fast fingers follow (1/s)
+  hand: { rest: 0.55, run: 0.46, open: 0.10, gun: 0.62, steady: 0.40, speed: 9 },   // "close" when nobody asks for anything: standing, running, catching himself, holding the gun, steadying it. speed = how fast fingers follow (1/s)
   toes: { tip: 0.17, ball: 0.136, edge: 0.200, long: 0.077, speed: 18 },   // heel up: the drawn foot tips at most this much further, so that the ball gets down to the floor and the toes lie flat. Ball, sole edge and length of the toes in m
   breath: { slow: 1.5, fast: 4.2, small: 0.010, big: 0.026, lift: 0.020, tire: 6, rest: 14 },   // breaths (rad/s) and growth of the chest at rest and out of breath, lift of the collarbones, seconds to get out of breath and to recover
   gaze: { max: 0.14, speed: 14 },               // the drawn head runs ahead of the physical one by at most this much, like eyes do

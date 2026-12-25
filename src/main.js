@@ -144,6 +144,15 @@ export async function boot(saved = {}) {
     if (T) aim.set(T.x, T.y, T.z);
   }
 
+  // what moves around here? Standing about, he looks at it (rest.js). The liveliest thing first: fast and near
+  const loose = [...level.props, ...level.swings, ...level.sweepers, ...level.targets].filter((o) => o.body).map((o) => ({ body: o.body, p: new THREE.Vector3(), k: 0 }));
+  loose.push({ body: him.pelvis.body, p: him.rig.byName.head.p, k: 0, live: true });
+  function watch() {
+    const P = hero.pelvis.p;
+    for (const o of loose) { const v = o.body.linvel(), t = o.body.translation(), far = Math.hypot(t.x - P.x, t.z - P.z), fast = Math.hypot(v.x, v.y, v.z); if (!o.live) o.p.set(t.x, t.y, t.z); o.k = far < 9 && fast > 0.35 ? fast / (1 + far) : 0; }
+    hero.sights = loose.filter((o) => o.k).sort((a, b) => b.k - a.k).map((o) => o.p);
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     const real = Math.min(0.1, Math.max(0, now - last) / 1000); last = now;
@@ -176,6 +185,7 @@ export async function boot(saved = {}) {
     level.stations.forEach((s, i) => { if (!s.done && Math.abs(P.x - s.x) < s.w / 2 && Math.abs(P.z - s.z) < s.d / 2 + 0.2 && hero.mode !== 'fall') { s.done = true; sound.ding(); const n = level.stations.filter((q) => q.done).length; const all = level.stations.length; toast(n === all ? `Yard cleared, all ${all} done` : s.name + ' done', n === all ? 5000 : 1900); } const m = view.gates[i].material; m.color.set(s.done ? '#f3b229' : '#fff3df'); });
     view.dot.visible = input.aim && hero.mode !== 'fall' && shooter.ready; view.dot.position.copy(shooter.hit);
     if (tick % 6 < n) hero.skills.vault.look();
+    if (tick % 48 < n) watch();
     if (Math.abs(P.x) > 80 || Math.abs(P.z - 15) > 90 || P.y < -3) respawn(level.start);
     readout();
     const drawFrom = perf && performance.now();
