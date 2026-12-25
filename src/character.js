@@ -22,6 +22,7 @@ import { Pivot } from './pivot.js';
 import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
+import { Actions } from './actions.js';
 import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, sqrt, sign, asin, atan2, UP } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3();
@@ -62,6 +63,7 @@ export class Character {
     this.pivot = new Pivot(this);        // turning round on the spot
     this.support = new HipSupport(this); // optional external help, 0 by default
     this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
+    this.actions = new Actions(this, RAPIER);   // waving, punching, picking things up …
     this.events = [];                    // 'step' | 'land' | 'jump' | 'fall' | 'up' … for sound and dust
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1); // a little passive damping in every joint
   }
@@ -80,6 +82,7 @@ export class Character {
     if (this.mode === 'fall') { if (this.skills.fall.phase !== 'rise') muscles.strands.relax(this.dt); this.skills.fall.tick(); this.input.jump = false; return; }
 
     this.#steer();
+    this.actions.tick();
     this.#decide();
     this.rest.tick();
     // Standing for seconds needs a more careful solver than walking: with 6 passes the soles creep outward until he has to take a step he never wanted.
@@ -114,7 +117,7 @@ export class Character {
     const up = v1.set(0, 1, 0).applyQuaternion(this.chest.q);
     // Only what he did NOT mean to do is trouble. In a bend he leans in on purpose, and it takes a moment until he moves the way the stick says.
     const { lean, bank } = this.posture, roll = -asin(clamp(up.dot(this.left), -1, 1)), over = bank * roll > 0 ? max(0, abs(roll) - abs(bank)) : abs(roll);
-    const tilt = sqrt(max(0, Math.acos(clamp(up.y, -1, 1)) ** 2 - roll * roll) + over * over) - abs(lean);
+    const tilt = sqrt(max(0, Math.acos(clamp(up.y, -1, 1)) ** 2 - roll * roll) + over * over) - abs(lean + this.actions.lean);
     const lag = this.vDes.dot(this.left) - balance.vel.dot(this.left), drift = max(0, abs(lag) - max(0, this.asked.dot(this.left) * sign(lag)));
     this.asked.multiplyScalar(this.gait.running ? exp(-dt / RUN.turnTime) : 0);
     const t = clamp(max(0, tilt - 0.12) * 0.9 + max(0, drift - 0.45) * 0.5, 0, 1);
@@ -124,7 +127,7 @@ export class Character {
     // past the point of no return → let go
     if (this.mode !== 'fall') {
       const low = this.mode === 'vault' || this.mode === 'jump' ? -1 : 0.42;
-      if (up.y < (this.mode === 'vault' ? 0.05 : cos(FALL.tilt + max(0, this.posture.lean - 0.3) * FALL.leaning)) || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
+      if (up.y < (this.mode === 'vault' ? 0.05 : cos(FALL.tilt + max(0, this.posture.lean + this.actions.lean - 0.3) * FALL.leaning)) || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
     }
   }
 
@@ -256,6 +259,7 @@ export class Character {
 
     if (this.mode === 'stand') {
       this.standTime += this.dt;
+      if (this.actions.stance) return;                      // an action has the legs. It lets go of them by itself when he loses his balance
       if (this.pivot.wants()) { if (!this.pivot.on) this.pivot.start(); }
       if (this.pivot.on) { if (!this.pivot.lost && this.crouch < 0.05) return; this.pivot.stop(); this.mode = 'walk'; gait.startStepping(); return; }
       if (this.time < 0.15) return;                       // let the soles settle on the floor first

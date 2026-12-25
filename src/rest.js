@@ -86,5 +86,5 @@ export class Rest {
   twist(L) { const out = wrap(yawOf(L.foot.q) - this.b.heading) * L.side; return max(out - S.out[1] * 1.15, -out, 0); }
 
   // Feet side by side like a soldier: after a moment, one easy step puts that right. Only one: he does not fidget.
-  get wantsStep() { return !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3; }
+  get wantsStep() { return !this.b.actions.on && !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3; }
 }

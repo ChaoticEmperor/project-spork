@@ -7,7 +7,7 @@ import { PARTS, GROUPS } from './config.js';
 
 const AXES = [3, 4, 5]; // RAPIER.JointAxis.AngX / AngY / AngZ
 const v3 = (a) => ({ x: a[0], y: a[1], z: a[2] });
-const _r = new Quaternion(), _w = new Vector3(), _x = new Vector3();
+const STILL = new Vector3(), _r = new Quaternion(), _w = new Vector3(), _x = new Vector3();
 const _a = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0, w: 1 };
 
 export class Rig {
@@ -136,11 +136,12 @@ export class Rig {
   }
 
   // Implicit spring toward a parent-relative orientation (used to make the spine one springy column).
-  holdRelative(part, rel, stiffness, damping) {
+  // spin: how fast that orientation is meant to change (rad/s, seen from the parent). Without it the damping brakes every turn he means to make
+  holdRelative(part, rel, stiffness, damping, spin = STILL) {
     const j = part.jointHandle, s = rel.w < 0 ? -2 : 2;
-    j.configureMotor(3, s * Math.asin(rel.x), 0, stiffness, damping);
-    j.configureMotor(4, s * Math.asin(rel.y), 0, stiffness, damping);
-    j.configureMotor(5, s * Math.asin(rel.z), 0, stiffness, damping);
+    j.configureMotor(3, s * Math.asin(rel.x), spin.x, stiffness, damping);
+    j.configureMotor(4, s * Math.asin(rel.y), spin.y, stiffness, damping);
+    j.configureMotor(5, s * Math.asin(rel.z), spin.z, stiffness, damping);
   }
 
   // Copy the physics state out of WASM once per step.

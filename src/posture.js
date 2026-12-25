@@ -56,14 +56,17 @@ export class Posture {
     const nodding = over.lean === undefined ? 0 : clamp((lean - was) / dt, -8, 8), turning = clamp((this.twist - wasTwist) / dt, -6, 6) + sneak * slope, turned = this.twist + sneak * moving * c, H = this.hips, B = over.hips === undefined && !b.crouch ? 0.85 : (1 + H) * 0.5;
 
     // tense up when in trouble or just after a landing
-    const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1));
+    const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1), b.actions.trunk ? 1 : 0);
     const kp = over.kp ?? lerp(G.trunkKp, max(G.trunkKp, 170), tense), kd = over.kd ?? lerp(G.trunkKd, max(G.trunkKd, 26), tense);
     const cap = over.cap ?? lerp(G.trunkCap, max(G.trunkCap, 120), tense);
     // (turned: about the spine itself, not about the vertical. Bent over, a turn about the vertical would throw head and shoulders from side to side)
+    // An action (actions.js) turns and leans the trunk on top of all this: place, speed and push, or the muscles brake it
+    const act = b.actions.trunk, plus = (t, at) => { const h = 1 - at, u = (p, q, n) => p[n][0] * h + q[n][0] * at; t.w.y += u(act.hips, act.chest, 'v') + u(act.hips, act.chest, 'a') / kd; t.w.addScaledVector(b.left, u(act.bow, act.lean, 'v') + u(act.bow, act.lean, 'a') / kd); };
     const set = (part, yaw, spin, share, roll, turn = 0, more = 0, spinR = 0) => {
-      const t = T[part.i];
+      const t = T[part.i], at = part === n.pelvis ? 0 : part === n.chest ? 1 : 0.5;
+      if (act) { yaw += lerp(act.hips.x[0], act.chest.x[0], at); more += lerp(act.bow.x[0], act.lean.x[0], at); }
       euler(t.q, b.heading + yaw, lean * share + more, roll); t.w.set(0, b.headingRate + spin, 0).addScaledVector(b.left, nodding * share).addScaledVector(b.fwd, spinR);
-      if (turn) { t.w.addScaledVector(v2.set(0, 1, 0).applyQuaternion(t.q), turning * turn); t.q.multiply(q1.setFromAxisAngle(UP, turned * turn)); } t.kp = kp; t.kd = kd; t.cap = cap;
+      if (turn) { t.w.addScaledVector(v2.set(0, 1, 0).applyQuaternion(t.q), turning * turn); t.q.multiply(q1.setFromAxisAngle(UP, turned * turn)); } if (act) plus(t, at); t.kp = kp; t.kd = kd; t.cap = cap;
     };
     // standing relaxed (r): hips and chest turn towards the foot behind, the back curves, the hip over the loaded leg is the higher one
     const { rest } = b, r = over.lean === undefined ? rest.k : 0, side = this.side += ((b.pivot.on ? 0 : -rest.front) - this.side) * 0.01, hip = 2 * r * STAND.hip * (rest.weight - 0.5) / STAND.lean[1], rock = r * STAND.hip * rest.rate / STAND.lean[1];
@@ -73,13 +76,13 @@ export class Posture {
     set(n.chest, yawC + this.ahead + r * side * STAND.turnChest + peek, spinC + early, 1, bank - hip * 0.35 + tip, 1, r * STAND.chest, spinT);
     if (r) { T[n.pelvis.i].w.addScaledVector(b.fwd, 2 * rock); T[n.abdomen.i].w.addScaledVector(b.fwd, 0.8 * rock); T[n.chest.i].w.addScaledVector(b.fwd, -0.7 * rock); }
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
-    b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
-    b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);
+    b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping, act ? b.actions.bend : undefined);
+    b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping, act ? b.actions.bend : undefined);
 
     // head: level, looking where we go (or aim)
     const h = T[n.head.i];
     let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * (over.head ?? lerp(G.headLean, CROUCH.head, b.crouch)), turn = clamp(off, -LOOK.head, LOOK.head), quick = LOOK.headSpeed;
-    const seen = abs(off) < 0.3 && !b.aim ? rest.gaze : null;                          // (in a turn the new way matters more)
+    const seen = abs(off) < 0.3 && !b.aim ? b.actions.sight ?? rest.gaze : null;                          // (in a turn the new way matters more)
     if (seen) { // turn the head toward whatever is interesting, as far as a neck goes
       const d = v1.copy(seen).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
       if (d.lengthSq() > 0.16 && abs(side) < 1.9) { quick = LOOK.gazeSpeed; turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
@@ -93,6 +96,7 @@ export class Posture {
       b.rig.moveTone(A.fore, 0, 1);              // the elbow's own damping at rest. Only #swingArm lets it move along: left at the speed of the last arm swing, it bent the elbow wrong for as long as he aimed
       if (over.arms?.(A, this)) continue;
       if (b.aim) this.#aimArm(A); else this.#swingArm(A);
+      b.actions.mix(A);
     }
   }
 
