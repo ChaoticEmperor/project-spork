@@ -92,7 +92,11 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
 
+Backwards, sideways, sneaking (`test/ways.mjs all 24 13000`): 0 falls in 120, drift 10 / 1 to 2 / 12 cm. Moving while he aims and changing direction at random every second or so: 7 falls in 192, against 3 before.
+
 ## Next
+- Aiming while the stick changes direction: he falls a little more often than before (see above). It happens after a turn from backwards to sideways, when his weight is 7 cm further over than planned and the next step has to go a metre out.
+- The sneak still takes short quick steps (25 cm, 134 a minute; the clip 70 cm, 49). Longer ones need the soles to balance him while one foot is in the air, as `pivot.js` does. A first try fell every time.
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
 - Stairs and broken ground still borrow a steady hand (`support.roughHand` 0.75; 0.55 fell 8 times in 24 going down stairs, against 2). Smooth ramps need only 0.2 (`slopeHand`).
 - `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.
