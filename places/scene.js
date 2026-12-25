@@ -198,7 +198,7 @@ export class Scene {
         this.root.add(mesh); this.batches.set(key, b = { mesh, all: [mesh], room, K }); }
       }
       b.list = list; for (const m of b.all) m.count = list.length;
-      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); });
+      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); }); this.real?.made(b);
       b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; for (const m of b.all) { m.computeBoundingSphere(); if (K.move) m.frustumCulled = false; } if (K.move) this.movers.push(b);
     }
     this.sorted = null; if (this.growing) this.#delays();

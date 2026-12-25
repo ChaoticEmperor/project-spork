@@ -11,7 +11,7 @@ import { SIZE, HALF, clamp, lerp, hypot, max, min } from './kit.js';
 import { Air } from './air.js';
 import { stuff, table, number, STUFF } from './stuff.js';
 import { leaves } from './leaves.js';
-import { tone } from './shape.js';
+import { tone, madeOf } from './shape.js';
 import { Corners } from './bake.js';
 import { Glow } from './glow.js';
 import * as shade from './shade.js';
@@ -27,7 +27,7 @@ export class Real {
   constructor(scene) {
     this.host = scene; this.view = scene.view; const R = this.renderer = this.view.renderer, S = scene.scene; const dot = () => { const t = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; };
     this.u = {
-      ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uLeaves: { value: null }, uCorners: { value: null }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
+      ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
       uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
     };
     // his own light: the same sun once more with nothing but its shadow
@@ -94,6 +94,12 @@ export class Real {
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !K.clear; if (K.clear) M.renderOrder = 2; const leafy = M.geometry === g.leaves; if (!K.clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !K.clear && K.stage !== 'paths' && K.stage !== 'small') M.layers.enable(MIRROR); }); return out;
   }
+  /** a box is wood here and stone there: so each stretched thing carries its own material */
+  made(b) {
+    this.dark = true;
+    const G = b.mesh.geometry; if (!G.attributes.position) return; let A = G.attributes.made; if (!A || A.count < b.room) { A = new THREE.InstancedBufferAttribute(new Float32Array(b.room).fill(-1), 1); G.setAttribute('made', A); }
+    if (b.K.unit && b.K.stage !== 'light') { b.list.forEach((o, i) => { A.array[i] = madeOf(o, b.K, this.look); }); A.needsUpdate = true; }
+  }
   tone(o, K, out) {
     const T = K.real?.tints, i = T && o.colour ? (K.tints ?? []).indexOf(o.colour) : -1; if (i >= 0) out.set(T[i % T.length]); else if (o.colour) { if (K.real?.pure || K.stage === 'light') out.set(o.colour); else tone(o.colour, { ...this.look.colours, ...K.real?.colours }, out); } else out.set('#fff');
     return out.multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.86 + 0.28 * o.dice);
@@ -124,9 +130,18 @@ export class Real {
     const P = walking ? this.view.people[0] : null, B = u.uBody.value; if (P) { let i = 0; for (const [part, g] of P.limbs) if (/^foot|^pelvis/.test(part.name)) { v.copy(g.position); if (part.name === 'pelvis') B[2].set(v.x, v.y - 0.1, v.z, 0.26); else B[i++].set(v.x, v.y, v.z, 0.12); } if (!P.sunny) { P.sunny = true; for (const p of this.view.people) for (const o of [...p.limbs.values(), ...p.smooth]) o.traverse((m) => { for (const t of [m.material].flat()) if (t?.isMeshStandardMaterial) shade.person(t); }); } } else for (const b of B) b.y = -99;
     if (this.grass) { const U = this.uniforms(this.grass.material), over = !walking && H.view.camera.position.distanceTo(F) > 14, s = over ? SIZE * 1.05 / this.side : 0.15; if (U) { U.uStep.value = s; U.uSide.value = this.side; U.uTall.value = this.tall * (over ? 1.25 : 1); U.uGrow.value = H.growing ? this.growth ?? 0 : 1; if (over) U.uMid.value.set(0, 0); else { v.set(F.x - camera.position.x, 0, F.z - camera.position.z).normalize(); U.uMid.value.set(F.x + v.x * 2.6, F.z + v.z * 2.6); } } }
     if (this.stale) { this.stale = false; this.quiet(() => this.corners.make(H.scene, !this.place.world.ground, R.plain)); }
+    if (this.dark && !H.growing) { this.dark = false; this.#spill(); }
     if (this.mirror) this.#mirror(camera);
   }
   uniforms(m) { return (m.own ??= m.userData.u); }
+  // how much light the shining things throw on every spot of the ground: 48 × 48 dots, worked out on the processor when the place is made (one lamp more costs 2304 small sums)
+  #spill() {
+    const n = 48, E = new Float32Array(n * n * 3), S = (this.look.air?.spill ?? 6) * this.u.uLamp.value, m = new THREE.Matrix4(); let any = 0;
+    for (const b of this.host.batches.values()) { const L = b.list.length && this.host.shape(b.list[0].kind)[b.list[0].v].real.lamps; if (!L?.length || b.K.real?.spill === false) continue; for (const o of b.list) { this.host.matrix(o, m); const t = this.tone(o, b.K, c); for (const l of L) {
+      v.set(l.x, l.y, l.z).applyMatrix4(m); if (Math.abs(v.x) > 24 || Math.abs(v.z) > 24) continue; const k = b.K.unit ? o.s[0] * o.s[1] + o.s[1] * o.s[2] : o.size ** 2, g = this.place.height(clamp(v.x, -HALF, HALF), clamp(v.z, -HALF, HALF)), up = max(0.4, min(v.y - g, 6)), r = l.light[0] * (l.tint ? t.r : 1) * k * S / 4, gr = l.light[1] * (l.tint ? t.g : 1) * k * S / 4, bl = l.light[2] * (l.tint ? t.b : 1) * k * S / 4; any += gr;
+      for (let z = 0, i = 0; z < n; z++) { const dz = (z + 0.5) / n * 34 - 17 - v.z; for (let x = 0; x < n; x++, i += 3) { const dx = (x + 0.5) / n * 34 - 17 - v.x, q = dx * dx + dz * dz + up * up, w = up / (q * Math.sqrt(q) + 0.6); E[i] += r * w; E[i + 1] += gr * w; E[i + 2] += bl * w; } } } } }
+    const D = new Uint16Array(n * n * 4); if (any) for (let i = 0; i < n * n; i++) for (let k = 0; k < 3; k++) D[i * 4 + k] = half(min(E[i * 3 + k], 60)); const t = this.u.uSpill.value; if (t.image.width === n) { t.image.data.set(D); t.needsUpdate = true; } else { t.dispose(); const T = this.u.uSpill.value = new THREE.DataTexture(D, n, n, THREE.RGBAFormat, THREE.HalfFloatType); T.minFilter = T.magFilter = THREE.LinearFilter; T.needsUpdate = true; }
+  }
   // the street upside down, seen by the same eye: a small picture that the wet ground looks into
   #mirror(camera) {
     const R = this.renderer, H = this.host, s = R.getDrawingBufferSize(this.u.uScreen.value), w = Math.round(s.x * this.level.mirror), h = Math.round(s.y * this.level.mirror), T = this.mirror; if (T.width !== w || T.height !== h) T.setSize(w, h);

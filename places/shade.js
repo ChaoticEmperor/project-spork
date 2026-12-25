@@ -53,7 +53,7 @@ const WIND = /* glsl */`
 // what every fragment shader of the new look knows
 const SHARED = /* glsl */`
   precision highp sampler2DArray;
-  uniform sampler2DArray uColour, uRelief; uniform vec4 uA[${N}], uB[${N}], uC[${N}]; uniform sampler2D uCorners; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
+  uniform sampler2DArray uColour, uRelief; uniform vec4 uA[${N}], uB[${N}], uC[${N}]; uniform sampler2D uCorners, uSpill; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
   varying vec3 vW; varying float vBase; ${SKY}
   // how much of the sky a spot still sees: corners and the foot of things (bake.js), and right under him
   float corners(vec3 w, vec3 n) {
@@ -63,6 +63,8 @@ const SHARED = /* glsl */`
   }
   // which way the picture runs on this surface, from how it moves across the screen
   mat2x3 along(vec3 n, vec2 uv) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 a = dFdx(uv), b = dFdy(uv); vec3 x = cross(q1, n), y = cross(n, q0), T = x * a.x + y * b.x, B = x * a.y + y * b.y; float k = max(dot(T, T), dot(B, B)); k = k > 0.0 ? inversesqrt(k) : 0.0; return mat2x3(T * k, B * k); }
+  // light that all the lamps, windows and lanterns throw around, gathered once on a map of the place (real.js). It fades with height
+  vec3 spill(vec3 w, vec3 n) { vec4 s = texture2D(uSpill, w.xz / 34.0 + 0.5); if (max(abs(w.x), abs(w.z)) > 17.0) s = vec4(0.0); return s.rgb * (0.72 + 0.28 * n.y) / (1.0 + 0.045 * w.y * w.y); }
   float noise3(vec2 p) { return texture(uColour, vec3(p, 18.0)).r * 2.5 - 1.0; }
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
@@ -72,7 +74,7 @@ const HOLE = /* glsl */`
   #ifdef HOLE
   if (-vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
   #endif`;
-const occlude = (more = '') => `#include <lights_fragment_maps>\n reflectedLight.indirectDiffuse *= seen; float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance *= dull; ${more}`;
+const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); irradiance += around; irradiance *= seen; iblIrradiance *= seen; float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
   mat.defines = { ...mat.defines, ...defines };
@@ -89,9 +91,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
-      attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie;`],
+      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie;`],
     ['#include <begin_vertex>', `#include <begin_vertex>
-      float sway = fx.z; vStuff = int(kind.x + 0.5); vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
+      float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? made : kind.x) + 0.5); vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
       vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
       #endif
@@ -135,7 +137,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       if (vEdge.z > 0.0) tilt += sign(vEdge.xy) * smoothstep(vec2(bev), vec2(0.0), toEdge) * 0.8;                                                                                                // rounded edges, without a single extra triangle
       normal = normalize(normal + TB * tilt);`],
     ['#include <normal_fragment_maps>', `float seen = vShade * rel.a * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);`],
-    ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp;
+    ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
       #ifdef CUT
       if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.01); totalEmissiveRadiance = vec3(0.012, 0.01, 0.011); roughnessFactor = 1.0; seen = 0.2; }
@@ -252,7 +254,7 @@ export function water(u, w, own) {
       vec3 ripple(vec2 p) { vec4 a = texture(uRelief, vec3(p, 17.0)); return vec3(a.xy * 2.0 - 1.0, a.b); }`],
     ['#include <clipping_planes_fragment>', `
       float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05;
-      vec3 r1 = ripple(vW.xz * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple(vW.xz * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 tilt = (r1.xy * 0.6 + r2.xy * 0.5 + r3.xy * 0.8) * uWater.x / (1.0 + far * 0.03) * smoothstep(0.0, 0.12, depth + 0.03);
+      vec3 r1 = ripple(vW.xz * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple(vW.xz * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * noise3(vW.xz * 0.011 + t * 0.02)) * smoothstep(0.0, 0.12, depth + 0.03);
       vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * uWater.z)); float murk = 1.0 - exp(-depth * uWater.y);
       // foam: where it runs out on the shore, a line that comes and goes, torn by noise
       float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam, 0.0, 1.0);

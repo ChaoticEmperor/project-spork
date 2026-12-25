@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { BufferGeometry, BufferAttribute, Float32BufferAttribute, BoxGeometry, CylinderGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3, Euler, Color } from 'three';
 import { dice, C, clamp } from './kit.js';
-import { number, STUFF } from './stuff.js';
+import { number, STUFF, NAMES } from './stuff.js';
 import { LEAF } from './leaves.js';
 
 const v = new Vector3(), n = new Vector3(), q = new Quaternion(), m = new Matrix4(), e = new Euler(), c = new Color(), one = new Vector3(1, 1, 1), { abs, min, max, hypot, sin, cos, sqrt, atan2, PI, round } = Math;
@@ -22,14 +22,17 @@ const AXES = [[2, 1], [2, 1], [0, 2], [0, 2], [0, 1], [0, 1]];       // which tw
 const tube = (r1, r0, h, k) => { const key = `${r1},${r0},${h},${k}`; if (!tubes.has(key)) { if (tubes.size > 600) tubes.clear(); tubes.set(key, flat(new CylinderGeometry(r1, r0, h, k))); } return tubes.get(key); };
 
 // ── colours. Screens show pure colours that nothing outside has: paint is duller, and white reflects four fifths of the light ─────
-const HUES = { [C.bark]: '#6a5646', [C.wood]: '#9c7d5c', [C.moss]: '#5b6b34', [C.leaf]: '#74883f', [C.pine]: '#33503a', [C.stone]: '#8d8880', [C.slate]: '#5b6068', [C.earth]: '#a08a68', [C.sand]: '#cdb48c', [C.brick]: '#8e4a35', [C.clay]: '#a86e4e' };
-const MADE = { [C.bark]: 'bark', [C.wood]: 'wood', [C.moss]: 'moss', [C.leaf]: 'moss', [C.pine]: 'moss', [C.stone]: 'rock', [C.slate]: 'concrete', [C.earth]: 'soil', [C.sand]: 'plaster', [C.brick]: 'brick', [C.clay]: 'roof' };
+const HUES = { [C.bark]: '#6a5646', [C.wood]: '#9c7d5c', [C.moss]: '#5b6b34', [C.leaf]: '#74883f', [C.pine]: '#33503a', [C.stone]: '#8d8880', [C.slate]: '#5b6068', [C.earth]: '#a08a68', [C.sand]: '#cdb48c', [C.brick]: '#8e4a35', [C.clay]: '#a86e4e', [C.mustard]: '#b58c3e', [C.coral]: '#a5452f', [C.teal]: '#2b5a60', [C.aqua]: '#6a9aa0', [C.deep]: '#3b737c' };
+const MADE = { [C.bark]: 'bark', [C.wood]: 'wood', [C.moss]: 'moss', [C.leaf]: 'moss', [C.pine]: 'moss', [C.stone]: 'rock', [C.slate]: 'concrete', [C.earth]: 'soil', [C.sand]: 'plaster', [C.brick]: 'brick', [C.clay]: 'roof', [C.mustard]: 'painted', [C.coral]: 'painted', [C.teal]: 'painted', [C.aqua]: 'painted', [C.deep]: 'painted', [C.cream]: 'painted', [C.ink]: 'metal' };
 const hsl = {};
 /** a colour as the new look shows it → Color. `own`: the place's list { old: new } */
 export function tone(hex, own, out = c) {
   const swap = own?.[hex] ?? HUES[hex]; out.set(swap ?? hex); if (swap) return out;
   out.getHSL(hsl); const L = 0.2126 * out.r + 0.7152 * out.g + 0.0722 * out.b; out.setHSL(hsl.h, hsl.s * 0.8, hsl.l); const k = L > 0.66 ? 0.66 / L : 1; return out.multiplyScalar(k * 0.92);
 }
+
+/** what one stretched thing (box, post, wall …) is made of: its own `stuff`, else by its colour */
+export const madeOf = (o, K, look) => { const s = K.real?.stuff, i = NAMES.indexOf(o.stuff ?? look.stuff?.[o.colour] ?? (typeof s === 'string' ? s : s?.tint) ?? MADE[o.colour] ?? 'plain'); return i < 0 ? 0 : i; };
 
 export class Shape {
   /** o: { stuff: name or { colour: name }, colours: { old: new }, unit } */
@@ -55,6 +58,7 @@ export class Shape {
     const edge = cos(angle); for (let i = 0; i < P.length; i += 3) { const f = F[(i / 9) | 0]; let x = 0, y = 0, z = 0; for (const j of at.get(key(i))) { const g = F[j]; if ((f[0] * g[0] + f[1] * g[1] + f[2] * g[2]) / (f[3] * g[3]) > edge) { x += g[0]; y += g[1]; z += g[2]; } } const l = hypot(x, y, z) || 1; N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l; } return N;
   }
   box(w, h, d, colour, o = {}) {
+    if (o.glow >= 0.9 && max(w, h, d) < 0.2 && !o.stuff) return this.ball((w + h + d) / 6, colour, { ...o, at: [o.at?.[0] ?? 0, (o.at?.[1] ?? 0) + h / 2, o.at?.[2] ?? 0] });      // small shining cubes are light bulbs
     const t = o.top ?? [1, 1], P = new Float32Array(BOX.p.length), T = [], K = this.o.unit ? [] : null, s = [w, h, d]; for (let i = 0; i < P.length; i += 3) { const up = BOX.p[i + 1] > 0; P[i] = BOX.p[i] * w * (up ? t[0] : 1); P[i + 1] = BOX.p[i + 1] * h; P[i + 2] = BOX.p[i + 2] * d * (up ? t[1] : 1); const [a, b] = AXES[(i / 18) | 0]; T.push(P[i + a], P[i + b], s[a] / 2, s[b] / 2); if (K) K.push(100 + a + 3 * b); }
     return this.#add(this.body, colour, o, P, o.top ? this.#smooth(P, 0.1) : BOX.n, T, K, h / 2);
   }
@@ -110,12 +114,20 @@ export class Shape {
     if (!S.p.length) return null; const g = new BufferGeometry(), byte = (a, size) => new BufferAttribute(Uint8Array.from(a, (x) => round(clamp(x) * 255)), size, true), I = new Int8Array(S.n.length / 3 * 4); for (let i = 0, j = 0; i < S.n.length; i += 3, j += 4) { I[j] = round(S.n[i] * 127); I[j + 1] = round(S.n[i + 1] * 127); I[j + 2] = round(S.n[i + 2] * 127); }
     g.setAttribute('position', new Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new BufferAttribute(I, 4, true)); g.setAttribute('col', byte(S.c, 4)); g.setAttribute('fx', new Float32BufferAttribute(S.f, 4)); g.setAttribute('tex', new Float32BufferAttribute(S.t, 4)); g.setAttribute('kind', new Float32BufferAttribute(S.k, 3)); return g;
   }
+  /** where light comes from: shining faces gathered into a few lamps → [{ x, y, z, light: [r, g, b] × square metres, tint }] */
+  lamps() {
+    const { p, c: C, f } = this.body, L = new Map(); for (let i = 0; i < p.length; i += 9) {
+      const j = i / 9 * 12, g = f[j]; if (g < 0.3) continue; const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2], a = hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 * g * g, key = `${round(p[i] / 1.7)},${round(p[i + 1] / 1.7)},${round(p[i + 2] / 1.7)},${f[j + 1]}`;
+      if (!L.has(key)) L.set(key, { x: 0, y: 0, z: 0, a: 0, light: [0, 0, 0], tint: f[j + 1] > 0.5 }); const l = L.get(key); l.a += a; l.x += p[i] * a; l.y += p[i + 1] * a; l.z += p[i + 2] * a; for (let k = 0; k < 3; k++) l.light[k] += C[j + k] ** 2.2 * a;
+    }
+    return [...L.values()].map((l) => ({ x: l.x / l.a, y: l.y / l.a, z: l.z / l.a, light: l.light, tint: l.tint }));
+  }
   geometry() { return { body: this.#geometry(this.body), leaves: this.#geometry(this.green) }; }
 }
 /** the seen shapes of one kind → [{ body, leaves, far: { body, leaves } | null }], one per variant. look: the place's `real` */
 export function makeReal(K, look = {}) {
   const R = K.real ?? {}, make = R.make ?? K.make, o = { unit: K.unit, top: R.top, colours: { ...look.colours, ...R.colours }, stuff: typeof R.stuff === 'string' ? R.stuff : { ...look.stuff, ...R.stuff } };
-  const one = (i, far) => { const d = dice(1, K.name, i), b = new Shape(d, o); make(b, d, i, far); return b.geometry(); };
+  const one = (i, far) => { const d = dice(1, K.name, i), b = new Shape(d, o); make(b, d, i, far); return { ...b.geometry(), lamps: far ? null : b.lamps() }; };
   return Array.from({ length: K.variants ?? 1 }, (_, i) => ({ ...one(i, false), far: R.far ? one(i, true) : null }));
 }
 export { STUFF };
