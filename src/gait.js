@@ -232,8 +232,8 @@ export class Gait {
     const { G, b } = this, v = max(1, b.balance.vel.dot(b.fwd)), gone = v1.copy(b.balance.com).sub(L.ankle).dot(b.fwd), a = this.boost;
     const t = max(0.05, G.pushReach - gone) * 2 / (v + sqrt(v * v + 2 * a * max(0.05, G.pushReach - gone)));
     if (this.halt > 0) { // braking: gone before the body is far past it
-      // (Dropped onto this foot from high up? His knees give way deep, and lifting it early would leave him sitting in the air. So it stands until he has caught himself)
-      const deep = clamp((this.now.h - b.pelvisY - b.pelvis.v.y * G.stopDeep[0] - G.stopDeep[1]) / G.stopDeep[2], 0, 1);
+      // (Dropped onto this foot from high up? His knees give way deep, and lifting it early would leave him sitting in the air. So it stands until he has caught himself. Not when he also throws himself round: there the next foot has to come at once)
+      const deep = clamp((this.now.h - b.pelvisY - b.pelvis.v.y * G.stopDeep[0] - G.stopDeep[1]) / G.stopDeep[2], 0, 1) * clamp(1.5 - abs(this.side), 0, 1);
       const d = max(0.05, G.stopReach + G.stopStay * deep - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
       this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
     }
@@ -352,6 +352,11 @@ export class Gait {
       if (L.state !== 'swing') {
         const O = legs[1 - L.i];
         if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
+        // Running, he touched down but the foot is off the floor again at once? It only brushed it. Take the landing back: the foot goes on reaching for the floor, or he waits for the push of a leg that hangs in the air
+        if (this.running && L.state === 'stance' && L.air > RUN.brushed && ph < now.duty * 0.5 && O.state === 'swing' && !this.leap && !(b.rough > 0)) {
+          L.state = 'swing'; L.phase = 1 - 1e-4; L.s = L.was = 1; L.late = dt; this.phase = frac(L.phase + (L.i ? 0.5 : 0)); O.phase = frac(this.phase + (O.i ? 0.5 : 0));
+          L.path.p.copy(L.ankle); L.path.v.copy(L.foot.v); L.path.a.set(0, 0, 0); continue;
+        }
         if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
