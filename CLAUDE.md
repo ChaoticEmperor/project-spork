@@ -52,6 +52,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Arms: tell the muscles place, speed AND how hard to speed up (`RUN.armSoft`), but only at a run. In a walk the same thing made him fall while turning on the spot (10 of 24).
 - Speed that swings slowly up and down for ever: the learned shift (`learnTrim`) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
 - One leg swinging high and the other low is a limp: a yes/no choice per step (`foldSway`) that a little sway can flip.
+- The look score measures against real people, the comparison page against a stylised clip. They disagree on the run: the clip bends the swinging knee to 150°, people to about 120°. Say which one you follow.
 
 ## State (25 December 2026)
 Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 29 of 29. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
