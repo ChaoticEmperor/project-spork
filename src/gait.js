@@ -402,7 +402,7 @@ export class Gait {
       const e = err.dot(b.fwd), v = b.vDes.dot(b.fwd), steady = abs(b.speed - this.asked) < G.steady;   // half-way through speeding up or slowing down, being off is no mistake
       if (this.running) {
         if (b.speed < this.asked - G.steady) this.trim = 0;                       // slowing down: forget the shift that kept him fast, or he trips over it
-        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + this.now.learn * e, -0.12, 0.12);
+        else if (steady && e > -G.trimWithin) this.trim = clamp(this.trim + this.now.learn * e * (e < 0 && this.trim > 0 ? G.unlearn : 1), -0.12, this.legs[0].did || this.legs[1].did ? G.foldTrim : 0.12);
       } else if (v > 0.4) { if (steady) this.gain = clamp(this.gain + G.learn * e / v, -0.3, G.gainMax); }   // moving: scale the command…
       else bias.z = clamp(bias.z + G.learn * e, -0.2, 0.2);                            // …on the spot: shift it
       this.sum.set(0, 0, 0); this.count = 0; this.asked = b.speed;

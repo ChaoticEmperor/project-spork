@@ -165,6 +165,7 @@ export const RUN = {
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   half: 0.477, brake: 0.068,                      // touch-down point: ahead by half the stance travel + k·(speed error)
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
+  unlearn: 2, foldTrim: 0.08,                   // he unlearns this many times faster when he is too fast, and with the big swing the shift may be at most this (m). Set off in a turn with more, and he runs away from his own feet
   trimWithin: 0.7,                              // …plus a shift learned step by step (`learn` in the table), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
