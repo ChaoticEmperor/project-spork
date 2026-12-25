@@ -34,7 +34,7 @@ export function run(sim, seconds, { onTick, record = 0 } = {}) {
   }
 }
 // frozen = the numbers broke (NaN) and Rapier switched the body off. He then stands still for ever, which must never count as "did not fall"
-export const frozen = (sim) => !sim.brain.pelvis.body.isEnabled() || !Number.isFinite(sim.brain.pelvis.p.y + sim.brain.pelvis.torque.x);
+export const frozen = (sim) => sim.brain.rig.parts.some((p) => !Number.isFinite(p.p.x + p.p.y + p.p.z + p.torque.x + p.torque.y + p.torque.z) || !p.body.isEnabled());
 export const fallen = (sim) => sim.brain.mode === 'fall' || frozen(sim);
 export function saveFilm(sim, file, frames = sim.frames, boxes = sim.boxes) {
   writeFileSync(file, JSON.stringify({ names: sim.rig.parts.map((p) => p.name), half: sim.rig.parts.map((p) => p.half), frames, boxes: boxes.map((b) => ({ p: b.p, s: b.s, q: [Math.sin((b.rx ?? 0) / 2), 0, 0, Math.cos((b.rx ?? 0) / 2)] })) }));

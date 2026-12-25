@@ -6,6 +6,10 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `npm start` serves the game on http://localhost:8080 (no build step)
 - `npm test` fixed flat-ground scenarios · `npm run yard` bots that play every station (`N=8`, `ROUGH=0.5`, `SUP=0` as env)
 - `node test/compare.mjs run|walk <situations|all> <seeds> '{}' '{"RUN.tilt":1}'` success rate for settings side by side
+- `node test/gate.mjs [old] [new]` **the merge check**: both versions play the same seeds, one verdict. Exit code 0 yes, 1 no, 2 broken, 3 = `--quick` saw nothing bad, which is no yes. Default: HEAD against the files on disk. `--quick` for a first look (it misses more than half of the medium-sized mistakes), `--film` for strips in `out/gate/`, `--cost=0.3` allowed extra % of a core, `FROM=` first seed
+- `node test/gate-odds.mjs [--quick]` how often the gate itself is wrong, worked out from the last gate. Run it after changing a rule or a number of runs in the gate
+- `node test/golden.mjs [old] [new]` fingerprint of 16 scenes. Use it for a clean-up that must not change the motion
+- `node test/stick.mjs [name|gate|all] <runs> <first seed>` hard stick play · `node test/sprint.mjs` long sprints · `node test/obstacles.mjs [station|all] <runs>` every obstacle, and how much the steady hand did
 - `node test/look.mjs all 4 '{}' '{"RUN.tilt":1}'` how human he moves, 0 = a person, 100 = hopeless (`look.mjs film <scene> <seed> <from> <seconds> <frames>` draws it)
 - `node test/replay.mjs run 4 901 2.8 1.2 30 10 side` film strip of one run → `out/film.png` (needs Python with cairocffi)
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
@@ -16,8 +20,9 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 ## Rules
 - Never set the position or velocity of a body part during play. The only outside force is `src/support.js`, and the HUD shows it.
 - Torques are always applied in pairs, + on the child and − on the parent.
-- Never judge by falls alone: a safe squat falls least. Check the look score and a film strip as well, and run the whole of `npm test` after every merge.
+- Never judge by falls alone: a safe squat falls least. Check the look score and a film strip as well, and run the whole of `npm test` after every merge. Nothing is merged unless `test/gate.mjs` says yes.
 - Balance is chaotic. Judge a change by success rate over 12 or more seeds, never by one run, and confirm on other seeds (`FROM=921`).
+- Seeds: tune on 1 to 899. Work package N of the skeleton plan confirms on 10000 + 100 × N (`FROM=`). 20000 and up belong to the gate: never tune on them.
 - Look for the cause before turning a knob. Nearly every big gain so far was a logic bug found on a film strip.
 - Numbers belong in `src/config.js` with a comment. Comments are written for a hobby game developer, in plain words.
 - He must play well on a phone: touch controls, about 5% to 10% of a desktop core per character.
@@ -36,6 +41,8 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - To speed up, land the foot further back with short quick steps, and bring the toes up early, or they catch the floor.
 - Shoved over the standing foot: cross over at once. A short step beside it first is what made him fall at the bags.
 - A number that divides by zero (NaN) freezes him for good and looks like "did not fall". `fallen()` in `test/harness.mjs` counts it as a fall. Settings that only WALK or only RUN has must be read from that table, not from `G`.
+- A push only counts when a hand touches his chest. Standing close, the hands meet his hips and arms first: a push spent there does not tip him over. He also gives way faster than soft arms can follow, so step in, aim behind his chest and use stiff arms (`SHOVE` in `src/config.js`).
+- With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why whatever looks worse plays again on fresh seeds before it counts.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 - A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
 - Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
@@ -43,7 +50,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
 
 ## State (25 December 2026)
-Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 29 of 29. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
+Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 33 of 33. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Hard stick play is much weaker (gate seeds, 60 runs each): zigzag at a run 14 falls, zigzag at a walk 14, circle of 2.5 s 7, jump while turning 6. Obstacles: 79 of 780 tries end in a fall or stuck, worst the ramp at a walk and the stairs at full stick, with the steady hand on 71% of the time at 12% of his weight. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.

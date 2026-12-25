@@ -7,7 +7,7 @@ for (let k = 0; k < (from ? 1 : 8); k++) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.5, 200).setTranslation(0, -0.5, 0).setFriction(1).setCollisionGroups(GROUPS.world)); world.step();
   const b = new Character(RAPIER, world, new Vector3(0, 0.002, 0), 0), P = new Partner(RAPIER, world, [0.05 * (k % 3), 0, 3], Math.PI); let shoved = 0, me = 0, him = 0, frames = [], last = -1, modes = new Set();
   for (let i = 0; i < 9 * 240; i++) { const t = b.time, d = P.body.pelvis.p.z - b.pelvis.p.z;
-    b.input.move.set(0, 0, what === 'run' ? (t > 0.3 && t < 2.2 ? 3.3 : 0) : t > 0.4 && !shoved ? 1.1 : 0); if (what === 'shove' && !shoved && b.skills.shove.canReach(P.body) && d < 0.95) { shoved = t; b.skills.shove.start(P.body); }
+    b.input.move.set(0, 0, what === 'run' ? (t > 0.3 && t < 2.2 ? 3.3 : 0) : t > 0.4 && !shoved ? 1.1 : 0); if (what === 'shove' && !shoved && b.skills.shove.canReach(P.body)) { shoved = t; b.skills.shove.start(P.body); }
     b.tick(); P.tick(b); world.step(); if (b.mode === 'fall') me = 1; if (P.body.mode === 'fall') him = 1; b.events.length = P.body.events.length = 0;
     if (from && t > +from && t < +from + +dur && t - last > dur / n) { last = t; const s = snapshot({ brain: b, rig: b.rig }), q = snapshot({ brain: P.body, rig: P.body.rig }); s.parts.push(...q.parts); frames.push(s); } }
   res.push(`${shoved ? 'shoved@' + shoved.toFixed(1) : ''} me ${me ? 'FELL' : 'up'} him ${him ? 'FELL' : 'stayed up'} his end ${P.body.mode} ${P.body.pelvis.p.clone().sub(P.home).setY(0).length().toFixed(2)} m from home`);

@@ -8,7 +8,9 @@
     "start": "node web/serve.mjs",
     "test": "node test/suite.mjs all",
     "yard": "node test/level.mjs",
-    "compare": "node test/compare.mjs"
+    "compare": "node test/compare.mjs",
+    "golden": "node test/golden.mjs",
+    "gate": "node test/gate.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
