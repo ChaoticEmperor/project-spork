@@ -232,8 +232,10 @@ export class Gait {
     const { G, b } = this, v = max(1, b.balance.vel.dot(b.fwd)), gone = v1.copy(b.balance.com).sub(L.ankle).dot(b.fwd), a = this.boost;
     const t = max(0.05, G.pushReach - gone) * 2 / (v + sqrt(v * v + 2 * a * max(0.05, G.pushReach - gone)));
     if (this.halt > 0) { // braking: gone before the body is far past it
-      const d = max(0.05, G.stopReach - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
-      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1), min(1, this.halt)); return;
+      // (Dropped onto this foot from high up? His knees give way deep, and lifting it early would leave him sitting in the air. So it stands until he has caught himself)
+      const deep = clamp((this.now.h - b.pelvisY - b.pelvis.v.y * G.stopDeep[0] - G.stopDeep[1]) / G.stopDeep[2], 0, 1);
+      const d = max(0.05, G.stopReach + G.stopStay * deep - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
+      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
     this.quick = lerp(1, clamp(t / this.nominal, G.pushQuick, 1), min(1, a));
@@ -886,7 +888,7 @@ export class Gait {
     if (folds) this.#foldRun(L, tr, Tsw, T);
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
     // Toes caught on the floor on the way? Then pull the foot up and turn the toes up at once, however far the step is, or he drags it behind him and falls over it
-    L.caught = !this.running && !rough && L.touch && L.s > 0.12 && this.#toesFirst(L) > G.foldCaught ? 0.1 : max(0, L.caught - dt);
+    L.caught = (!this.running || this.halt > 0) && !rough && L.touch && L.s > 0.12 && this.#toesFirst(L) > WALK.foldCaught ? 0.1 : max(0, L.caught - dt);
     // Sliding on out of a run, sideways out of a turn, or backwards after a shove? Then this step has to catch him: no time to fold the knee first
     // The knee folds less and less the more he slides, so that two steps after each other never look like two different walks. A turn always slides a little: that part does not count
     const slip = max(b.balance.vel.dot(b.fwd) - min(b.vDes.dot(b.fwd), b.wanted), min(0, b.vDes.dot(b.fwd)) - b.balance.vel.dot(b.fwd), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) - G.foldTurn * abs(b.headingRate) * b.speed);
