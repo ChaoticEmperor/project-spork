@@ -187,7 +187,7 @@ export const RUN = {
     { v: 5.6, step: 0.45, duty: 0.22, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.87, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
-  sinkEven: 0.3, riseEven: 0.2, riseMost: 0.08, narrowEven: 0.2, evenOnly: 1, noSlack: 0, tipLearn: 0.3, tipMost: 0.4, tipFree: 0, legAhead: 1, leaveSoon: 0.7, pushPeak: 3.4, wave: [0.25, 0.45],
+  sinkEven: 0.3, riseEven: 0.2, riseMost: 0.08, narrowEven: 0.2, evenOnly: 1, quickLow: [0.06, 0.05], quickWall: [2, 0.8], landReach: 0.03, noSlack: 0, tipLearn: 0.3, tipMost: 0.4, tipFree: 0, legAhead: 1, leaveSoon: 0.7, pushPeak: 3.4, wave: [0.25, 0.45],
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   landLower: 0.12, landFast: 3.8,               // left the ground lower than planned, a sprinter counts on landing at most this much lower (m). Only above this speed (m/s): slower he has time to come up again, and has to, or he meets the next wall too low
