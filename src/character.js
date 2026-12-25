@@ -21,7 +21,7 @@ import { Posture } from './posture.js';
 import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
-import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, sqrt, atan2, UP } from './util.js';
+import { clamp, lerp, smooth, wrap, yawOf, min, max, abs, exp, sin, cos, sqrt, sign, asin, atan2, UP } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3();
 
@@ -51,6 +51,7 @@ export class Character {
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
     this.over = {};                      // pose overrides from the active skill
+    this.asked = new Vector3();          // running: how much of the last change of the stick he may still be busy with (m/s)
     this.gaze = null;                    // something to look at (world position)
     this.ahead = { edge: 0, slope: 0 }; this.look = 0; this.rough = 0; this.stepped = 0; // what the ground ahead looks like
 
@@ -109,8 +110,11 @@ export class Character {
     balance.updateSupport(gait.supportPoints());
 
     const up = v1.set(0, 1, 0).applyQuaternion(this.chest.q);
-    const tilt = Math.acos(clamp(up.y, -1, 1)) - abs(this.posture.lean);
-    const drift = abs(balance.vel.dot(this.left) - this.vDes.dot(this.left));
+    // Only what he did NOT mean to do is trouble. In a bend he leans in on purpose, and it takes a moment until he moves the way the stick says.
+    const { lean, bank } = this.posture, roll = -asin(clamp(up.dot(this.left), -1, 1)), over = bank * roll > 0 ? max(0, abs(roll) - abs(bank)) : abs(roll);
+    const tilt = sqrt(max(0, Math.acos(clamp(up.y, -1, 1)) ** 2 - roll * roll) + over * over) - abs(lean);
+    const lag = this.vDes.dot(this.left) - balance.vel.dot(this.left), drift = max(0, abs(lag) - max(0, this.asked.dot(this.left) * sign(lag)));
+    this.asked.multiplyScalar(this.gait.running ? exp(-dt / RUN.turnTime) : 0);
     const t = clamp(max(0, tilt - 0.12) * 0.9 + max(0, drift - 0.45) * 0.5, 0, 1);
     this.alert = max(0, this.alert - dt);
     this.trouble += (t - this.trouble) * (1 - exp(-dt * (t > this.trouble ? 10 : 3)));
@@ -195,11 +199,14 @@ export class Character {
     if (abs(this.vDes.length() - this.speed) > 0.01) this.vDes.copy(this.fwd).multiplyScalar(this.speed);      // a vault or a fall has set a new speed: start from there
     const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
     if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
+    this.asked.add(v2.copy(goal).sub(this.vGoal));
+    const early = wish < RUN.stopBelow && !this.braking && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
+    if (early) { goal.copy(this.vDes); wish = this.speed; }                                                               // a foot is just coming down: finish this step, then brake
     const d = v2.copy(goal).sub(this.vDes), far = d.length();
     this.wish = wish;
     const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
     const stop = wish < RUN.stopBelow, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
-    const most = min((along < 0 ? (stop || back ? RUN.stopAcc : RUN.slowAcc) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
+    const most = min((along < 0 ? (stop || back ? RUN.stopAcc : RUN.cutSlow) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
     this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;
@@ -255,6 +262,7 @@ export class Character {
   // after the rig has been put back on its feet by hand
   revive(heading = 0) {
     this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
+    this.asked.set(0, 0, 0); this.vGoal.set(0, 0, 0);
     this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = this.strain = 0; this.crouch = 0;
     this.gait.leap = null; this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
     this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;

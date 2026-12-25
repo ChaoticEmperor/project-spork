@@ -46,7 +46,8 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
 - Turning back at a run he must stay a runner while he passes zero speed. As a walker he falls.
-- Braking inside a sprint bend throws him down. Let him coast.
+- Sprinting into a bend he must lose a little speed, or his feet land too late and he pitches over them. But a braking foot that also leaves early throws him down: in a bend it has to stand almost its full time (`bendQuick`).
+- `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
 

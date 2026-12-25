@@ -135,7 +135,7 @@ export const RUN = {
     { v: 5.6, step: 0.271, duty: 0.249, lift: 0.403, h: 0.963, lean: 0.62, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
-  sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
+  sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
   twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
@@ -173,11 +173,12 @@ export const RUN = {
   turnMost: 3, turnFrom: 2.4,                   // not running yet and wants to run off somewhere behind him (further round than turnFrom, rad): turn at most this fast (rad/s; a walker does 2)
   bendPace: 2.3, bendTill: 1.9,                 // running up to a jump and in the air, #cut is off. Then in a bend he slows down to this at most (m/s, just above a walk), unless the new way is further round than this (rad)
   // turning at a run (character.js #cut): the wanted velocity over the floor goes straight from the old one to the new one, and the body faces along it
-  cutAcc: 6, cutPace: 4.2,                      // how fast it may change sideways (m/s²). In a bend a sprinter wants no more than cutPace (m/s)
+  cutAcc: 6, cutSlow: 5, cutPace: 4.2,          // how fast it may change sideways, and backwards when he need not stop for it (m/s²). In a bend a sprinter wants no more than cutPace (m/s)
   cutLong: 3, cutRest: 2,                       // after this many seconds of hard turning only sideAcc is left; seconds of straight running until he is fresh again
-  asideMost: 1.6, behind: 1.2,                  // the wish stays this close to the speed he really has: sideways, and when it drops (m/s)
+  asideMost: 2.2, behind: 1.2,                  // the wish stays this close to the speed he really has: sideways, and when it drops (m/s)
   faceGain: 4, faceMost: 3, faceUp: 15,         // turning the body that way: rad/s per rad, the most (rad/s), and how fast that may change (rad/s²)
-  brakeFrom: 0.3, turnSlow: 2.4,                // new way more than about 107° off (cosine): brake hard. All but stopped he turns at turnSlow ÷ speed
+  brakeFrom: 0.8, turnSlow: 2.4,                // new way more than about 143° off (cosine; anything less is run as a tight bend, which keeps far more speed): brake hard. All but stopped he turns at turnSlow ÷ speed
+  turnTime: 1,                                  // about this long (s) after a new wish it is no stumble that he still moves the old way
   swingFrom: 3.2, swingSlide: 0.9,              // …slower than this (m/s) he already turns round while the feet still brake, unless he slides sideways faster than swingSlide (m/s)
   // …and the feet (gait.js #corner): how far out to the side the next foot must land to push him round
   cornerMost: 5.5, cornerFast: 3.8,             // hardest push to the side he plans for (m/s²): at a run, and from 5 m/s on, where a foot stands too briefly to catch a body that leans further
@@ -186,6 +187,7 @@ export const RUN = {
   flipFor: 0.8, flipFrom: 1.5,                  // just pushed the other way? Remembered this long (s); from this much on (m/s²) only cornerLong is asked for
   sway: 2.5,                                    // pushes smaller than this (m/s²) are asked for softly: running straight he sways from foot to foot, and fighting that costs speed
   sideFrom: 0.5,                                // from this much side push (m/s²) on, the landing is timed as when braking
+  bendBrake: 2, bendFast: 4.3, bendQuick: 0.9,  // sprinting into a bend faster than bendFast (m/s) he brakes a little with every step, at most this hard (m/s²), or his feet land too late and he pitches over them. Those feet still stand at least bendQuick of their usual time
   bank: 0.8,                                    // how much of the lean of the legs the trunk joins in
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
@@ -255,8 +257,8 @@ export const FALL = {
 // Turning: people look where they want to go first, then the shoulders come round, then the hips. The head runs ahead of the hips by up to
 // this much (rad), the chest by this share of the way still to go and at most so far; how fast they get there (1/s)
 export const LOOK = {
-  head: 1.0, chest: 0.4, chestMost: 0.4, headSpeed: 18, chestSpeed: 6,
-  headMost: 99,                                 // …and the neck never turns faster than this (rad/s): snapping round looks like a bird
+  head: 1.0, chest: 0.4, chestMost: 0.4, headSpeed: 10, chestSpeed: 6,
+  headMost: 3.5,                                // …and the neck never turns faster than this (rad/s): snapping round looks like a bird
   gazeSpeed: 7, restSpeed: 3.4,                 // looking at something interesting on the way, and standing at ease (1/s)
 };
 

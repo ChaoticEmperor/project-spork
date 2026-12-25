@@ -155,7 +155,8 @@ export class Gait {
   // Hips low, or the leg does not reach that far out. Chest a little back, or the feet stop and the chest does not.
   #slowDown() {
     const { G, now, b } = this, go = b.balance.vel.dot(b.fwd);
-    const want = this.leap || this.flying || !b.braking ? 0 : clamp(G.stopGain * (go - b.vDes.dot(b.fwd) - G.stopFrom), 0, G.stopMost);
+    const most = b.braking ? G.stopMost : G.bendBrake * smooth(abs(this.side) / G.sway - 0.3) * clamp(go - G.bendFast, 0, 1);
+    const want = this.leap || this.flying ? 0 : clamp(G.stopGain * (go - b.vDes.dot(b.fwd) - G.stopFrom), 0, most);
     this.halt += clamp(want - this.halt, -G.pushRate * dt, G.pushRate * dt);
     if (!(this.halt > 0)) return;
     this.back = -this.halt / g * b.balance.com.y;
@@ -191,7 +192,7 @@ export class Gait {
     const t = max(0.05, G.pushReach - gone) * 2 / (v + sqrt(v * v + 2 * a * max(0.05, G.pushReach - gone)));
     if (this.halt > 0) { // braking: gone before the body is far past it
       const d = max(0.05, G.stopReach - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
-      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, G.stopQuick, 1), min(1, this.halt)); return;
+      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1), min(1, this.halt)); return;
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
     this.quick = lerp(1, clamp(t / this.nominal, G.pushQuick, 1), min(1, a));
@@ -209,7 +210,7 @@ export class Gait {
   #withinReach(h) {
     const { legs, G } = this, N = legs[0].s > legs[1].s ? legs[0] : legs[1]; let need = h;
     if (N.state === 'swing' && N.aimed) need = min(h, max(h - G.sink, sqrt(max(0.01, G.reachLeg ** 2 - N.far ** 2 - G.sideFar * N.aside ** 2)) + ANKLE_H + HIP_DROP));
-    this.sunk = clamp(h - need, this.sunk - G.riseRate * dt, this.sunk + G.sinkRate * dt);
+    this.sunk = clamp(h - need, this.sunk - lerp(G.riseRate, G.riseFast, min(1, this.boost)) * dt, this.sunk + G.sinkRate * dt);
     return h - this.sunk;
   }
 
