@@ -26,7 +26,7 @@ export class Scene {
     this.root = new THREE.Group(); S.add(this.root);
     this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) } };
     // the shared materials. Lambert is the cheap one: a phone has to fill its whole screen with it
-    this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }, 'CUT');
+    this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 }, 'CUT');      // (offset: where a wall and the side of a floor share one plane, the wall is always seen)
     this.dirt = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
     this.sunDir = new THREE.Vector3(0, 1, 0);
@@ -44,6 +44,9 @@ export class Scene {
           vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, fx.y);
           #endif`)
         .replace('#include <project_vertex>', `
+          #if defined(CUT) && defined(USE_INSTANCING)
+          if (fx.w > 1.5) transformed.y += 0.04 / length(instanceMatrix[1].xyz);     // (see model.js)
+          #endif
           #ifdef USE_INSTANCING
           if (fx.z > 0.0) { float a = uTime * 1.6 + instanceMatrix[3].x * 0.5 + instanceMatrix[3].z * 0.3; transformed.x += fx.z * 0.10 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)); transformed.z += fx.z * 0.05 * cos(a * 1.3); }
           vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -64,7 +67,7 @@ export class Scene {
           #endif`)
         .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * vGlow * uGlow; totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;
           #ifdef CUT
-          if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(0.086, 0.066, 0.055) * 2.2; }   // the inside of a cut wall: one plain dark colour
+          if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(0.05, 0.04, 0.045); }   // the inside of a cut wall: one plain dark colour
           #endif`);
     };
     mat.customProgramCacheKey = () => 'places' + (flag ?? '') + (mat.defines?.HOLE ? 'h' : ''); return mat;
@@ -119,6 +122,11 @@ export class Scene {
           const f = 1 + r / HALF, o = step(0, 26, r), X = lerp(x * f, x / l * (HALF + r) * 1.15, o), Z = lerp(z * f, z / l * (HALF + r) * 1.15, o), y = P.outside(X, Z) + lift * (1 - step(0, 5, r)), t = M * M + w * N + a;
           A[t * 3] = X; A[t * 3 + 1] = y; A[t * 3 + 2] = Z; if (all) dye(t, reach < 90 ? 0 : w === 0 && near ? P.number(near(X, Z, y, 0, p)) : far ? P.number(far(X, Z, y, p)) : 0, a, -1);
         });
+      });
+      // out there the triangles are long and thin, and a colour that changes from corner to corner would run out into rays: mix each ring as widely as its triangles are long
+      if (all && reach > 90) RINGS.forEach((r, w) => {
+        const wide = Math.min(N >> 4, Math.round(((RINGS[w + 1] ?? r * 1.5) - (RINGS[w - 1] ?? 0)) / 4 / (cell * (1 + r / HALF)))), from = (M * M + w * N) * 3; if (!wide) return;
+        for (let c = 0; c < 3; c++) { const old = Float32Array.from({ length: N }, (_, a) => B[from + a * 3 + c]); let sum = 0; for (let a = -wide; a <= wide; a++) sum += old[(a + N) % N]; for (let a = 0; a < N; a++) { B[from + a * 3 + c] = sum / (2 * wide + 1); sum += old[(a + wide + 1) % N] - old[(a - wide + N) % N]; } }
       });
     }
     for (const at of [pos, col]) { at.clearUpdateRanges(); if (!all && !edge) at.addUpdateRange((i0 * M + k0) * 3, ((i1 - i0) * M + k1 - k0 + 1) * 3); at.needsUpdate = true; }
@@ -176,10 +184,10 @@ export class Scene {
         this.root.add(mesh); this.batches.set(key, b = { mesh, room, K });
       }
       b.list = list; b.mesh.count = list.length;
-      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice)); this.where.set(o.id, [b, i]); });
+      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); });
       b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; b.mesh.computeBoundingSphere(); if (K.move) { this.movers.push(b); b.mesh.frustumCulled = false; }
     }
-    if (this.growing) this.#delays();
+    this.sorted = null; if (this.growing) this.#delays();
   }
   // only these have new places: a brush stroke runs this many times a second
   #shift(list) { for (const o of list) { const w = this.where.get(o.id); if (w) { w[0].mesh.setMatrixAt(w[1], this.matrix(o)); w[0].mesh.instanceMatrix.needsUpdate = true; } else { const s = this.signs.find((k) => k.userData.id === o.id); if (s) { s.position.set(o.x, o.top + (o.s?.[1] ?? 0.5) / 2, o.z); s.rotation.y = o.turn; } } } }
@@ -189,6 +197,17 @@ export class Scene {
     const map = new THREE.CanvasTexture(k); map.colorSpace = THREE.SRGBColorSpace; const M = new THREE.Mesh(new THREE.PlaneGeometry(w, h), o.glow ? new THREE.MeshBasicMaterial({ map, side: 2 }) : new THREE.MeshLambertMaterial({ map, side: 2 }));
     M.position.set(o.x, o.top + h / 2, o.z); M.rotation.set(o.lean?.[0] ?? 0, o.turn, o.lean?.[1] ?? 0, 'YXZ'); M.userData.stage = 'small'; M.userData.id = o.id; this.root.add(M); this.signs.push(M);
   }
+  // While he walks, the shadows are drawn anew in every picture, but only a patch round him is seen. So the things whose shadow can fall into it come first in their list, and only those are drawn for it
+  #near(x, z) {
+    if (hypot(x - (this.sorted?.x ?? 1e9), z - (this.sorted?.z ?? 1e9)) < 2.5) return; this.sorted = { x, z }; const flat = hypot(this.sunDir.x, this.sunDir.z) / Math.max(0.2, this.sunDir.y);
+    for (const b of this.batches.values()) {
+      const M = b.mesh, K = b.K; if (!M.castShadow || K.loose || K.move) continue; const G = M.geometry; G.boundingBox ?? G.computeBoundingBox(); const B = G.boundingBox, wide = hypot(Math.max(-B.min.x, B.max.x), Math.max(-B.min.z, B.max.z)), near = [], far = [];
+      for (const o of b.list) { const [sx, sy, sz] = o.s ?? [1, 1, 1], r = (wide * Math.max(sx, sz) + Math.max(0, B.max.y) * sy * flat) * o.size; (hypot(o.x - x, o.z - z) < 15.5 + r ? near : far).push(o); }
+      if (far.length) { b.list = [...near, ...far]; b.list.forEach((o, i) => { M.setMatrixAt(i, this.matrix(o)); M.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); }); M.instanceMatrix.needsUpdate = M.instanceColor.needsUpdate = true; }
+      M.onBeforeShadow = () => { M.count = this.walking ? near.length : b.list.length; }; M.onAfterShadow = () => { M.count = b.list.length; };
+    }
+  }
+  #tone(o, K) { return c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice); }
   /** a loose or driven thing: put its picture where physics says it is */
   follow(o, t, r) { const w = this.where.get(o.id); if (!w) return; const s = o.s ?? [1, 1, 1], k = o.size; w[0].mesh.setMatrixAt(w[1], m.compose(v.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), s3.set(s[0] * k, s[1] * k, s[2] * k))); w[0].mesh.instanceMatrix.needsUpdate = true; w[0].mesh.frustumCulled = false; }
   /** where a thing with `move` is at time t → matrix */
@@ -237,6 +256,7 @@ export class Scene {
   // shadows: the whole place once and then only when something changes, or a small sharp patch that follows him
   wide(on) { this.walking = !on; const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; for (const M of [this.solid]) { M.defines = on ? {} : { HOLE: 1 }; M.needsUpdate = true; } this.dirty = true; }
   before(camera) {
+    if (this.walking && this.place) this.#near(this.view.focus.x, this.view.focus.z);
     const F = this.u.uFocus.value, at = this.walking ? this.view.focus : v.set(0, 0, 0); this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(this.sunDir, this.walking ? 28 : 52); this.sky.position.set(camera.position.x, 0, camera.position.z);
     if (this.fog) { const back = this.walking ? 0 : 0.8 * camera.position.distanceTo(F); this.scene.fog.near = this.fog[0] + back; this.scene.fog.far = this.fog[1] + back; }      // seen from far off, the mist starts behind the place, not in front of it
     this.u.uLook.value.set(camera.position.x - F.x, camera.position.z - F.z).normalize();

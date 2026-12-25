@@ -28,6 +28,11 @@ export class Model {
       v.set(pts[i], pts[i + 1] + lift, pts[i + 2]); const h = v.y; v.applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.c.push(c.r, c.g, c.b);
       this.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * Math.max(0, h / top) : 0, cut ? 1 : 0);
     }
+    // the underside of a wall that may be cut open is marked with a 2: the picture lifts it a little, or it flickers with the floor when one looks into the cut wall
+    if (cut) for (let P = this.p, i = P.length - pts.length; i < P.length; i += 9) {
+      const flat = Math.abs(P[i + 1] - P[i + 4]) + Math.abs(P[i + 1] - P[i + 7]) < 1e-4, up = (P[i + 5] - P[i + 2]) * (P[i + 6] - P[i]) - (P[i + 3] - P[i]) * (P[i + 8] - P[i + 2]);
+      if (flat && up < 0) for (let k = 0; k < 3; k++) this.f[(i / 3 + k) * 4 + 3] = 2;
+    }
     if (o.solid && solid) { // where the collider's own middle is
       const mid = new Vector3(0, solid.lift ?? 0, 0).applyMatrix4(m), hull = []; for (let i = 0; i < pts.length; i += 3) { v.set(pts[i], pts[i + 1] + lift, pts[i + 2]).applyMatrix4(m); hull.push(v.x, v.y, v.z); }
       this.solids.push({ ...solid, at: mid.toArray(), q: q.toArray(), straight: !turn && !lean[0] && !lean[1], hull });

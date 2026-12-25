@@ -72,17 +72,18 @@ async function startWalk(at) { // at: { x, y, z, turn } = drop him in there, els
     say('Fetching the physics engine (a few MB)', 0); $('walk').disabled = true;
     try {
       const [{ default: RAPIER }, { Walk }, { Input, SteadyHand }] = await Promise.all([import('@dimforge/rapier3d-compat'), import('./walk.js'), import('../src/input.js')]); await RAPIER.init();
-      app.walk = new Walk(RAPIER); const no = () => document.createElement('button'); input = new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('jump'), crouch: $('crouch'), aim: no(), fire: no(), shove: no() }); hand = new SteadyHand();
+      app.walk = new Walk(RAPIER); const no = () => document.createElement('button'); input ??= new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('jump'), crouch: $('crouch'), aim: no(), fire: no(), shove: no() }); hand = new SteadyHand();
       person = view.addCharacter(app.walk.hero);
     } catch (e) { console.error(e); say('Walking did not start: ' + e.message, 6000); $('walk').disabled = false; return; }
     $('walk').disabled = false; say(''); if (app.place !== place) { see(false); return; }
   }
   app.walk.enter(place, (kind) => scene.shape(kind), (o, K, t, out) => scene.moved(o, K, t, out));
   if (Number.isFinite(at?.x) && !app.walk.drop(at.x, at.y, at.z, at.turn)) say('He does not fit in there, so he begins at the start');
-  app.walking = true; look.on = false; body.classList.add('walking'); fit(); see(true); scene.wide(false); const h = app.walk.hero; view.yaw = h.heading + Math.PI + 0.25; view.pitch = 0.34; view.focus.copy(h.pelvis.p); input.crouch = input.jump = false; input.look.x = input.look.y = 0;
+  app.walking = true; look.on = false; body.classList.add('walking'); fit(); see(true); scene.wide(false); view.camera.near = 0.1; view.camera.updateProjectionMatrix(); const h = app.walk.hero; view.yaw = h.heading + Math.PI + 0.25; view.pitch = 0.34; view.focus.copy(h.pelvis.p); input.crouch = input.jump = false; input.look.x = input.look.y = 0;
 }
 const see = (on) => { view.puffs.visible = on; if (!person) return; for (const g of person.limbs.values()) g.visible = on; for (const o of person.smooth) o.visible = on; };
 function stopWalk() { if (!app.walking) return; app.walking = false; look.on = true; app.walk.leave(); body.classList.remove('walking'); fit(); see(false); scene.wide(true); if (scene.place) scene.update({ things: true }); }
+function forget() { for (const g of [...person.limbs.values(), ...person.smooth]) g.removeFromParent(); view.people.length = 0; person = null; app.walk.world.free(); app.walk = null; }
 $('walk').onclick = () => startWalk(); $('stop').onclick = stopWalk; $('start').onclick = () => app.walk.home();
 function steer(dt) { // the same thumb rules as in the game (src/main.js)
   view.yaw -= input.look.x * 0.0052; view.pitch = clamp(view.pitch + input.look.y * 0.004, -0.05, 1.3); input.look.x = input.look.y = 0; view.dist = clamp(view.dist * Math.exp(input.wheel * 0.001), 2.6, 12); input.wheel = 0;
@@ -102,15 +103,15 @@ function frame(now) {
   requestAnimationFrame(frame); const real = clamp((now - last) / 1000, 0, 0.1), took = now - last; last = now; if (!app.place) return;
   cook(performance.now()); const place = app.place, name = scene.tick(real) ?? ''; if (name !== stage) { stage = name; $('grow').textContent = stage ? 'Skip' : 'Watch it grow'; say(stage, 0); }
   app.onframe.forEach((f) => f(real));
+  slow += (took - slow) * 0.03; if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }      // before drawing: a new size wipes the canvas, and after drawing that would show as one blank picture
   if (app.walking) {
-    steer(real); const W = app.walk, n = W.tick(real, scene.t); if (n < 0) say('Back to the start'); const h = W.hero;
+    steer(real); const W = app.walk, n = W.tick(real, scene.t); if (n === -2) { stopWalk(); forget(); return say('His physics broke down. Press Walk for a new one', 5000); } if (n < 0) say('Back to the start'); const h = W.hero;
     for (const e of h.events) if (e.type === 'land' || e.type === 'step' && e.v > 2.4) view.kick(e.type === 'land' ? h.pelvis.p.clone().setY(h.groundY) : e.p.setY(e.p.y - 0.09), e.type === 'land' ? 7 : 2, 0.05, 0.8); h.events.length = 0;
     for (const b of W.bodies) if (b.K.loose && !b.body.isSleeping()) scene.follow(b.o, b.body.translation(), b.body.rotation());
     h.skills.vault.look(); view.frame(real, W.bank * 240, h);
   } else { look.frame(real, place); scene.attend(look.at.x, look.at.y, look.at.z); view.renderer.render(view.scene, view.camera); }
   // readout twice a second. Pictures per second, not work: a phone that keeps up shows its screen's own rhythm
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span>`; seen = now; times.length = 0; }
-  slow += (took - slow) * 0.03; if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; view.easeOff(); }
 }
 app.editor = new Editor(app);
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');

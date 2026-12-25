@@ -6,7 +6,7 @@ export const PLACES = [
   place('forest', 'Forest', 0, 'Soft hills, a stream, a fallen tree', ['#cfe3d3', '#6f8f4a', '#2c7f6f']),
   place('canyon', 'Desert canyon', 0, 'Striped walls, slopes, a ledge', ['#6fbcc4', '#dba07a', '#c27a5e']),
   place('lake', 'Frozen lake', 0, 'Ice under snowfall', ['#e9f3f4', '#bfe0e6', '#2c7f6f']),
-  place('beach', 'Beach and pier', 0, 'Sand, waves, missing planks', ['#cfe3d3', '#edc9a0', '#d9573f']),
+  place('beach', 'Beach and pier', 0, 'Sand, waves, broken boards', ['#cfe3d3', '#edc9a0', '#d9573f']),
   place('jungle', 'Jungle temple', 0, 'A stepped pyramid in green haze', ['#9fc7a0', '#6f8f4a', '#a89f98']),
   place('rice', 'Rice terraces', 0, 'Wet steps up a hillside', ['#ffdfb3', '#8fae5d', '#6fbcc4']),
   place('farm', 'Farm village', 1, 'Fences, hay, a windmill', ['#ffdfb3', '#e7bd8f', '#d9573f']),

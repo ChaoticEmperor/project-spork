@@ -34,10 +34,10 @@ button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(
 #menu b{display:block;margin-top:7px;font:700 21px/1.05 "Barlow Condensed","Arial Narrow",sans-serif}#menu span{display:block;font-size:14px;line-height:1.25;margin-top:2px}
 /* one place */
 .hud{position:fixed;z-index:3}.home .hud,body:not(.ready) .hud{display:none!important}
-#top button{white-space:nowrap}#top{left:var(--l);right:var(--r);top:var(--t);display:flex;align-items:center;gap:10px;pointer-events:none}#top>*{pointer-events:auto}
+#top button{white-space:nowrap;flex:none}#top{left:var(--l);right:var(--r);top:var(--t);display:flex;align-items:center;gap:10px;pointer-events:none}#top>*{pointer-events:auto}
 #name{font:800 28px/1 "Barlow Condensed","Arial Narrow",sans-serif;background:var(--cream);border-radius:10px;padding:8px 12px;white-space:nowrap;pointer-events:none!important}
 #read{margin-left:auto;font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;background:#26232bcc;color:var(--cream);border-radius:8px;padding:5px 8px;pointer-events:none!important;max-width:76px;text-align:right}#read span{white-space:nowrap}
-@media (orientation:portrait){.walking #name{display:none}}
+@media (orientation:portrait){.walking #name{display:none}#name{font-size:24px;line-height:.95;white-space:normal;padding:7px 10px}}
 #say{left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);background:var(--mustard);border-radius:10px;padding:9px 16px;font:700 22px/1.05 "Barlow Condensed","Arial Narrow",sans-serif;text-align:center;max-width:84vw;width:max-content;pointer-events:none;z-index:8;position:fixed}
 .bar{left:var(--l);right:var(--r);bottom:var(--b);display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--cream);border-radius:16px;padding:8px 12px 12px;max-width:560px;margin:auto}
 .bar label{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;font-weight:600}.bar input[type=range]{flex:1 0 100%;width:100%;height:44px;margin:-6px 0 -4px;accent-color:var(--coral);touch-action:none}

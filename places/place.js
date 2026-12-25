@@ -49,7 +49,6 @@ export class Place {
     this.light = typeof world.light === 'function' ? world.light(p) : world.light ?? {};
     this.water = world.ground && typeof world.water === 'function' ? world.water(p) : world.water ?? null;
     this.weather = typeof world.weather === 'function' ? world.weather(p) : world.weather ?? null;
-    const s = typeof world.start === 'function' ? world.start(p) : world.start ?? [0, 0, 0]; this.start = { x: s[0], z: s[1], turn: s[2] ?? 0, y: s[3] };
     this.buildTime = performance.now() - t0;
   }
   // final height and paint inside a box of corners
@@ -95,7 +94,7 @@ export class Place {
       for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const q of bins.get(a * 97 + b) ?? []) if (hypot(q[0] - x, q[1] - z) < q[2] + r) return false;
       return true;
     };
-    const s = typeof world.start === 'function' ? world.start(p) : world.start ?? [0, 0]; this.start = { x: s[0], z: s[1] };
+    const s = typeof world.start === 'function' ? world.start(p) : world.start ?? [0, 0, 0]; this.start = { x: s[0], z: s[1], turn: s[2] ?? 0, y: s[3] };
     for (const o of pieces) block(o); for (const o of this.put) block(o);
     // (a landmark that was moved by hand does not come back a second time with a new seed)
     const moved = new Set(this.put.map((o) => o.from).filter(Boolean));

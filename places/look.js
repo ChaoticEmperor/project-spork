@@ -56,6 +56,7 @@ export class Look {
     this.#sure(performance.now()); const k = 1 - Math.exp(-dt * 16), S = this.soft, C = this.camera; [this.yaw, this.pitch, this.dist, this.x, this.y, this.z].forEach((w, i) => { S[i] += (w - S[i]) * k; });
     const [yaw, pitch, dist, x, y, z] = S, d = dist * (C.aspect < 1 ? 1.22 : 1), h = place && place.world.ground ? place.height(x, z) : 0, p = Math.cos(pitch) * d;
     C.position.set(x + Math.sin(yaw) * p, h + y + Math.sin(pitch) * d, z + Math.cos(yaw) * p); if (place?.world.ground) C.position.y = Math.max(C.position.y, place.height(C.position.x, C.position.z) + 0.5); C.lookAt(x, h + y, z); C.updateMatrixWorld();
+    const near = Math.max(0.1, dist * 0.02); if (Math.abs(near / C.near - 1) > 0.1) { C.near = near; C.updateProjectionMatrix(); }      // from far off a later start keeps flat things that lie on each other from flickering
     this.at = { x, y: h, z };
   }
   // ── what is under a finger? x, y in pixels of the canvas ──

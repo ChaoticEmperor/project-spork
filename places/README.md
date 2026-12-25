@@ -15,7 +15,8 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `look.js` | camera by finger, and the finger rules an editor needs |
 | `editor.js` | the editor: brushes, single things, undo, saving. Owns no data, everything goes through `place.js` |
 | `main.js`, `index.html`, `list.js` | page and menu |
-| `test/` | `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch |
+| `publish.mjs` | copies what the page needs into a folder for any web server: `node places/publish.mjs <folder>` |
+| `test/` | `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `SITE=http://localhost:8099/` in front of the last four tests a published folder |
 
 ## The rules for a place file
 1. No `Math.random()`, and no counter shared between things. `p.dice('name', id)` gives numbers that belong to one thing. Ids must stay the same when a slider moves, or the hand edits of the owner lose their things.

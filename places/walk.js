@@ -90,7 +90,8 @@ export class Walk {
       this.#grip(); hero.tick(); this.step(); this.bank -= PHYSICS.dt; n++;
     }
     if (n === PHYSICS.maxStepsPerFrame) this.bank = 0;       // too slow for real time: slow motion, never a spiral
-    const P = hero.pelvis.p; if (P.y < this.bottom || !Number.isFinite(P.y) || this.burnt) { this.burnt = false; this.falls++; this.home(); return -1; }
+    const P = hero.pelvis.p; if (!Number.isFinite(P.y)) return -2;      // a number that is not a number never heals: he needs a new body (main.js)
+    if (P.y < this.bottom || this.burnt) { this.burnt = false; this.falls++; this.home(); return -1; }
     return n;
   }
   step() {

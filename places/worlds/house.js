@@ -32,7 +32,7 @@ export default {
 
   light: (p) => {
     const rooms = [...p.plan.rooms].sort((a, b) => b.w * b.d - a.w * a.d);
-    return { sky: ['#f0a878', '#d98f86', '#6b7f9c', '#33506b'], hemi: ['#8fa3c0', '#a0674a', 1.6], sun: ['#ff9f66', 1.3, 250, 24], fog: ['#e09a7c', 30, 120],
+    return { sky: ['#f0a878', '#d98f86', '#6b7f9c', '#33506b'], hemi: ['#8fa3c0', '#a0674a', 2.1], sun: ['#ff9f66', 1.3, 250, 24], fog: ['#e09a7c', 30, 120],
       lamps: rooms.slice(0, 3).map((r) => ({ x: r.x, y: 2.1, z: r.z, colour: '#ffcf8a', power: 11, range: 7 })) };
   },
   weather: (p) => ({ count: Math.round(10 + 40 * p.rich), colour: '#ffe28a', size: [0.05, 0.05, 0.05], fall: 0.05, drift: 0.8, top: 2.2, low: 0.3, blink: 1.4, wide: 30 }),        // fireflies
