@@ -356,7 +356,7 @@ export class Gait {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
       // Left the ground lower than planned? Then he also lands lower: he never gets up there. Told "you should be down already", the leg shot forward, stopped in the air and stood under him instead of ahead of him
-      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap || b.skills.vault.pending ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower * max(clamp((this.pace - RUN.landFast) / 0.6, 0, 1), 1 - this.brisk)));
+      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap || b.skills.vault.pending ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower * max(clamp((this.pace - RUN.landFast) / 0.6, 0, 1), 1 - max(this.brisk, min(1, this.boost)))));
       const drop = b.pelvis.p.y - floor - low + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
       this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom || b.crouch > 0 && !this.flying && !this.leap ? min(land, this.landIn - dt) : land);        // (braking or going down into a crouch, the hips are wanted lower and lower. The foot must not wait for that in the air)
@@ -1139,7 +1139,7 @@ export class Gait {
       const F = L.ff ??= { w: new Vector3(), a: new Vector3(), r: 0, b: 0, t: -1 };
       if (b.time - F.t > 1.5 * dt || L.s < 0.05) { F.a.set(0, 0, 0); F.b = 0; }
       else { F.a.lerp(v3.copy(T1.w).sub(F.w).multiplyScalar(1 / dt).clampLength(0, 150), 0.3); F.b = lerp(F.b, clamp((T2.rate - F.r) / dt, -300, 300), 0.3); }
-      F.t = b.time; F.w.copy(T1.w); F.r = T2.rate; T1.w.addScaledVector(F.a, G.legAhead / G.legKd); T2.rate += F.b * G.legAhead / G.legKd;
+      F.t = b.time; F.w.copy(T1.w); F.r = T2.rate; const k = G.legAhead * (1 - max(this.brisk, min(1, this.boost))) / G.legKd; T1.w.addScaledVector(F.a, k); T2.rate += F.b * k;       // (in the first quick steps the foot has to be down as soon as it can: there a little too fast is right)
     }
     T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd;
     const k = this.running ? 0 : G.fastLegs * clamp((b.balance.vel.dot(b.fwd) - 1.5) / 0.4, 0, 1);   // just out of a run the leg still swings at running speed: it takes a runner's strength to catch it, or it kicks out in front
