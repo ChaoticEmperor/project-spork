@@ -17,7 +17,7 @@ export class Posture {
     const n = body.rig.byName;
     this.n = n;
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
-    this.lean = 0; this.bank = 0;
+    this.lean = 0; this.leanRate = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
     this.breath = 0; this.turn = 0; this.nod = 0; this.side = 0; this.peek = 0; this.twist = 0; this.hips = 0.6; this.ahead = 0; this.care = 0; this.style = {};
   }
@@ -48,12 +48,19 @@ export class Posture {
     let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running && b.wanted < 0.1 ? lerp(G.leanBack, 0.03, b.crouch) : 0.03) * push + (moving ? 0 : lerp(0.008, STAND.breath, b.rest.k) * sin(this.breath));
     let bank = over.roll ?? (b.gait.running && moving ? clamp(-b.gait.side / 9.81, -0.4, 0.4) * RUN.bank : b.gait.running ? 0 : clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank);     // into the bend, as hard as the feet really push him round (+ = to the right)
     const was = this.lean, wasTwist = this.twist;
-    this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
+    // Down into a crouch and up again the back bends by itself. That is a movement with a speed and a push of its own: a goal that merely creeps along,
+    // told to the muscles as if it stood still, took a whole second. Letting himself drop he starts to bend at once
+    let bow = 0; const bows = over.lean === undefined && b.crouch > 0;
+    if (bows) {
+      if (b.gait.apart > 0 && !b.gait.soon) lean += (CROUCH.lean - now.lean) * (b.gait.dropped > 0 ? 1 : 0);
+      bow = CROUCH.bend * CROUCH.bend * (lean - this.lean) - 2 * CROUCH.bend * this.leanRate; this.leanRate += bow * dt; this.lean += this.leanRate * dt;
+    } else { this.lean += (lean - this.lean) * 0.08; this.leanRate = 0; }
+    this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
     this.hips += ((over.hips ?? lerp(G.hipLean, CROUCH.hips, b.crouch)) - this.hips) * 0.08;
     this.twist += ((over.twist ?? CROUCH.twist * b.crouch * (1 - moving) * -b.gait.lead) - this.twist) * 0.06;
     // A lean or a turn that a skill asks for is a movement: tell the muscles its speed too, or they brake it
-    const nodding = over.lean === undefined ? 0 : clamp((lean - was) / dt, -8, 8), turning = clamp((this.twist - wasTwist) / dt, -6, 6) + sneak * slope, turned = this.twist + sneak * moving * c, H = this.hips, B = over.hips === undefined && !b.crouch ? 0.85 : (1 + H) * 0.5;
+    const nodding = bows ? this.leanRate + bow / (over.kd ?? G.trunkKd) : over.lean === undefined ? 0 : clamp((lean - was) / dt, -8, 8), turning = clamp((this.twist - wasTwist) / dt, -6, 6) + sneak * slope, turned = this.twist + sneak * moving * c, H = this.hips, B = over.hips === undefined && !b.crouch ? 0.85 : (1 + H) * 0.5;
 
     // tense up when in trouble or just after a landing
     const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1), b.actions.trunk ? 1 : 0);

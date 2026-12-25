@@ -437,6 +437,7 @@ export const JUMP = {
 export const CROUCH = {
   h: 0.56, walkH: 0.64, fastH: 0.72,          // hip height at rest, sneaking slowly, and at top sneaking speed (m)
   lean: 1.25, hips: 0.38, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
+  bend: 12,                                    // how quickly the back bends and straightens (1/s): 12 = there in about 0.35 s
   apart: 0.42, wide: 0.26, heel: 0.75,         // one foot this far ahead of the other and this far to the side (m), the rear heel this high (rad)
   twist: 0.22, swing: 0.15,                    // the chest turns towards the rear leg (rad), and swings this far with each step when sneaking
   ankle: 0.8, walkTilt: 5,                     // an ankle bends this far with the foot flat (rad), beyond that the heel comes up; how much a steady trunk matters when sneaking
