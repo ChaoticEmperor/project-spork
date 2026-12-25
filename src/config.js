@@ -301,7 +301,7 @@ export const CLIMB = {
   // when may the rear foot leave the floor? Weight this far over the front foot (up or down a stair, on the level), and no more than this beside it
   go: 0, goFlat: -0.1, lean: 0.05, tooFar: 0.13, outside: 0.08, flatFall: -0.03,      // …but at once when he falls this far to the inside or the outside; with both soles flat only when his weight leaves them by this much
   patience: 1.2, heelBack: 0.03, backStep: 0.13, oneMore: 0.16,       // longest wait; heel of the rear foot back down if he sinks back this close to its toes; step back once he is this far behind; one more step if he wants to stop but is this far ahead
-  wait: 0.6, hurry: 1.25, hurrySide: 0.35,     // slowest and fastest clock while a foot is in the air, and how much faster when he falls sideways
+  wait: 0.6, hurry: 1.25, hurryMore: 4, hurrySide: 0.35,     // slowest and fastest clock while a foot is in the air, how much faster (up to 0.5) per metre that the pressure would have to go beyond the toes, and when he falls sideways
   // the foot in the air
   commit: 0.7, caught: 0.07,                   // the foothold is settled after this share of the swing; a foot that touches this much too high is caught on an edge
   further: 0.02, furtherUp: 0.08, nearer: 0.05, // how far it may shift along the tread to catch him
@@ -319,8 +319,10 @@ export const CLIMB = {
   look: 1.7, grid: 0.03, half: 0.045,          // how far, how fine, half the width of a sole
   narrow: 0.17, highest: 0.25, regular: 0.03, least: 0.07,   // shorter than this is no tread, higher is no stair, more uneven is no flight, lower is no step at all
   from: 1.2, till: 1.45, fastest: 1.3,         // he starts climbing with the first edge this near and at most this fast (m/s), and stops with none left within `till`
+  // his weight this far behind or ahead of the foot he stands on, or to the outside or inside of it (m)? Then the ordinary walk takes over and catches him
+  lost: { back: -0.2, ahead: 0.75, out: -0.12, in: 0.35 },
   // out of a walk he starts climbing only when all is well: at least this fast forward, at most this fast sideways (m/s), feet this far apart sideways, the rear one at most this far behind, hips this high over the lower foot, weight at most this far behind the front foot (m)
-  steady: { go: 0.3, aside: 0.4, feet: [0, 0.5], long: 0.65, tall: 0.8, over: -0.08 },
+  steady: { go: 0.3, aside: 0.4, feet: [0.1, 0.5], long: 0.65, tall: 0.8, over: -0.08 },
   turnRate: 1.3,                               // on stairs he turns no faster than this (rad/s), or the feet cannot keep up on the narrow treads
   turnFirst: 0.9, turnTill: 0.2,               // wants to go this far round? Then he turns first, with ordinary steps, until he faces it this well
 };

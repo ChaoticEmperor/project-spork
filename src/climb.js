@@ -166,11 +166,15 @@ export class Climb {
 
   // …or he is done: back to walking, or to standing still
   #leave(stand) {
-    const { g, b, S, N } = this; this.quit();
+    if (stand) { this.#handOver(0); this.b.setMode('stand'); this.g.plantBoth(); return; }
+    this.#handOver(2e-4); if (this.N.state !== 'toeoff') this.N.state = 'stance';
+  }
+
+  // The walking clock goes on from here, `done` = how much of this step is over (0 … 1)
+  #handOver(done) {
+    const { g, b, S } = this; this.quit();
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.gain = 0.25; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1;
-    if (stand) { b.setMode('stand'); g.plantBoth(); return; }
-    g.phase = frac((S.i ? 0.5 : 0) + 1e-4); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
-    if (N.state !== 'toeoff') N.state = 'stance';
+    g.phase = frac((S.i ? 0.5 : 0) + 0.5 * done); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
   }
 
   // S has just come down: a new step begins
@@ -241,6 +245,12 @@ export class Climb {
     const left = this.T - this.t + this.T * C.both / 2, E = exp(omega * left);
     const need = v1.copy(this.end).addScaledVector(icp, -E).multiplyScalar(1 / (1 - E)).sub(S.ankle), f = need.dot(b.fwd), a = need.dot(b.left) * N.side;   // the pressure point that would do it on this foot alone
     this.f = f; this.a = a;
+    // His weight is far away from the foot he stands on, and the other one is still on its way up? No foothold on the stairs catches that any more:
+    // over to the ordinary walk and its quick steps to wherever they are needed. He climbs on once that walk is in order
+    if (N.state === 'swing' && this.t > this.T * 0.3 && N.s < 0.6) {
+      const o = v2.copy(icp).sub(S.ankle), z = o.dot(b.fwd), l = o.dot(b.left) * N.side;
+      if (z < C.lost.back || z > C.lost.ahead || l < C.lost.out || l > C.lost.in) { this.#handOver(this.t / this.T); return; }
+    }
     if (N.state !== 'swing') {
       // coming to a halt: both feet on one stair, so stand on both until the weight is between them. Only a real fall makes him step again
       const halt = this.stop && !this.turning && g.footTwist() < 0.35 && abs(N.ankle.y - S.ankle.y) < 0.03 && abs(v2.copy(N.ankle).sub(S.ankle).dot(b.fwd)) < 0.2;
@@ -260,7 +270,8 @@ export class Climb {
       else if (this.t >= Tds || this.flat && ready) this.#lift(N);
     } else {
       const lim = clamp(f, C.heel, C.toe), go = v2.copy(icp).sub(S.ankle).dot(b.fwd) - lim, goal = v2.copy(this.end).sub(S.ankle).dot(b.fwd) - lim;
-      if (f > C.toe || f < C.heel) rate = go > 0.005 && goal > go ? clamp(left / (Math.log(goal / go) / omega), C.wait, C.hurry) : go > goal ? C.hurry : C.wait;
+      const most = C.hurry + clamp((f - C.toe) * C.hurryMore, 0, 0.5);                                 // running away forward? The further ahead, the quicker the step
+      if (f > C.toe || f < C.heel) rate = go > 0.005 && goal > go ? clamp(left / (Math.log(goal / go) / omega), C.wait, most) : go > goal ? most : C.wait;
       const tip = max(a - C.side - 0.03, -a - C.side);                                                 // falling to the side? A quick step is the cure, whatever the stairs say
       if (tip > 0) rate = max(rate, 1 + min(C.hurrySide, tip * 4));
     }
