@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '../..'), TYPE = { '.html': 'text/html', '.
 module.exports = async function open({ w = 360, h = 740, hash = '', scale = 1, at = 'places/index.html', look = process.env.LOOK } = {}) {
   const exe = process.env.CHROME ?? (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
   const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const cx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, hasTouch: true, isMobile: true }), page = await cx.newPage(), log = [];
+  const cx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +process.env.DOTS || scale, hasTouch: true, isMobile: true }), page = await cx.newPage(), log = [];
   page.on('console', (m) => { if (!/GPU stall|swiftshader/i.test(m.text())) log.push(m.type() + ': ' + m.text()); }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + e.stack));
   await page.route('**/*', (r) => {
     const u = r.request().url().split('?')[0]; let f; if (SITE && u.startsWith(SITE)) return r.continue();
@@ -16,7 +16,6 @@ module.exports = async function open({ w = 360, h = 740, hash = '', scale = 1, a
   });
   await page.goto((SITE ?? 'http://places.test/' + at) + (look ? '?look=' + look : '') + (hash ? '#' + hash : '')); await page.waitForFunction('!!window.places?.scene', null, { timeout: 60000 });
   if (hash) await page.waitForFunction('!!window.places.place || !document.getElementById("say").hidden && /mistake|not built/.test(document.getElementById("say").textContent)', null, { timeout: 60000 });
-  if (process.env.DOTS) await page.evaluate((k) => { const v = places.view; v.easeOff = () => {}; v.renderer.setPixelRatio(k); if (v.w) v.resize(v.w, v.h); }, +process.env.DOTS);
   const cdp = await cx.newCDPSession(page), pts = new Map(), send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [...pts].map(([id, [x, y]]) => ({ id, x, y })) });
   const T = {
     async down(id, x, y) { pts.set(id, [x, y]); await send('touchStart'); }, async move(id, x, y) { pts.set(id, [x, y]); await send('touchMove'); }, async up(id) { pts.delete(id); await send(pts.size ? 'touchMove' : 'touchEnd'); }      // (a move without a finger that was there before lifts that finger)

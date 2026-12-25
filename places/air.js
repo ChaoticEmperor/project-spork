@@ -61,7 +61,7 @@ export class Air {
     this.u = { uSky: { value: this.map }, uSunDir: { value: this.sunDir }, uHaze: { value: new THREE.Vector4(5, 0.01, 0.1, 0) }, uHazeBack: { value: 0 } };
     const own = { ...this.u, uNoise: { value: noise }, uCloud: { value: new THREE.Vector4(0.4, 0.12, 0, 0) }, uSunLight: { value: this.sunLight }, uZenith: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBake: { value: 0 }, uDisc: { value: 1 } };
     this.mat = new THREE.ShaderMaterial({ uniforms: own, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: DOME });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), this.mat); this.dome.frustumCulled = false; this.dome.renderOrder = -1;
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), this.mat); this.dome.frustumCulled = false; this.dome.renderOrder = 3;      // last: then only the dots that nothing else covers are worked out
     this.stage = new THREE.Scene(); this.stage.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), this.mat)); this.pmrem = new THREE.PMREMGenerator(renderer);
   }
   /** work out sky and light for a place. light: the place's `light`, air: its `real.air` */

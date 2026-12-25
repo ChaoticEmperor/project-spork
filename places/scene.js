@@ -114,7 +114,7 @@ export class Scene {
     const N = rim.length; this.rim = rim;
     for (let r = 0; r < RINGS.length; r++) for (let i = 0; i < N; i++) { const a = r ? M * M + (r - 1) * N + i : rim[i], b = r ? M * M + (r - 1) * N + (i + 1) % N : rim[(i + 1) % N], x = M * M + r * N + i, y = M * M + r * N + (i + 1) % N; idx.push(a, b, x, b, y, x); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setIndex(idx);
-    if (this.real) g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(total * 4), 4, true)); this.land = new THREE.Mesh(g, this.real ? this.real.land : this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; this.root.add(this.land);
+    if (this.real) g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(total * 4), 4, true)); this.land = new THREE.Mesh(g, this.real ? this.real.land : this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; if (this.real) this.land.renderOrder = 2; this.root.add(this.land);      // (the ground is the dearest dot of the new look, so whatever stands on it is drawn first and hides it)
     this.#land([0, 0, n, n]);
   }
   // rewrite heights and colours in a box of corners. `reach`: paint only shows this far from the start yet (while growing)
