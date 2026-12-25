@@ -41,7 +41,7 @@ export class Character {
     this.time = 0; this.standTime = 0;
     this.heading = heading; this.headingRate = 0;
     this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
-    this.speed = 0; this.wish = 0; this.vDes = new Vector3();
+    this.speed = 0; this.wish = this.wanted = this.turnLeft = 0; this.vDes = new Vector3();
     this.crouch = 0; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
@@ -134,11 +134,13 @@ export class Character {
     }
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
+    this.wanted = wish;                                                 // the speed the player asks for right now (m/s)
 
     const strafe = run !== null ? run < 0 : !!this.aim || input.strafe;
     if (this.aim && run === null) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
     const e = wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
 
+    this.turnLeft = abs(e);                                              // how far he still has to turn (rad)
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
@@ -151,7 +153,7 @@ export class Character {
     // running, the body keeps flying the old way for a while: wait for it, or the feet have to land out of reach
     if (fast && !strafe && this.headingRate * this.balance.vel.dot(this.left) < 0 && abs(this.balance.vel.dot(this.left)) > RUN.slip * max(1, this.balance.vel.dot(this.fwd))) this.headingRate *= 1 - 12 * dt;
     // walking too: a heading that runs on while the feet still carry him the old way winds the hips up like a spring, and they swing far past the new direction
-    if (!fast && !strafe && !(this.rough > 0)) this.headingRate *= 1 - min(0.25, 60 * dt * max(0, -this.balance.vel.dot(this.left) * Math.sign(this.headingRate) - WALK.turnSlip));
+    if (!fast && !strafe && !(this.rough > 0)) this.headingRate *= 1 - min(0.25, 60 * dt * max(0, -this.balance.vel.dot(this.left) * Math.sign(this.headingRate) - WALK.turnSlip - WALK.turnMore * clamp(this.turnLeft - 1, 0, 1)));
     this.heading += this.headingRate * dt;
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));

@@ -37,7 +37,7 @@ export class Posture {
     // the relaxed lean belongs to walking FORWARD on good ground. Backwards or sideways he stays upright, on stairs and broken ground he straightens up
     this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
     const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
-    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
+    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running ? G.leanBack : 0.03) * push + (moving ? 0 : 0.008 * sin(this.breath));
     let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
@@ -88,8 +88,8 @@ export class Posture {
     const thigh = b.gait.legs[A.side > 0 ? 1 : 0].thigh;
     v1.set(0, -1, 0).applyQuaternion(thigh.q);
     const swing = atan2(v1.dot(b.fwd), -v1.y);
-    // stumbling? spread the arms like a tightrope walker
-    const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
+    // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
+    const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
     const pitch = -(now.arm * 0.75 * swing) + G.armBack;
     this.arm(A, lerp(pitch, -0.3, wobble), lerp(G.armOut, 0.95, wobble), now.elbow + max(0, -pitch) * 0.6);
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.

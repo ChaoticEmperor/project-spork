@@ -106,7 +106,7 @@ export const WALK = {
   stand: 0.997,                                // hip height while standing still (m): knees all but straight
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
   // quicker, and let the asked speed rise this fast (m/s²)
-  goBack: -0.045, goHurry: 1.3, goAcc: 12,
+  goBack: -0.045, goHurry: 1.1, goAcc: 12,
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
@@ -122,6 +122,7 @@ export const WALK = {
   learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
+  turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
   steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
   fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)
@@ -131,10 +132,15 @@ export const WALK = {
   // foldHold: the thigh swings freely until this share, then it is steered.   foldLand: foot speed over the floor at landing (share of the walking speed)
   // foldTrail: the toes hang this far below the line of the shin (rad).   foldToes: from this share on they come up to land.   foldToe: room they keep over the floor (m)
   // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
-  fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.3,
+  fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.4,
+  // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
+  foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
+  // setting off: seconds the weight shifts before the first foot lifts, and how far ahead of the standing foot the first step lands at least (m)
+  goHold: 0.1, goStep: 0.08, goCalm: 0,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
   armLead: 1,
   twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.16, armOut: 0.17,
+  leanBack: 0.15,                              // slowing down he leans back this much (rad per m/s too fast)
   roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
 };
 

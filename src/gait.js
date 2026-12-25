@@ -46,6 +46,7 @@ export class Gait {
     this.short = 0;                     // …how much lower than planned his hips are when he lands (m)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
+    this.fresh = false;                 // walking: the first step out of standing still
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
     this.flying = false;                // in the air after such a leap
     this.legs = ['L', 'R'].map((s, i) => ({
@@ -191,8 +192,9 @@ export class Gait {
       i = legs[0].ankle.dot(dir) < legs[1].ankle.dot(dir) ? 0 : 1;
     }
     const urgent = margin < 0;
-    this.hold = urgent ? 0 : 0.10;
+    this.hold = urgent ? 0 : WALK.goHold;
     this.running = false; this.pick();
+    this.fresh = !urgent; this.calm *= WALK.goCalm;
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
@@ -367,7 +369,7 @@ export class Gait {
 
   #touchDown(L) {
     const { b, G, bias } = this;
-    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = false; L.ground = null;
+    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.fresh = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
@@ -617,6 +619,11 @@ export class Gait {
       if (this.leap) p.addScaledVector(b.fwd, LEAP.plant);                // plant ahead: speed turns into height
     }
     p.addScaledVector(b.fwd, -G.copFwd);                                  // pressure point → ankle
+    // Setting off, the pendulum law would put the first foot down BEHIND him: good for falling forward, but nobody walks like that. The way he wants to go is forward, so step forward
+    if (this.fresh && !this.running && other.state !== 'swing' && !(b.rough > 0 || b.alert > 0) && !b.crouch) {
+      const go = b.vDes.dot(b.fwd), least = WALK.goStep * clamp((go - 0.15) / 0.3, 0, 1) * clamp(1.5 - abs(b.headingRate), 0, 1), at = v4.copy(p).sub(other.ankle).dot(b.fwd);
+      if (at < least) p.addScaledVector(b.fwd, least - at);
+    }
     if (b.skills.vault.pending) b.skills.vault.adjustStride(p, now.step);  // like a hurdler: shorten or stretch to hit the mark
     // do not tangle the legs (a long step may land slightly across the midline, as people do in a turn)
     if (other.state !== 'swing') {
@@ -672,7 +679,11 @@ export class Gait {
     }
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
     // Sliding on out of a run, or sideways out of a turn? Then this step has to catch him: no time to fold the knee first
-    if (max(b.balance.vel.dot(b.fwd) - b.vDes.dot(b.fwd), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left))) > G.foldCalm) L.plain = true;
+    // The knee folds less and less the more he slides, so that two steps after each other never look like two different walks. A turn always slides a little: that part does not count
+    const slip = max(b.balance.vel.dot(b.fwd) - min(b.vDes.dot(b.fwd), b.wanted), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) - G.foldTurn * abs(b.headingRate) * b.speed);
+    if (slip > G.foldCalm) L.plain = true;
+    const loose = clamp((G.foldCalm - slip) / G.foldFade, 0, 1) * clamp(b.balance.vel.dot(b.fwd) / G.foldPace, 0, 1);
+    L.loose = L.fold ? min(L.loose, loose) : loose;
     if (G.fold > 0 && !L.plain && !this.running && !rough && !b.crouch && !this.flying) return this.#foldSwing(L, tr, Tsw, Tst, T, A);
     L.fold = null;
     if (lift < 150) {
@@ -737,7 +748,7 @@ export class Gait {
     const wait = (G.foldTill - L.s) * Tsw;
     if (L.s >= G.foldHold) glide(o.p, o.v, o.a, end, back, T, dt, 'x', A * 1.3); else { o.p.x += o.v.x * dt; o.a.x = 0; }
     glide(o.p, o.v, o.a, end, 0, T, dt, 'z', A);
-    if (wait > 0.03) { v4.y = G.foldLen; glide(o.p, o.v, o.a, v4, 0, wait, dt, 'y', A * 1.5); }
+    if (wait > 0.03) { v4.y = lerp(G.foldLeast, G.foldLen, L.loose); glide(o.p, o.v, o.a, v4, 0, wait, dt, 'y', A * 1.5); }
     else glide(o.p, o.v, o.a, end, 0.1, T, dt, 'y', A * 1.5);
     const s = sin(o.p.x), c = cos(o.p.x), R = o.p.y;
     P.p.copy(hip).addScaledVector(F, s * R).addScaledVector(W, o.p.z); P.p.y = hip.y - c * R;
