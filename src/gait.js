@@ -697,7 +697,9 @@ export class Gait {
     acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
-    const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
+    let f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
+    // braking: once his balance point is over the foot he presses there and no further ahead, or he stops short of the foot and falls back
+    if (this.halt > 0) f = min(f, max(-SOLE.heel, v2.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) + 0.01));
     const l = clamp(-G.copGain * err.dot(b.left), -SOLE.half, SOLE.half);
     const want = this.want.copy(L.ankle).addScaledVector(b.fwd, f).addScaledVector(b.left, l);
     const k = (g + acc.y) / max(0.5, com.y - b.groundY);

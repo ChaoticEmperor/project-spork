@@ -205,7 +205,7 @@ export class Character {
       const awkward = wide < 0.13 || wide > 0.42 || apart > STAND.ahead + 0.14, twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
-      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : gait.apart > 0 && this.standTime < 0.4 ? -CROUCH.sway : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
+      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : gait.apart > 0 && this.standTime < 0.4 ? -CROUCH.sway : gait.settle > 0 ? -0.005 : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
         this.rest.step = null; this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {
