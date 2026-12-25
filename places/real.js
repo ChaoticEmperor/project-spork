@@ -26,7 +26,14 @@ const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litte
 /** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
 export function weave(H, n) {
   const M = n + 1, out = [], even = (i, k, s) => { const a = H[i * M + k], b = H[i * M + k + s], c = H[(i + s) * M + k], d = H[(i + s) * M + k + s]; for (let x = 0; x <= s; x++) for (let z = 0; z <= s; z++) { const u = x / s, w = z / s, y = u + w <= 1 ? a + u * (c - a) + w * (b - a) : d + (1 - u) * (b - d) + (1 - w) * (c - d); if (Math.abs(y - H[(i + x) * M + k + z]) > 0.002) return false; } return true; };
-  const lay = (i, k, s) => { if (i >= n || k >= n) return; if (i + s <= n && k + s <= n && (s === 1 || even(i, k, s))) { const a = i * M + k, b = a + s, d = a + s * M; out.push(a, b, d, b, d + s, d); } else { s /= 2; lay(i, k, s); lay(i + s, k, s); lay(i, k + s, s); lay(i + s, k + s, s); } }; for (let i = 0; i < n; i += 8) for (let k = 0; k < n; k += 8) lay(i, k, 8); return out;
+  const size = new Uint8Array(n * n), all = [], lay = (i, k, s) => { if (i >= n || k >= n) return; if (i + s <= n && k + s <= n && (s === 1 || even(i, k, s))) { all.push([i, k, s]); for (let x = i; x < i + s; x++) size.fill(s, x * n + k, x * n + k + s); } else { s /= 2; lay(i, k, s); lay(i + s, k, s); lay(i, k + s, s); lay(i + s, k + s, s); } }; for (let i = 0; i < n; i += 8) for (let k = 0; k < n; k += 8) lay(i, k, 8);
+  // beside smaller squares a large one takes over their corners along that side, or a hair-thin gap would let the sky through
+  for (const [i, k, s] of all) {
+    const at = (x, z) => x * M + z, smallest = (f) => { let m = s; for (let t = 0; t < s; t++) m = Math.min(m, f(t) || s); return m; }, left = i ? smallest((t) => size[(i - 1) * n + k + t]) : 1, right = i + s < n ? smallest((t) => size[(i + s) * n + k + t]) : 1, back = k ? smallest((t) => size[(i + t) * n + k - 1]) : 1, front = k + s < n ? smallest((t) => size[(i + t) * n + k + s]) : 1;
+    if (s === 1 || left === s && right === s && back === s && front === s) { const a = at(i, k), b = at(i, k + s), c = at(i + s, k), d = at(i + s, k + s); out.push(a, b, c, b, d, c); continue; }
+    const ring = []; for (let t = 0; t < s; t += left) ring.push(at(i, k + t)); for (let t = 0; t < s; t += front) ring.push(at(i + t, k + s)); for (let t = s; t > 0; t -= right) ring.push(at(i + s, k + t)); for (let t = s; t > 0; t -= back) ring.push(at(i + t, k)); const mid = at(i + s / 2, k + s / 2); ring.forEach((v, j) => out.push(mid, v, ring[(j + 1) % ring.length]));
+  }
+  return out;
 }
 export class Real {
   constructor(scene) {
