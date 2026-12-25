@@ -273,7 +273,7 @@ export const RUN = {
   sway: 2.5,                                    // pushes smaller than this (m/s²) are asked for softly: running straight he sways from foot to foot, and fighting that costs speed
   sideFrom: 0.5,                                // from this much side push (m/s²) on, the landing is timed as when braking
   bendBrake: 2, bendFast: 4.3, bendQuick: 0.9,  // sprinting into a bend faster than bendFast (m/s) he brakes a little with every step, at most this hard (m/s²), or his feet land too late and he pitches over them. Those feet still stand at least bendQuick of their usual time
-  bendPlant: 0.8, bendCatch: 0.2, bendLean: 0.09,   // …and how such a step differs from a real stop, see stopPlant, stopCatch and stopLean
+  bendPlant: 0.8, bendCatch: 0.2, bendLean: 0.09, bendSwing: 0.4,   // …and how such a step differs from a real stop, see stopPlant, stopCatch, stopLean and stopSwing
   bank: 0.8,                                    // how much of the lean of the legs the trunk joins in
   // braking: the foot lands further ahead and leaves early, hips low, chest back
   stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
@@ -301,6 +301,8 @@ export const HALT = {
   over: 0.3, least: 0.9,                      // he stays on a braking foot if his fall ends no further than this beyond its toes (m), and only if he still moves this fast (m/s)
   overLater: 0.22,                             // the same limit once the foot is down already and has taken some speed away
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
+  wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
+  bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)

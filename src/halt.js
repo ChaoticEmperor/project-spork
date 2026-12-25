@@ -69,7 +69,7 @@ export class Halt {
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
       if (!this.again && F === N && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > T.close && go > T.closeFrom) { this.again = true; this.S = N; this.N = S; b.gait.letGo(S); this.#place(T.quick); this.#send(); return this.tick(); }
-      if (b.wish > 0.05 || b.alert > 0 || past > T.lost && this.time > this.swing + 0.05 || b.balance.margin < -T.lost && go < 0.4 || this.time > 1.2) return this.#walkOn();
+      if (b.wish > 0.05 || b.gait.soft || b.alert > 0 || past > T.lost && this.time > this.swing + 0.05 || b.balance.margin < -T.lost && go < 0.4 || this.time > 1.2) return this.#walkOn();
     } else if (N.s > 2.2 || v1.copy(com).sub(S.ankle).dot(fwd) > 0.3) return this.#walkOn();
 
     // where he should come to rest, and the pressure that gets his balance point there: beyond it, up to the tips of the toes
