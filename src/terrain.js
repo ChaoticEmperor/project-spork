@@ -102,6 +102,16 @@ export class Terrain {
     return false;
   }
 
+  // How does the floor under this sole lie? pitch: + = the toes are lower, roll: + = the left side is higher. A kink or an edge counts as level.
+  tilt(L, out) {
+    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0).normalize(), { x, y, z } = L.ankle, H = (d, s) => this.height(x + f.x * d + f.z * s, z + f.z * d - f.x * s, y + 0.1, -9, GROUPS.fixed);
+    const c = H(0.05, 0), a = H(-0.05, 0), e = H(0.15, 0), l = H(0.05, 0.045), r = H(0.05, -0.045);
+    const p = (a - e) / 0.2, s = (l - r) / 0.09;
+    out.pitch = abs(a + e - 2 * c) < 0.01 && abs(p) > 0.02 && abs(p) <= FLOOR.steepest ? Math.atan(p) : 0;
+    out.roll = abs(l + r - 2 * c) < 0.01 && abs(s) > 0.02 && abs(s) <= FLOOR.steepest ? Math.atan(s) : 0;
+    return out;
+  }
+
   // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
   // An edge he straddles counts too: speeding up while the rear foot is still behind a kerb leaves that foot hanging there
   scan(b, far, out) {

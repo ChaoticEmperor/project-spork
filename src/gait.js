@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, WALK, RUN, LEAP, RUN_FROM, ANKLE, SIZE } from './config.js';
-import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, acos, atan2, hypot, PI, UP, X, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, acos, atan2, hypot, PI, UP, X, Z, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
 const g = PHYSICS.gravity, dt = PHYSICS.dt;
@@ -53,7 +53,7 @@ export class Gait {
       front: SOLE.toe, touch: false, air: 0, force: 0, floating: false,
       ankle: new Vector3(), floor: 0,
       sole: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ part: n['foot' + s], sx, sz, p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.8 })),
-      toe: new Vector3(), footFwd: new Vector3(), peel: 0, peel0: 0, hit: 0, down: 1, floorY: 0,
+      toe: new Vector3(), footFwd: new Vector3(), peel: 0, peel0: 0, hit: 0, down: 1, floorY: 0, ground: null,
       lift: new Vector3(), liftPitch: 0, liftYaw: 0,
       path: { p: new Vector3(), v: new Vector3(), a: new Vector3() },
       target: new Vector3(), aimed: false, pitch: 0, push: 0,
@@ -200,7 +200,7 @@ export class Gait {
     this.sum.set(0, 0, 0); this.count = 0;
   }
 
-  plantBoth() { for (const L of this.legs) { L.state = 'stance'; L.s = 0; } }
+  plantBoth() { for (const L of this.legs) { L.state = 'stance'; L.s = 0; L.ground = null; } }
 
   footTwist() { return max(...this.legs.map((L) => abs(wrap(yawOf(L.foot.q) - this.b.heading)))); }
 
@@ -351,7 +351,7 @@ export class Gait {
 
   #touchDown(L) {
     const { b, G, bias } = this;
-    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = false;
+    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
@@ -416,7 +416,9 @@ export class Gait {
     const mid = v1.copy(legs[0].ankle).add(legs[1].ankle).multiplyScalar(0.5).addScaledVector(b.fwd, 0.045 + shift);
     const acc = muscles.wantAcc;
     acc.set(22 * (mid.x - com.x) - 9 * vel.x, 0, 22 * (mid.z - com.z) - 9 * vel.z);
-    this.#followHeight(acc, sink ?? lerp(WALK.stand, this.now.h, b.crouch));
+    // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
+    let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (d > 0.015 && d < 0.25) low = max(low, d); }
+    this.#followHeight(acc, (sink ?? lerp(WALK.stand, this.now.h, b.crouch)) - low);
     muscles.contacts.length = 0;
     for (const L of legs) {
       L.state = 'stance'; L.floating = L.air > 0.012;
@@ -431,6 +433,8 @@ export class Gait {
     for (const c of L.sole) { c.load = load; muscles.contacts.push(c); }
     q1.setFromAxisAngle(UP, yawOf(L.foot.q));
     const T = muscles.targets[L.foot.i]; T.tip = 0;
+    // On a ramp "flat" means lying on the ramp. Held level there, the ankles pushed him down the slope and he could not stand still
+    if (!this.running) { L.ground ??= b.terrain.tilt(L, {}); if (L.ground.pitch || L.ground.roll) q1.multiply(q2.setFromAxisAngle(X, L.ground.pitch)).multiply(q2.setFromAxisAngle(Z, L.ground.roll)); }
     if (this.running) { // the heel leaves the ground well before the toes do
       const jump = this.leap && !this.leap.armed, from = jump ? 0.35 : G.heelFrom, span = jump ? 0.5 : 1 - from, heel = jump ? LEAP.heel : G.heel;  // (sooner and higher in a jump: the calf adds the last bit of push)
       const u = L.phase / now.duty, off = smooth((u - from + 0.05) / G.heelTime), was = L.peel;
@@ -465,7 +469,7 @@ export class Gait {
     L.peel = max(0, was + clamp(goal - was, -4 * dt, 6 * dt));
     if (L.peel < 1e-3) { // flat on the floor, or still rolling down from the heel: the toes come down softly instead of slapping
       L.peel = 0; L.down = min(1, L.down + dt / G.footDown);
-      if (L.down < 1 && L.hit < 0) { q1.multiply(q2.setFromAxisAngle(X, L.hit * (1 - smooth(L.down)))); for (const c of L.sole) if (c.sz > 0) c.load *= max(0.02, smooth(L.down)); }
+      const hit = L.hit - L.ground.pitch; if (L.down < 1 && hit < 0) { q1.multiply(q2.setFromAxisAngle(X, hit * (1 - smooth(L.down)))); for (const c of L.sole) if (c.sz > 0) c.load *= max(0.02, smooth(L.down)); }
       return;
     }
     const off = smooth(L.peel / 0.06);
@@ -730,6 +734,7 @@ export class Gait {
   }
 
   #reachDown(L) {
+    L.ground = null;
     const P = L.path, T = this.b.muscles.targets[L.foot.i];
     P.p.copy(L.ankle); P.p.y -= 0.03 + L.air * 0.6; P.v.set(0, -0.5, 0);
     this.aimLeg(L);
