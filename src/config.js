@@ -126,9 +126,10 @@ export const WALK = {
   steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
   fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)
   hurryAt: 1.2, legHurry: 0.6, legTrail: 0.12, // speeding up to more than this (m/s): how much quicker he may swap feet, and how far the heel-off lets a leg trail beyond its length (m)
-  // the swinging leg on good ground (gait.js, foldSwing). fold: 1 = the knee folds first until hip and ankle are
-  // foldLen (m) apart, at foldTill (share of the swing), 0 = the old way, the foot is just carried over the floor. The thigh waits until foldHold before it is steered. foldLand: foot speed over the floor at landing (share of the
-  // walking speed), foldTrail: the toes hang this far below the line of the shin (rad), foldToes: from here on they come up to land, foldToe: room they keep over the floor (m).
+  // the swinging leg on good ground (gait.js, foldSwing)
+  // fold: 1 = knee first, 0 = the old way, the foot is just carried over the floor.   foldLen, foldTill: the knee folds until hip and ankle are this far apart (m), at this share of the swing
+  // foldHold: the thigh swings freely until this share, then it is steered.   foldLand: foot speed over the floor at landing (share of the walking speed)
+  // foldTrail: the toes hang this far below the line of the shin (rad).   foldToes: from this share on they come up to land.   foldToe: room they keep over the floor (m)
   // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
   fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.3,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
