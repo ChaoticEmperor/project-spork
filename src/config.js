@@ -107,7 +107,7 @@ export const WALK = {
   stand: 0.997,                                // hip height while standing still (m): knees all but straight
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
   // quicker, and let the asked speed rise this fast (m/s²)
-  goBack: -0.045, goHurry: 1.8, goAcc: 12,
+  goBack: -0.045, goHurry: 1.3, goAcc: 12,
   goPush: 5, goTilt: 2, goLean: [0.1, 0.25],   // …push forward this hard while the first leg swings (m/s²), care this much about a steady chest meanwhile, and lean forward by this much more, for a walk and for a run (rad)
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
