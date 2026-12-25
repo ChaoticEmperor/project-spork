@@ -393,7 +393,7 @@ export const JUMP = {
   apart: 0.32,                                 // the feet land this far apart, front to back (m)…
   under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
-  soft: 0.48, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
   patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
   nod: 0.12,                                   // on the way down the chest leans at most this much further than it is already (rad). Hurried, it pushes him back over his heels
   softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)
@@ -421,7 +421,7 @@ export const CROUCH = {
   settle: 1.1, swayDrop: 0.08, arrive: 0.7,    // for so long after the drop (s) he may be this far off balance without taking a step (m); and told to come up at once, he still goes down first for this long (s)
   duck: 0.55,                                  // on the way out of a walk or a run he only goes down by this share, the rest once he stands
   line: 0.3, beside: 0.1,                      // feet further apart than this (m): falling past the line between them, the foot he falls towards stays and the other one steps. The rear foot may only come along if his weight is this close to the front one (m)
-  heelApart: 0.2,                              // the rear heel comes up only if that foot is at least this far behind (m)
+  heelApart: 0.05,                             // the rear heel comes up only if that foot is at least this far behind (m). It must be less than the closest feet he accepts (`apart` − `near`), or he waits half-way down for a heel that never comes up
   ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
   walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
   step: 0.47, lift: 0.09, arm: 0.5,            // sneaking: seconds per step, foot clearance (m), arm swing
