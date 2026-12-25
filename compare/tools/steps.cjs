@@ -16,7 +16,7 @@ P.begin('${m}',${more});const nudge=()=>P.hero.push(new V(${push[0]},0,${push[1]
 const r3=p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e4)/1e4),AT=${JSON.stringify(AT)},FACE=${JSON.stringify(FACE)};
 const flat=[0,1].map(()=>[]);for(let i=0;i<${FPS}*(A.look+(A.warm&&!A.ends?2:0));i++){__adv(1/${FPS},${FPS});const h=P.hero;if(P.falls>fell)break;
  const o={p:AT.map(n=>r3(v.copy(b(n).at).applyQuaternion(b(n).q).add(b(n).p))),f:FACE.map(n=>r3(v.set(0,0,1).applyQuaternion(new Q().copy(b(n).q)))),on:h.gait.legs.map(l=>l.touch?1:0)};
- const k={p:AT.map(n=>r3(v.setFromMatrixPosition(K.world[I(n)]))),f:FACE.map(n=>r3(v.set(0,0,1).transformDirection(new M().multiplyMatrices(K.world[I(n)],K.inverse[I(n)])))),on:K.feet().map(S=>Math.min(...S.map(p=>p.now.y))<.02?1:0)};
+ const k={p:AT.map(n=>r3(v.setFromMatrixPosition(K.world[I(n)]))),f:FACE.map(n=>r3(v.set(0,0,1).transformDirection(new M().multiplyMatrices(K.world[I(n)],K.inverse[I(n)])))),on:K.feet().map(S=>Math.min(...S.map(p=>p.now.y))<.012?1:0)};
  R.push({t:P.time,o,k,st:h.gait.legs.map(l=>l.state[0]).join(''),com:r3(h.balance.com),hd:+h.heading.toFixed(3),mode:h.mode});}
 return {R,falls:P.falls-fell,A:{go:A.go??[0,1],warm:!!A.warm&&!A.ends,turn:A.turn??0,gait:!!A.gait,ask:A.ask??0}}})()`;
 
@@ -42,7 +42,7 @@ function walk(run,k){const {P,F,on,ev,T}=view(run,k),n=T.length,foot=f=>P[f?'foo
 
 function once(run,k){const {P,F,ev,T,R}=view(run,k),GO=.8,h0=P.hip[T.findIndex(t=>t>=GO)],o={steps:ev.filter(e=>e.time>GO-.05).map(e=>{const p=P[e.f?'foot_r':'foot_l'][e.t],h=P.hip[e.t];return `${(e.time-GO).toFixed(2)}${'LR'[e.f]}${e.down?'↓':'↑'}`+(e.down?`(${[p[0]-h0[0],p[2]-h0[2]].map(x=>Math.round(x*100)).join(',')})`:'')}).join(' ')};
  const at=(a,x,d)=>{const i=a.findIndex((v,i)=>T[i]>GO&&(x>0?v>=x:v<=x));return i<0?null:+(T[i]-GO).toFixed(2)};
- if(run.A.turn){const D=run.A.turn*DEG;for(const [n,l] of [['head','head'],['spine_03','chest'],['pelvis','hips'],['foot_l','left foot'],['foot_r','right foot']]){const s=F[n].yaw[T.findIndex(t=>t>=GO)],a=F[n].yaw.map(x=>x-s);o[l]=`10% ${at(a,D*.1)} 50% ${at(a,D*.5)} 90% ${at(a,D*.9)}  most ${Math.round(D>0?Math.max(...a):Math.min(...a))}°`}}
+ if(run.A.turn){const D=run.A.turn*DEG;for(const [n,l] of [['head','head'],['spine_03','chest'],['pelvis','hips'],['foot_l','left foot'],['foot_r','right foot']]){const a=F[n].yaw,end=a.at(-1);o[l]=`10% ${at(a,D*.1)} 50% ${at(a,D*.5)} 90% ${at(a,D*.9)}  most ${Math.round(D>0?Math.max(...a):Math.min(...a))}°, at the end ${Math.round(end)}°`}}
  const i=T.map((t,i)=>i).filter(i=>T[i]>GO),x=i.map(i=>P.hip[i][0]-h0[0]),y=i.map(i=>P.hip[i][2]-h0[2]);o.back=Math.round(-Math.min(0,...x)*100);o.aside=`${Math.round(Math.min(...y)*100)}…${Math.round(Math.max(...y)*100)}`;
  if(run.A.gait&&!run.A.warm){const w=12,v=i.slice(w,-w).map(i=>[T[i]-GO,(P.hip[i+w][0]-P.hip[i-w][0])/(2*w/FPS)]);o['m after 1, 2 s']=[1,2].map(s=>x[Math.min(x.length-1,Math.round(s*FPS))].toFixed(2)).join(', ');o['reaches half / 90% of the speed after s']=[.5,.9].map(q=>v.find(a=>a[1]>=q*run.A.ask)?.[0].toFixed(2)??'never').join(' / ')}
  const lo=i.map(i=>P.hip[i][1]);o['hips lowest, highest cm']=[Math.min(...lo),Math.max(...lo)].map(a=>Math.round(a*100)).join(', ');for(const [n,l] of [['head','head'],['spine_03','chest']])o[l+' nods deg']=Math.round(span(i.map(i=>F[n].down[i])));return o}

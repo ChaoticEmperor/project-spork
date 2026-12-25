@@ -53,6 +53,7 @@ small a{color:inherit}
   .row,.six{grid-template-columns:repeat(3,minmax(0,1fr))}button{min-height:40px}
   #panel>*{flex:none}#note{min-height:38px;font-size:13px;line-height:1.25}
 }
+@media (orientation:portrait) and (max-height:480px){#note,#from{display:none}}      /* a tiny window: the figures matter more than the words */
 @media (min-width:900px) and (min-height:561px){#panel{grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding-inline:20px}.row{grid-template-columns:repeat(9,minmax(0,1fr))}.six{grid-template-columns:repeat(7,minmax(0,1fr))}#note{min-height:0}}
 </style>
 </head>
