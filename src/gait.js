@@ -308,7 +308,7 @@ export class Gait {
   // Drop back into the running cycle while airborne (after a vault): the foremost foot will land first.
   resumeInAir() {
     const { legs, b } = this;
-    this.running = true; this.leap = null; this.landIn = 9; b.mode = 'walk'; this.pick();
+    this.running = true; this.leap = null; this.landIn = this.leftAt = 9; b.mode = 'walk'; this.pick();
     const A = legs[0].ankle.dot(b.fwd) > legs[1].ankle.dot(b.fwd) ? legs[0] : legs[1], d = this.now.duty;
     this.phase = frac(d + 0.8 * (1 - d) + (A.i ? 0.5 : 0));
     for (const L of legs) {
@@ -343,7 +343,7 @@ export class Gait {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
       // Left the ground lower than planned? Then he also lands lower: he never gets up there. Told "you should be down already", the leg shot forward, stopped in the air and stood under him instead of ahead of him
-      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower));
+      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap || b.skills.vault.pending ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower * clamp((this.pace - RUN.landFast) / 0.6, 0, 1)));
       const drop = b.pelvis.p.y - floor - low + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
       this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom ? min(land, this.landIn - dt) : land);        // (braking, the hips are wanted lower and lower. The foot must not wait for that in the air)

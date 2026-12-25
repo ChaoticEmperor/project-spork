@@ -189,7 +189,7 @@ export const RUN = {
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
-  landLower: 0.12,                              // left the ground lower than planned, he counts on landing at most this much lower (m)
+  landLower: 0.12, landFast: 3.8,               // left the ground lower than planned, a sprinter counts on landing at most this much lower (m). Only above this speed (m/s): slower he has time to come up again, and has to, or he meets the next wall too low
   brushed: [0.03, 0.03],                        // a foot that is off the floor again for so long (s) and so high (m) right after it came down has not landed at all
   toeRoom: 0.02, toesLand: 0.7,                   // …with this much room between toes and floor (m). A foot tipped further than this (rad) that touches the floor only brushed it with the toes: it has not landed
   // when does he change from the long bounce to quick steps? Fully at 1.3 times one of these: turning (rad/s), way still to turn (rad), sliding sideways ([from, and this much more], m/s), chest off balance.
