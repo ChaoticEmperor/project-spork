@@ -193,6 +193,7 @@ export const STAND = {
   turnHips: 0.13, turnChest: 0.22,             // hips and chest turned towards the foot behind (rad)
   arms: { back: [0.12, 0.34], out: [0.19, 0.21], elbow: [0.52, 0.72] },   // arm on the side of the foot in front / behind (rad)
   look: 0.85, lookTime: [1.6, 5],              // how far he looks round (rad), and how long he looks at one thing (s)
+  curious: 0.6, away: 0.35,                    // how often he looks at something that moves, and how often he looks away from the person he stands with
   breath: 0.018,                               // the chest rocks by this much with each breath (rad)
   pushAside: 3,                                // …while he steers his weight to just inside that foot this eagerly
   push: 0.45, over: 0.09,                      // setting off with one foot ahead: the foot behind pushes until his fall carries him this far past the front ankle (m), but no longer than this (s)

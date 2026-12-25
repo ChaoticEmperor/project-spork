@@ -18,6 +18,7 @@ export class Rest {
     this.weight = 0.5; this.rate = 0;       // share of the weight on the LEFT leg, and how fast it moves (1/s)
     this.goal = 0.5; this.shiftIn = S.shift[0] * 0.5;
     this.yaw = 0; this.nod = 0; this.lookIn = 1; // where the head looks, seen from the body (rad)
+    this.sight = null; this.away = false;   // …or a moving thing he follows with his eyes; away = a glance away from who he is with
     this.step = null; this.stepTime = 0;    // the leg that takes an easy step, and for how long he has been at it (s)
     this.time = 0; this.settled = false;    // settled = he has taken the one step that sorts out his feet
   }
@@ -33,7 +34,7 @@ export class Rest {
     this.ease = clamp(this.ease + (on ? S.ease[0] : -S.ease[1]) * dt, 0, 1); this.k = smooth(this.ease);
     if (this.wantsStep) { this.settled = true; this.step = b.gait.legs[this.dice() < 0.5 ? 0 : 1]; this.stepTime = 0; }
     if (this.step) this.stepTime += dt;
-    if (this.ease <= 0) { this.weight = this.goal = 0.5; this.rate = 0; this.shiftIn = 1 + this.dice(); this.lookIn = 1.5; this.yaw = this.nod = 0; this.time = 0; return; }
+    if (this.ease <= 0) { this.weight = this.goal = 0.5; this.rate = 0; this.shiftIn = 1 + this.dice(); this.lookIn = 1.5; this.yaw = this.nod = 0; this.sight = null; this.away = false; this.time = 0; return; }
     this.time += dt;
 
     // which foot is ahead?
@@ -54,9 +55,14 @@ export class Rest {
     if ((this.lookIn -= dt) <= 0) {
       const side = this.dice() < 0.4 ? 0 : this.dice() < 0.5 ? -1 : 1;
       this.yaw = side * lerp(0.3, S.look, this.dice()) + (this.dice() - 0.5) * 0.2; this.nod = lerp(-0.08, 0.14, this.dice());
+      // something moves over there? Rather look at that. And nobody stares at one person all the time
+      this.sight = b.sights?.length && this.dice() < S.curious ? b.sights[0] : null; this.away = this.dice() < S.away;
       this.lookIn = lerp(S.lookTime[0], S.lookTime[1], this.dice());
     }
   }
+
+  // What he looks at right now: whoever he is with, unless he glances away, or something that moves. null = nothing in particular
+  get gaze() { const { b } = this; return this.k < 0.5 ? b.gaze : this.away ? this.sight : b.gaze ?? this.sight; }
 
   // The last step before he stands still: where should this foot go, seen from the other one? Returns false if there is no time for looks.
   place(L, O, p, b) {

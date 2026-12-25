@@ -61,13 +61,14 @@ export class Posture {
     // head: level, looking where we go (or aim)
     const h = T[n.head.i];
     let nod = b.aim ? -asin(clamp(this.aimDir.y, -0.7, 0.7)) : lean * G.headLean, turn = 0;
-    if (b.gaze && !b.aim) { // turn the head toward whatever is interesting, as far as a neck goes
-      const d = v1.copy(b.gaze).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
+    const seen = rest.gaze;
+    if (seen && !b.aim) { // turn the head toward whatever is interesting, as far as a neck goes
+      const d = v1.copy(seen).sub(n.head.p), side = atan2(d.dot(b.left), d.dot(b.fwd));
       if (d.lengthSq() > 0.16 && Math.abs(side) < 1.9) { turn = clamp(side, -1.0, 1.0); nod = clamp(-atan2(d.y, Math.hypot(d.x, d.z)), -0.5, 0.6); }
     }
     else if (r) { turn = r * rest.yaw; nod += r * (STAND.head + rest.nod); }           // nothing special to see: look around
-    this.turn += (turn - this.turn) * 0.03; this.nod += (nod - this.nod) * 0.05;
-    euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+    const swing = (turn - this.turn) * lerp(0.03, 0.014, r); this.turn += swing; this.nod += (nod - this.nod) * lerp(0.05, 0.02, r);      // (at ease he turns his head without hurry)
+    euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate + swing / b.dt, 0); h.kp = 220; h.kd = 28; h.cap = 200;
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {

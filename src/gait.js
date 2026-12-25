@@ -212,7 +212,7 @@ export class Gait {
     const { legs, b } = this;
     if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running || abs(b.headingRate) > 0.5 || this.footTwist() > 0.35) return false;
     const d = v1.copy(legs[0].ankle).sub(legs[1].ankle), lat = d.dot(b.left);
-    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(d.dot(b.fwd)) < (b.rough > 0 ? 0.14 : STAND.ahead + 0.1);
+    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(d.dot(b.fwd)) < (b.rough > 0 || b.crouch > 0.05 ? 0.14 : STAND.ahead + 0.1);
   }
 
   // ── the clock: lift-off, touch-down and gait changes ────────────────────────
@@ -444,7 +444,7 @@ export class Gait {
     const { b } = this, { rest } = b, P = L.path, side = v4.copy(b.balance.icp).sub(O.ankle).dot(b.left) * L.side;    // how far his weight still is on this foot's side (m)
     if (L.state !== 'swing') {
       if (side > STAND.lift && rest.stepTime < 1.2) return;
-      L.state = 'swing'; L.s = 0; L.floating = false; L.lift.copy(L.ankle); P.p.copy(L.ankle); P.v.set(0, 0, 0); P.a.set(0, 0, 0); L.liftYaw = yawOf(L.foot.q); L.lead = -1; L.out = STAND.out[1];     // (back and turned out: the other one points ahead already)
+      L.state = 'swing'; L.s = 0; L.floating = false; L.lift.copy(L.ankle); P.p.copy(L.ankle); P.v.set(0, 0, 0); P.a.set(0, 0, 0); L.liftYaw = yawOf(L.foot.q); L.lead = -1; L.out = STAND.out[1];    // (back and turned out: the other one points ahead already)
     }
     L.s += dt / STAND.stepTime;
     if (L.s > 0.8 && L.touch) { L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; rest.step = null; return; }
