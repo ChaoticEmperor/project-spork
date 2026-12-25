@@ -19,6 +19,7 @@ import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Pivot } from './pivot.js';
+import { Halt } from './halt.js';
 import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
@@ -60,6 +61,7 @@ export class Character {
     this.rest = new Rest(this, 1 + abs(position.x * 131 + position.z * 71)); // how he stands about when nobody wants anything
     this.posture = new Posture(this);
     this.pivot = new Pivot(this);        // turning round on the spot
+    this.halt = new Halt(this);          // the last footfall of a stop out of a run
     this.support = new HipSupport(this); // optional external help, 0 by default
     this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
     this.events = [];                    // 'step' | 'land' | 'jump' | 'fall' | 'up' … for sound and dust
@@ -99,6 +101,7 @@ export class Character {
 
   setMode(mode) {
     this.mode = mode; if (mode === 'stand') this.standTime = 0; else this.pivot.stop();
+    this.halt.on = false;
     this.muscles.legShare = 0;   // only a run in full flight uses this. Left on, the next step on the ground divides by zero and he freezes for good
   }
 
@@ -259,12 +262,12 @@ export class Character {
       const awkward = wide < 0.13 || wide > 0.42 || apart > STAND.ahead + 0.14, twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
-      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : gait.settle > 0 ? -0.005 : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
+      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : gait.settle > 0 ? -0.005 : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted && !(gait.settle > 0 && this.speed < 0.05))) {
         this.rest.step = null; this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {
       gait.clock();
-      if (this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
+      if (!this.halt.on && this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
     }
   }
 
