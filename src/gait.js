@@ -586,7 +586,7 @@ export class Gait {
       mid.addScaledVector(b.left, far).addScaledVector(b.fwd, S.side === this.lead ? 0 : CROUCH.ahead); this.stepOut = v2.copy(balance.icp).sub(S.ankle).dot(b.left) * -S.side < CROUCH.shift && (S.side === this.lead || v2.dot(b.fwd) > CROUCH.over1);   // (with his weight on the heel he would drop back behind the foot he stands on)
     }
     const act = b.actions.stance;                                          // an action says where his weight goes, how fast and how high the hips are
-    if (act) { mid.copy(act.mid); goX = act.v.x * balance.omega / 9; goZ = act.v.z * balance.omega / 9; this.stepOut = false; muscles.legInertia = 0; muscles.weights.Myaw = 1; muscles.weights.Mtilt = b.actions.air ? ACT.tiltOne : ACT.tilt; }
+    if (act) { mid.copy(act.mid); goX = act.v.x * balance.omega / 9; goZ = act.v.z * balance.omega / 9; this.stepOut = false; muscles.legInertia = 0; muscles.weights.Myaw = ACT.yaw[b.actions.air ? 1 : 0]; muscles.weights.Mtilt = b.actions.air ? ACT.tiltOne : ACT.tilt; }
     acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z));
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way

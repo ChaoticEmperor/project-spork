@@ -469,7 +469,7 @@ export const ACT = {
   elbow: [0.4, -0.75, -0.5],                   // where an elbow points unless the action says otherwise: out, up, ahead
   armShare: 0.052,                             // one arm's share of his weight: that much his middle has to give way when it shoots out
   leg: [233, 511],                             // limits for a leg in the air: those of a runner, see RUN.capThigh and capKnee (rad/s²)
-  tilt: 3, tiltOne: 1,                         // how much an upright trunk matters against keeping his balance: on two feet, on one
+  tilt: 3, tiltOne: 1, yaw: [1, 3],                        // how much an upright trunk matters against keeping his balance: on two feet, on one; the same for not being spun round
   ankle: [80, 3],                              // how firmly the ankles hold the soles flat by themselves (N·m/rad, N·m·s/rad)
   over: [-0.028, 0.014, -0.02, 0.10],           // his weight is over one foot when his fall is here: sideways from and to (− = on the inner side, for beyond the outer edge nothing can bring him back), along the sole from and to (m)
   calm: 0.25,                                  // slower than this (m/s) he stands still enough to begin
@@ -510,32 +510,32 @@ export const ACTIONS = {
   // Both fists above the shoulders, stretched up again and again. Slower than the clip, whose balance point leaves the soles
   cheer: { walking: true, firm: 0.6, close: 0.9, look: [4, 2.6], goals: [
     { hand: 'both', from: 0, by: 0.55, to: [0.42, 0.28, 0.16], elbow: [0.9, -0.3, -0.3] },
-    { hand: 'both', from: 0.55, by: 0.83, again: 7, to: [[0.36, 0.50, 0.12], [0.42, 0.30, 0.17]], elbow: [0.9, -0.3, -0.3] },
+    { hand: 'both', from: 0.55, by: 0.83, again: 7, to: [[0.36, 0.50, 0.13], [0.41, 0.36, 0.17]], elbow: [0.9, -0.3, -0.3] },
     { hand: 'both', from: 2.79, by: 3.7, free: true },
     { lean: -0.12, from: 0.1, by: 0.7 }, { lean: 0, from: 2.8, by: 3.4 },
     { high: 0.93, from: 0, by: 0.55 }, { high: [0.955, 0.93], from: 0.55, by: 0.83, again: 7 },
   ] },
   // Front fist straight ahead at shoulder height. The clip needs 0.1 s, more grip than our soles have and 1.5 times the strength of our waist
   jab: { firm: 1, close: 0.9, look: [4, 1.5], goals: [
-    { hand: 'front', from: 0, by: 0.38, to: [0.14, 0.0, 0.24], elbow: [0.4, -0.9, 0] }, { hand: 'rear', from: 0, by: 0.38, to: [0.11, -0.05, 0.24] },
+    { hand: 'front', from: 0, by: 0.38, to: [0.14, 0.04, 0.26], elbow: [0.4, -0.9, 0] }, { hand: 'rear', from: 0, by: 0.38, to: [0.16, -0.03, 0.22], elbow: [0.5, -0.8, 0] },
     { turn: [0.08, 0.15], toward: 'front', from: 0.1, by: 0.42 },
-    { turn: [-0.18, -0.55], toward: 'front', from: 0.38, by: 0.60 },
-    { hand: 'front', from: 0.44, by: 0.59, to: [0.05, 0.0, 0.66], speed: [0, 0, 1], elbow: [0.5, -0.8, 0] },
-    { hand: 'front', from: 0.59, by: 0.95, to: [0.14, 0.0, 0.26], elbow: [0.4, -0.9, 0] },
-    { turn: [0, 0], toward: 'front', from: 0.68, by: 1.15 },
-    { weight: 0.5, ahead: 0.035, from: 0, by: 0.35 }, { weight: 0.6, from: 0.35, by: 0.60 }, { weight: 0.5, from: 0.7, by: 1.2 }, { high: 0.93, from: 0, by: 0.35 }, { high: 0.952, from: 1.1, by: 1.6 },
-    { hand: 'both', from: 1.05, by: 1.65, free: true },
+    { turn: [-0.22, -0.78], toward: 'front', from: 0.36, by: 0.62 },
+    { hand: 'front', from: 0.44, by: 0.60, to: [0.09, 0.05, 0.74], speed: [0, 0, 1.5], elbow: [0.5, -0.8, 0] },
+    { hand: 'front', from: 0.60, by: 0.98, to: [0.14, 0.04, 0.26], elbow: [0.4, -0.9, 0] },
+    { turn: [0, 0], toward: 'front', from: 0.68, by: 1.2 },
+    { weight: 0.6, ahead: 0.045, from: 0, by: 0.6 }, { weight: 0.5, ahead: 0.035, from: 0.75, by: 1.4 }, { high: 0.93, from: 0, by: 0.35 }, { high: 0.952, from: 1.1, by: 1.6 },
+    { hand: 'both', from: 1.05, by: 1.7, free: true },
   ] },
-  // Rear fist. The rear heel comes up and lets the hips turn, the weight goes to the front foot, the arm comes last
+  // Rear fist. The weight goes to the front foot, the rear heel comes up and lets the hips turn, the arm comes last
   cross: { firm: 1, close: 0.9, look: [4, 1.5], goals: [
-    { hand: 'front', from: 0, by: 0.38, to: [0.12, -0.02, 0.30] }, { hand: 'rear', from: 0, by: 0.38, to: [0.14, -0.04, 0.18], elbow: [0.5, -0.8, 0] },
+    { hand: 'front', from: 0, by: 0.38, to: [0.13, 0.02, 0.30], elbow: [0.4, -0.9, 0] }, { hand: 'rear', from: 0, by: 0.38, to: [0.22, -0.03, 0.18], elbow: [0.5, -0.8, 0] },
     { turn: [-0.08, -0.2], toward: 'front', from: 0.1, by: 0.42 },
-    { turn: [0.32, 0.72], toward: 'front', from: 0.40, by: 0.66 }, { heel: ['rear', 0.4], from: 0.34, by: 0.78 },
-    { hand: 'rear', from: 0.49, by: 0.66, to: [0.05, 0.0, 0.66], speed: [0, 0, 1], elbow: [0.5, -0.8, 0] },
-    { hand: 'rear', from: 0.66, by: 1.05, to: [0.13, -0.05, 0.24] },
-    { turn: [0, 0], toward: 'front', from: 0.74, by: 1.25 }, { heel: ['rear', 0], from: 0.8, by: 1.15 }, { lean: 0.12, from: 0.42, by: 0.66 }, { lean: 0, from: 0.75, by: 1.2 },
+    { turn: [0.34, 0.95], toward: 'front', from: 0.38, by: 0.66 }, { heel: ['rear', 0.4], from: 0.34, by: 0.78 },
+    { hand: 'rear', from: 0.49, by: 0.66, to: [0.13, 0.0, 0.73], speed: [0, 0, 1.5], elbow: [0.5, -0.8, 0] },
+    { hand: 'rear', from: 0.66, by: 1.05, to: [0.22, -0.03, 0.20], elbow: [0.5, -0.8, 0] },
+    { turn: [0, 0], toward: 'front', from: 0.74, by: 1.3 }, { heel: ['rear', 0], from: 0.8, by: 1.15 }, { lean: 0.12, from: 0.42, by: 0.66 }, { lean: 0, from: 0.75, by: 1.2 },
     { weight: 0.6, ahead: 0.06, from: 0.02, by: 0.66 }, { weight: 0.5, ahead: 0.035, from: 1.1, by: 1.65 }, { high: 0.93, from: 0, by: 0.35 }, { high: 0.952, from: 1.2, by: 1.7 },
-    { hand: 'both', from: 1.15, by: 1.75, free: true },
+    { hand: 'both', from: 1.15, by: 1.8, free: true },
   ] },
   // Hands to the floor and up again: the hips go back and down so that his weight stays over the soles
   pickup: { firm: 0.4, look: [0.5, 0], goals: [
@@ -548,7 +548,7 @@ export const ACTIONS = {
   ] },
   // Down on one knee and up again. The clip drags its loaded foot 57 cm over the floor. Ours lifts it: weight onto the front foot, the other one back onto its toes, then down
   kneel: { firm: 0.3, look: [2.5, 0.8], gates: [{ at: 0.58, over: 'front' }, { at: 3.58, over: 'front' }], goals: [
-    { weight: 1, ahead: 0.04, in: 0.02, from: 0, by: 0.6 }, { high: 0.78, from: 0.1, by: 1.1 }, { lean: 0.25, bow: 0.15, from: 0.2, by: 1.0 },
+    { weight: 1, ahead: 0.025, in: 0.015, from: 0, by: 0.6 }, { high: 0.78, from: 0.1, by: 1.1 }, { lean: 0.25, bow: 0.15, from: 0.2, by: 1.0 },
     { foot: 'rear', from: 0.6, by: 1.15, to: [0.22, 0, -0.52], pitch: 0.9, down: true },
     { weight: 0.5, ahead: 0, in: 0, from: 1.0, by: 1.9 }, { high: 0.545, from: 1.2, by: 2.2 }, { lean: 0.05, bow: 0, from: 1.3, by: 2.0 },
     { weight: 1, ahead: 0.03, in: 0.02, from: 2.7, by: 3.6 }, { high: 0.78, from: 2.9, by: 3.7 }, { lean: 0.35, bow: 0.2, from: 2.6, by: 3.3 },
@@ -557,21 +557,23 @@ export const ACTIONS = {
     { hand: 'front', from: 1.2, by: 2.0, to: [0.14, -0.38, 0.34], elbow: [0.6, -0.2, -0.6] }, { hand: 'front', from: 2.7, by: 3.6, free: true },
   ] },
   // A real ball. Wind up over the rear foot, then weight, hips, chest, shoulder, elbow. It leaves the hand where the hand is fastest
-  throw: { firm: 1, close: 0.55, look: [6, 1.6], ball: { hand: 'rear', size: 0.055, mass: 0.25, at: 0.2, go: 1.0 }, goals: [
-    { weight: 0.3, ahead: 0.03, from: 0, by: 0.4 }, { weight: 0.78, ahead: 0.05, from: 0.42, by: 1.05 }, { weight: 0.5, ahead: 0.035, from: 1.5, by: 2.1 },
-    { turn: [-0.3, -0.75], toward: 'front', from: 0.1, by: 0.66 }, { turn: [0.35, 0.7], toward: 'front', from: 0.68, by: 0.99 }, { turn: [0, 0], toward: 'front', from: 1.3, by: 2.0 },
+  // The hand goes far back, flies past his side with a long arm (the longer the arm, the faster the hand for the same turn of the chest) and lets go in front of the shoulder
+  throw: { firm: 1, close: 0.55, look: [6, 1.6], ball: { hand: 'rear', size: 0.055, mass: 0.25, at: 0.2, go: 0.97 }, goals: [
+    { weight: 0.35, ahead: 0.03, from: 0, by: 0.3 }, { weight: 0.78, ahead: 0.05, from: 0.32, by: 1.0 }, { weight: 0.5, ahead: 0.035, from: 1.5, by: 2.1 },
+    { turn: [-0.35, -0.95], toward: 'front', from: 0.1, by: 0.66 }, { turn: [0.35, 0.95], toward: 'front', from: 0.66, by: 0.99 }, { turn: [0, 0], toward: 'front', from: 1.3, by: 2.0 },
     { lean: -0.08, from: 0.1, by: 0.6 }, { lean: 0.25, from: 0.72, by: 1.1 }, { lean: 0, from: 1.3, by: 2.0 },
-    { hand: 'rear', from: 0, by: 0.6, to: [0.40, 0.08, -0.20], elbow: [0.8, -0.4, -0.3] }, { hand: 'front', from: 0, by: 0.6, to: [0.18, -0.02, 0.42] },
-    { hand: 'rear', from: 0.78, by: 1.0, to: [0.14, 0.25, 0.42], speed: [-1, 0, 6], elbow: [0.9, -0.3, 0] },
+    { hand: 'rear', from: 0, by: 0.66, to: [0.42, 0.0, -0.20], elbow: [0.8, -0.4, -0.3] }, { hand: 'front', from: 0, by: 0.6, to: [0.18, -0.02, 0.42] },
+    { hand: 'rear', from: 0.74, by: 0.89, to: [0.58, 0.22, 0.10], speed: [0, 0.3, 5], elbow: [0.7, -0.6, -0.3] },
+    { hand: 'rear', from: 0.89, by: 0.98, to: [0.40, 0.18, 0.56], speed: [-3.5, -1, 4], elbow: [0.7, -0.6, 0] },
     { hand: 'front', from: 0.7, by: 1.1, to: [0.25, -0.30, 0.10] },
-    { hand: 'rear', from: 1.0, by: 1.4, to: [-0.05, -0.30, 0.42] }, { hand: 'both', from: 1.45, by: 2.2, free: true },
+    { hand: 'rear', from: 0.98, by: 1.42, to: [-0.04, -0.32, 0.38] }, { hand: 'both', from: 1.45, by: 2.2, free: true },
   ] },
   // All his weight on the front foot first, then the knee, then the foot. The chest goes back against the leg
   kick: { firm: 0.6, close: 0.8, look: [4, 1.4], gates: [{ at: 0.53, over: 'front', most: 0.8 }], goals: [
     { weight: 1, ahead: 0.045, in: 0.02, from: 0, by: 0.55 }, { high: 0.955, from: 0, by: 0.5 },
     { hand: 'front', from: 0, by: 0.5, to: [0.16, -0.08, 0.28] }, { hand: 'rear', from: 0, by: 0.5, to: [0.18, -0.10, 0.24] },
     { foot: 'rear', from: 0.55, by: 0.90, to: [0.15, 0.45, 0.10], pitch: 0.5 },
-    { foot: 'rear', from: 0.90, by: 1.08, to: [0.13, 0.80, 0.62], speed: [0, 0.5, 1.5], pitch: -0.3 }, { lean: -0.3, bow: -0.25, from: 0.75, by: 1.08 },
+    { foot: 'rear', from: 0.90, by: 1.08, to: [0.13, 0.92, 0.62], speed: [0, 1, 1.5], pitch: -0.3 }, { lean: -0.3, bow: -0.25, from: 0.75, by: 1.08 },
     { foot: 'rear', from: 1.08, by: 1.35, to: [0.15, 0.42, 0.10], pitch: 0.4 }, { lean: 0, bow: 0, from: 1.15, by: 1.6 },
     { foot: 'rear', from: 1.35, by: 1.8, to: [0.22, 0, -0.12], down: true }, { weight: 0.5, ahead: 0.035, in: 0, from: 1.65, by: 2.4 },
     { hand: 'both', from: 1.8, by: 2.5, free: true },

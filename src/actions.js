@@ -116,6 +116,7 @@ export class Actions {
     if (!this.leaving && this.#broken()) this.leave();
     if (b.mode === 'fall') { this.#end(); return; }
     if (this.stance && b.mode !== 'stand') this.#giveLegs();
+    if (this.leaving && this.stance && !this.air && (b.balance.margin < -ACT.lostTwo || b.alert > 0 && !this.knee)) this.#giveLegs();      // shoved: the walking clock knows better how to catch him
     // a gate: the clock waits until something is really so, a foot may only leave when his weight is off it
     const g = this.gates.find((x) => !x.done && this.clock >= x.at);
     if (g && !this.leaving && this.stance) { if (this.#open(g)) g.done = true; else { this.held += dt; if (this.held > (g.most ?? 0.6)) this.leave(); } }
@@ -273,7 +274,9 @@ export class Actions {
     // a foot up on its toes carries him with the toes: the line his fall has to stay on ends there
     const tip = (i) => SIZE.TOE * smooth(this.heel[i] / 0.5), tf = tip(this.front), tr = tip(1 - this.front);
     const span = v1.copy(F).sub(R).setY(0).addScaledVector(b.fwd, tf - tr), w = P.weight, a = P.ahead, n = P.in, side = -legs[this.air ? 1 - this.air.i : w.x[0] > 0.5 ? this.front : 1 - this.front].side;
-    S.mid.copy(R).addScaledVector(span, w.x[0]).addScaledVector(b.fwd, tr + a.x[0] - this.pull).addScaledVector(b.left, side * n.x[0]);
+    // (on one foot "ahead" means along that foot: toes that point outward have no sole straight ahead)
+    const yaw = yawOf(legs[this.front].foot.q), out = v3.set(Math.sin(yaw), 0, Math.cos(yaw)).sub(b.fwd).multiplyScalar(a.x[0] * clamp(2 * w.x[0] - 1, 0, 1));
+    S.mid.copy(R).addScaledVector(span, w.x[0]).add(out).addScaledVector(b.fwd, tr + a.x[0] - this.pull).addScaledVector(b.left, side * n.x[0]);
     S.v.copy(span).multiplyScalar(w.v[0]).addScaledVector(b.fwd, a.v[0]).addScaledVector(b.left, side * n.v[0]);
     // the hip over the leg that carries him is the higher one, as when he stands about (posture.js reads it from there)
     const left = this.front ? 1 - w.x[0] : w.x[0], r = b.rest; r.weight += (clamp(left, 0.5 - STAND.lean[1], 0.5 + STAND.lean[1]) - r.weight) * 0.02; r.rate = 0; r.goal = r.weight; r.shiftIn = STAND.shift[0];
@@ -288,6 +291,9 @@ export class Actions {
       // not there yet when its time is up? Then further down until it meets the floor
       const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; this.#run(this.foot, g, g.down ? [g.to[0], this.#tall(g.pitch) - 0.015 - late * 0.3, g.to[2]] : g.to);
       this.#run(this.pitch, { ...g, speed: null }, [g.pitch ?? 0], null);
+      if (this.leaving) { // breaking off on one foot: it comes down where he is falling to, as any step that catches him
+        const c = b.balance.predict(v3.copy(o.ankle).addScaledVector(b.fwd, 0.04), max(0.05, g.by - this.clock), v2).sub(o.ankle); g.to[0] = clamp(c.dot(b.left) * L.side, -0.25, 0.55); g.to[2] = clamp(c.dot(b.fwd), -0.5, 0.5);
+      }
       if (g.down) this.spot[L.i].copy(o.ankle).add(this.#out(g.to, L.side, v1));
       if (g.down && this.clock > g.from + 0.6 * (g.by - g.from) && L.touch && (L.foot.load > ACT.lands || late > 0.4)) {      // down is down only when the floor pushes back: a foot that hovers would slide away under him
         for (const q of this.goals) if (q.what === 'foot' && q.from <= this.clock) q.done = true; L.state = 'stance'; L.s = 0; L.ground = null; L.hit = 0; L.down = 1; this.lift[L.i].set([g.pitch]); L.peel = this.heel[L.i] = g.pitch; this.air = null; this.spot[L.i].copy(L.ankle); b.onStep(L); }
