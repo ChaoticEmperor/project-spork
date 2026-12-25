@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, WALK, RUN, STAND, LEAP, CROUCH, RUN_FROM, ANKLE, SIZE } from './config.js';
+import { Climb } from './climb.js';
 import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, asin, acos, atan2, hypot, PI, UP, X, Z, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, HIP_DROP, TOE, SOLE } = SIZE, LEG = THIGH + SHIN;
@@ -47,6 +48,7 @@ export class Gait {
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
+    this.level = false;                 // standing: do both feet stand on the same level?
     this.setOff = null;                 // the foot behind that pushes him off when he starts from a stand with one foot ahead
     this.flying = false;                // in the air after such a leap
     this.legs = ['L', 'R'].map((s, i) => ({
@@ -63,7 +65,13 @@ export class Gait {
       target: new Vector3(), aimed: false, pitch: 0, push: 0, out: 0, lead: 0,   // out = foot turned outward by (rad), lead = 1 if it is to stand in front
       ik: { upper: new Quaternion(), angle: 0 }, ik2: { upper: new Quaternion(), angle: 0 },
     }));
+    this.climb = new Climb(this);       // stairs and kerbs: takes over from the walking clock (climb.js)
   }
+
+  // the parts of a step that climbing shares with walking
+  heelOff(L) { this.#heelOff(L); }
+  peel(L) { this.#peel(L); }
+  reachDown(L) { this.#reachDown(L); }
 
   // ── what the soles feel, straight from the physics engine ───────────────────
   sense() {
@@ -79,6 +87,7 @@ export class Gait {
           if (m.contactDist(k) < 0.004) L.touch = true;                     // (the engine also lists soles that hover up to 2 cm above the floor)
         }
       }));
+      if (this.climb.active && L.force > 60) L.touch = true;                // (…and now and then one that carries half of him, a hair above the stair. That foot does stand)
       L.air = L.touch ? 0 : L.air + dt;
       L.ankle.copy(L.foot.jointPos);
       this.#laySole(L);
@@ -112,6 +121,7 @@ export class Gait {
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
     const c = b.crouch; this.#wantsToGo();
+    if (this.climb.active) this.climb.style(now);
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
     const settled = b.input.crouch && !b.rest.busy && b.mode !== 'jump' && b.speed < 0.15 && b.wish < 0.05 && off < CROUCH.turn && calmly;
@@ -245,6 +255,7 @@ export class Gait {
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
+    this.climb.begins(legs[1 - i], legs[i]);                            // standing in front of a stair: the very first step climbs
   }
 
   // Drop back into the running cycle while airborne (after a vault): the foremost foot will land first.
@@ -305,6 +316,7 @@ export class Gait {
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
+        if (this.climb.begins(L, legs[1 - L.i])) return;               // stairs ahead: from here on he climbs
         break;
       } else if (wrapped && !this.running && b.rough > 0 && !L.again && b.ahead.slope > -0.08 && !(L.target.y - L.landY < b.groundY - 0.06) && L.late > WALK.lightly && v1.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) > WALK.stepAgain[0] && b.balance.vel.dot(b.fwd) < WALK.stepAgain[1]) {
         // (Not down a ramp or a stair, where the body always runs ahead.) Overdue, and he is already falling past the spot? Then that spot is of no use any more. Carry the foot on forward in one go
@@ -502,10 +514,11 @@ export class Gait {
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
     let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (L !== step && d > 0.015 && d < 0.25) low = max(low, d); }
+    this.level = !low;
     // a flat foot bends only so far under a deep knee: go all the way down only as the rear heel comes up
     const deep = this.apart > 0 ? CROUCH.wait * (1 - clamp(R.peel / CROUCH.heel, 0, 1)) * b.crouch : 0;
     let h = sink ?? lerp(lerp(WALK.stand, STAND.h, k), this.now.h, b.crouch) + deep;
-    for (const L of legs) if (L !== step && !(b.rough > 0)) { v3.copy(L.thigh.jointPos).sub(L.ankle); h = min(h, sqrt((LEG * STAND.leg) ** 2 - min(0.3, v3.x * v3.x + v3.z * v3.z)) + ANKLE_H + HIP_DROP); }   // feet apart: come down until both legs reach the floor
+    for (const L of legs) if (L !== step && (!(b.rough > 0) || !low)) { v3.copy(L.thigh.jointPos).sub(L.ankle); h = min(h, sqrt((LEG * STAND.leg) ** 2 - min(0.3, v3.x * v3.x + v3.z * v3.z)) + ANKLE_H + HIP_DROP); }   // feet apart: come down until both legs reach the floor
     this.#followHeight(acc, h - low);
     muscles.contacts.length = 0;
     if (step) this.#easyStep(step, legs[1 - step.i]);

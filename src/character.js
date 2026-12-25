@@ -80,7 +80,7 @@ export class Character {
     // Standing for seconds needs a more careful solver than walking: with 6 passes the soles creep outward until he has to take a step he never wanted.
     if (this.careful !== (this.mode === 'stand')) { this.careful = !this.careful; this.pelvis.body.setAdditionalSolverIterations(this.careful ? STAND.passes : 0); }
     if (this.mode === 'stand') gait.stand();
-    else if (this.mode === 'walk') { gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
+    else if (this.mode === 'walk') { if (gait.climb.active) gait.climb.drive(); else gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
     else this.skills[this.mode].tick();
     if (this.mode === 'fall') return;
 
@@ -93,6 +93,7 @@ export class Character {
   }
 
   setMode(mode) {
+    if (mode !== 'walk') this.gait.climb.quit();
     this.mode = mode; if (mode === 'stand') this.standTime = 0;
     this.muscles.legShare = 0;   // only a run in full flight uses this. Left on, the next step on the ground divides by zero and he freezes for good
   }
@@ -140,6 +141,7 @@ export class Character {
       if (edge > 0) wish = min(wish, lerp(1.2, FLOOR.pace, clamp((edge - 0.06) / 0.1, 0, 1)));
       else if (abs(slope) > 0.1) wish = min(wish, 1.3);
     }
+    wish = min(wish, this.gait.climb.pace);                                                          // on stairs the treads set the pace
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
 
@@ -198,6 +200,7 @@ export class Character {
     }
     input.jump = false;
 
+    if (this.mode !== 'walk') gait.climb.quit();
     if (this.mode === 'stand') {
       this.standTime += this.dt;
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
@@ -206,11 +209,11 @@ export class Character {
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
       if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : gait.apart > 0 && this.standTime < 0.4 ? -CROUCH.sway : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
-        this.rest.step = null; this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
+        this.rest.step = null; gait.startStepping(); this.mode = 'walk';         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {
-      gait.clock();
-      if (this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
+      if (gait.climb.active) gait.climb.clock(); else gait.clock();
+      if (this.mode === 'walk' && !gait.climb.active && this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
     }
   }
 
