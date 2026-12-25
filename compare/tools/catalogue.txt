@@ -58,10 +58,10 @@ idle-torch | L | no | yes | 1 | one hand holds a light at shoulder height in fro
 idle-lantern | L | no | yes | 1 | one hand holds a lantern up and ahead, the weight pulls the shoulder down
 idle-rail | LP | no | yes | 2 | lean 47 degrees forward on a rail: the hands carry part of the weight. Without the rail it is just possible, not restful
 idle-rail-call | LP | no | yes | 2 | same, one hand waves
-greeting | L | no | yes | 1 | one hand up beside the head (1.5 m), forearm swings to and fro 4 times, feet and weight stay
-clapping | L | no | yes | 2 | both palms meet in front of the chest every 0.37 s: open slowly, close at about 2 m/s, body hardly moves
+greeting | L | yes | yes | 1 | one hand up beside the head (1.5 m), forearm swings to and fro 4 times, feet and weight stay
+clapping | L | yes | yes | 2 | both palms meet in front of the chest every 0.37 s: open slowly, close at about 2 m/s, body hardly moves
 cheer-one-arms | L | no | yes | 1 | one fist over the head (2.0 m), chest leans back 15 degrees
-cheer-two-arms | L | no | yes | 2 | both fists over the head (1.9 m), knees bob with the shout
+cheer-two-arms | L | yes | yes | 2 | both fists over the head (1.9 m), knees bob with the shout
 victory-fist-pump | | no | yes | 1 | fist up to 1.5 m, pull it down to the hip at 2 m/s, knees give 3 cm
 victory | | no | yes | 3 | jump 40 cm with one fist to 2.5 m, land on both feet without a step
 salute | L | no | yes | 1 | right hand to the brow at 3 m/s, hold, chest upright
@@ -97,13 +97,13 @@ rest-pose | L | no | yes | 1 | stand with the arms out: a drawing aid, not a mov
 crouch-idle | L | yes | yes | 1 | hold the hips at 0.52 m, soles flat, no step
 ## Fighting: hands and feet
 fighting-idle | L | no | yes | 2 | stand with one foot ahead, fists at the chin, knees bent, weight shifts 6 cm
-punch-jab | L | no | yes | 3 | front fist to a point an arm's length ahead at shoulder height in 0.2 s, back in 0.3 s, feet stay
-punch-cross | L | no | yes | 3 | rear fist to the same point: rear heel turns out first, then hips, chest, arm. Weight goes to the front foot
+punch-jab | L | yes | yes | 3 | front fist to a point an arm's length ahead at shoulder height in 0.2 s, back in 0.3 s, feet stay
+punch-cross | L | yes | yes | 3 | rear fist to the same point: rear heel turns out first, then hips, chest, arm. Weight goes to the front foot
 fighting-left-jab | L | no | yes | 3 | same as punch-jab, both fists guard again at the end
 fighting-right-jab | L | no | yes | 3 | same with the right
 melee-hook | | no | yes | 4 | fist comes round from the side and hits after 0.2 s. A person gets about 9 m/s, the clip shows 32
 melee-hook-rec | | no | yes | 2 | back to the guard in 0.6 s after the hook
-kick-front | L | no | yes | 4 | left foot to a point 1.2 m high and 1 m ahead at 0.35 s, right sole stays put, chest goes back 25 degrees against it
+kick-front | L | yes | yes | 4 | left foot to a point 1.2 m high and 1 m ahead at 0.35 s, right sole stays put, chest goes back 25 degrees against it
 kick-side | L | no | yes | 4 | right foot out to the side at hip height or above, body leans away
 kick-roundhouse | L | no | yes | 5 | foot swings round to a point at hip height, standing foot turns with it
 kick-breach | LP | no | yes | 4 | flat foot against a door at 0.8 s: push through the balance point, or he throws himself back
@@ -184,9 +184,9 @@ spell-simple-shoot | L | no | yes | 1 | the palm kicks back a little
 spell-simple-exit | | no | yes | 1 | hand down again
 two-hand-blast | L | no | yes | 2 | both palms ahead, crouched, lean against a steady push back
 ## Carrying and using things
-pick-up | | no | yes | 3 | both hands to a thing on the floor ahead at about 1 s, hips go down to 0.5 m, rise with it by 2 s
+pick-up | | yes | yes | 3 | both hands to a thing on the floor ahead at about 1 s, hips go down to 0.5 m, rise with it by 2 s
 pickup-table | L | no | yes | 2 | one hand to a thing at hip height ahead, back to the body, feet stay
-throw-ball | | no | yes | 4 | wind up over the rear foot, then weight onto the front foot, hips, chest (125 degrees round), arm; hand 9 m/s at 0.6 s, let go
+throw-ball | | part | yes | 4 | wind up over the rear foot, then weight onto the front foot, hips, chest (125 degrees round), arm; hand 9 m/s at 0.6 s, let go
 interact | L | no | yes | 1 | one hand to a switch at chest height and back
 consume | L | no | yes | 1 | hand to the mouth at 3 m/s, head meets it
 knock | LP | no | yes | 1 | knuckles against a door at 1.5 m, three times
@@ -230,7 +230,7 @@ laytoidle | | part | yes | 4 | from the back onto the feet in 1.5 s with a hand 
 zombie-rise | | part | yes | 4 | out of the ground: hands, knees, one foot, up
 land-three-point | | no | part | 4 | drop from 4.5 m onto one foot, one knee and one hand. From more than about 2 m a person must roll
 ## Sitting and kneeling
-kneel | | no | yes | 3 | left foot 0.3 m forward, right foot back until they are 1.1 m apart, right knee to the floor softly at about 1.8 s, chest upright
+kneel | | yes | yes | 3 | left foot 0.3 m forward, right foot back until they are 1.1 m apart, right knee to the floor softly at about 1.8 s, chest upright
 meditate | L | no | yes | 2 | sit cross-legged, back straight
 sit-ground-idle | L | no | yes | 2 | sit on the floor, hands behind carry the chest
 sit-ground-crying | L | no | yes | 2 | sit on the floor, arms round the knees

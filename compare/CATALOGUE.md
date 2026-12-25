@@ -3,7 +3,7 @@
 The clips are a yardstick only: the game never plays them and nothing is copied from them. This list says what each move is for, so that our man can do it with his own muscles.
 Made by `compare/tools/catalogue.py`. The numbers are measured on our own 14 body parts, the last four columns are judged by hand (`catalogue.txt`). Every number per clip (contacts, paths, turn, lean, peaks) is in `tools/clips.json`. Nine moves have a full page in `tools/moves.json`.
 
-- **Got it**: yes 27, partly 34, no 189. **Physics can do it**: yes 226, only a slower or smaller version 19, no 5.
+- **Got it**: yes 35, partly 35, no 180. **Physics can do it**: yes 226, only a slower or smaller version 19, no 5.
 - **Laws broken**: 110 of the 195 clips that can be judged fully. In the other 55 something is missing in the clip: a chair, the height of a jump, the way he travels, or anything that carries him.
 - Blows and shots (hit-chest, hit-head, sword-block, idle-shield-break and the like) look worse than they are: the push of the other man is not in the clip.
 - Of the 148 clips without travel and flight, 77 work at their own speed, 38 if he takes longer, and 29 only if he shifts his weight first or takes a step.
@@ -75,10 +75,10 @@ How far to trust it: the same ruler on recordings of our own man in Rapier finds
 | idle-lantern | 2.5 s loop | both feet | slow | ok | no | yes | One hand holds a lantern up and ahead, the weight pulls the shoulder down | 1 |
 | idle-rail | 2.5 s loop | something not shown, both feet | slow | balance not judged | no | yes | Lean 47 degrees forward on a rail: the hands carry part of the weight. Without the rail it is just possible, not restful | 2 |
 | idle-rail-call | 2.5 s loop | something not shown, both feet | hand 1 at 0.2 s | balance not judged | no | yes | Same, one hand waves | 2 |
-| greeting | 4.9 s loop | both feet | slow | ok | no | yes | One hand up beside the head (1.5 m), forearm swings to and fro 4 times, feet and weight stay | 1 |
-| clapping | 1.5 s loop | both feet | hand 2 at 1.4 s | ok | no | yes | Both palms meet in front of the chest every 0.37 s: open slowly, close at about 2 m/s, body hardly moves | 2 |
+| greeting | 4.9 s loop | both feet | slow | ok | yes | yes | One hand up beside the head (1.5 m), forearm swings to and fro 4 times, feet and weight stay | 1 |
+| clapping | 1.5 s loop | both feet | hand 2 at 1.4 s | ok | yes | yes | Both palms meet in front of the chest every 0.37 s: open slowly, close at about 2 m/s, body hardly moves | 2 |
 | cheer-one-arms | 2.1 s loop | both feet | hand 1 at 0.0 s | ok | no | yes | One fist over the head (2.0 m), chest leans back 15 degrees | 1 |
-| cheer-two-arms | 1.6 s loop | both feet | hand 1 at 0.0 s | balance point up to 21 cm outside the soles. Fine at 1.5 x the time | no | yes | Both fists over the head (1.9 m), knees bob with the shout | 2 |
+| cheer-two-arms | 1.6 s loop | both feet | hand 1 at 0.0 s | balance point up to 21 cm outside the soles. Fine at 1.5 x the time | yes | yes | Both fists over the head (1.9 m), knees bob with the shout | 2 |
 | victory-fist-pump | 2.5 s once | both feet | hand 2 at 1.0 s | ok | no | yes | Fist up to 1.5 m, pull it down to the hip at 2 m/s, knees give 3 cm | 1 |
 | victory | 1.8 s once | left foot 69%, right foot 56%, air 32% | hand 7 at 0.5 s, foot 5 at 0.6 s | spin changes in the air; floor pushes with 4 x his weight; balance point more than 1 m outside the soles | no | yes | Jump 40 cm with one fist to 2.5 m, land on both feet without a step | 3 |
 | salute | 4.4 s loop | both feet | hand 3 at 3.7 s | ok | no | yes | Right hand to the brow at 3 m/s, hold, chest upright | 1 |
@@ -118,13 +118,13 @@ How far to trust it: the same ruler on recordings of our own man in Rapier finds
 | Clip | Length | Carried by | Speed | Laws of physics | Got it | Physics | Objective | Hard |
 |---|---|---|---|---|---|---|---|---|
 | fighting-idle | 1.6 s loop | both feet | slow | ok | no | yes | Stand with one foot ahead, fists at the chin, knees bent, weight shifts 6 cm | 2 |
-| punch-jab | 1.0 s loop | both feet | hand 10 at 0.2 s | soles would slip (needs grip 1.7, ours have 1.1); balance point more than 1 m outside the soles; waist needs 1.5 x the strength we have. Fine at 3.5 x the time | no | yes | Front fist to a point an arm's length ahead at shoulder height in 0.2 s, back in 0.3 s, feet stay | 3 |
-| punch-cross | 1.2 s loop | both feet | hand 8 at 0.2 s, foot 1 at 0.2 s | balance point more than 1 m outside the soles; waist needs 1.6 x the strength we have. Fine at 2.5 x the time | no | yes | Rear fist to the same point: rear heel turns out first, then hips, chest, arm. Weight goes to the front foot | 3 |
+| punch-jab | 1.0 s loop | both feet | hand 10 at 0.2 s | soles would slip (needs grip 1.7, ours have 1.1); balance point more than 1 m outside the soles; waist needs 1.5 x the strength we have. Fine at 3.5 x the time | yes | yes | Front fist to a point an arm's length ahead at shoulder height in 0.2 s, back in 0.3 s, feet stay | 3 |
+| punch-cross | 1.2 s loop | both feet | hand 8 at 0.2 s, foot 1 at 0.2 s | balance point more than 1 m outside the soles; waist needs 1.6 x the strength we have. Fine at 2.5 x the time | yes | yes | Rear fist to the same point: rear heel turns out first, then hips, chest, arm. Weight goes to the front foot | 3 |
 | fighting-left-jab | 0.9 s loop | both feet | hand 10 at 0.2 s | soles would slip (needs grip 1.7, ours have 1.1); balance point more than 1 m outside the soles; waist needs 2.0 x the strength we have. Shift the weight first, slowing alone does not help | no | yes | Same as punch-jab, both fists guard again at the end | 3 |
 | fighting-right-jab | 0.8 s loop | both feet | hand 4 at 0.2 s | balance point up to 25 cm outside the soles. Fine at 1.3 x the time | no | yes | Same with the right | 3 |
 | melee-hook | 0.5 s once | both feet | hand 32 at 0.2 s, foot 4 at 0.1 s | floor would have to pull him down (0.08 s); floor pushes with 8 x his weight; soles would slip (needs grip 9.9 and more, ours have 1.1). Shift the weight first, slowing alone does not help | no | yes | Fist comes round from the side and hits after 0.2 s. A person gets about 9 m/s, the clip shows 32 | 4 |
 | melee-hook-rec | 0.6 s once | both feet | hand 4 at 0.4 s, foot 2 at 0.3 s | a foot that carries him glides up to 32 cm; balance point up to 39 cm outside the soles. Fine at 1.5 x the time | no | yes | Back to the guard in 0.6 s after the hook | 2 |
-| kick-front | 1.3 s loop | left foot 50%, right foot | hand 4 at 0.4 s, foot 10 at 0.3 s | floor would have to pull him down (0.07 s); soles would slip (needs grip 2.4, ours have 1.1); balance point more than 1 m outside the soles. Shift the weight first, slowing alone does not help | no | yes | Left foot to a point 1.2 m high and 1 m ahead at 0.35 s, right sole stays put, chest goes back 25 degrees against it | 4 |
+| kick-front | 1.3 s loop | left foot 50%, right foot | hand 4 at 0.4 s, foot 10 at 0.3 s | floor would have to pull him down (0.07 s); soles would slip (needs grip 2.4, ours have 1.1); balance point more than 1 m outside the soles. Shift the weight first, slowing alone does not help | yes | yes | Left foot to a point 1.2 m high and 1 m ahead at 0.35 s, right sole stays put, chest goes back 25 degrees against it | 4 |
 | kick-side | 1.3 s loop | left foot, right foot 45% | hand 4 at 0.1 s, foot 10 at 0.2 s | soles would slip (needs grip 4.6, ours have 1.1); balance point more than 1 m outside the soles. Shift the weight first, slowing alone does not help | no | yes | Right foot out to the side at hip height or above, body leans away | 4 |
 | kick-roundhouse | 1.3 s loop | left foot 44%, right foot | hand 4 at 0.6 s, foot 10 at 0.2 s | floor would have to pull him down (0.06 s); soles would slip (needs grip 5.9, ours have 1.1); balance point more than 1 m outside the soles. Shift the weight first, slowing alone does not help | no | yes | Foot swings round to a point at hip height, standing foot turns with it | 5 |
 | kick-breach | 2.0 s loop | something not shown, left foot, right foot 63% | hand 5 at 0.8 s, foot 7 at 0.9 s | floor would have to pull him down (0.03 s); waist needs 1.2 x the strength we have | no | yes | Flat foot against a door at 0.8 s: push through the balance point, or he throws himself back | 4 |
@@ -213,9 +213,9 @@ How far to trust it: the same ruler on recordings of our own man in Rapier finds
 
 | Clip | Length | Carried by | Speed | Laws of physics | Got it | Physics | Objective | Hard |
 |---|---|---|---|---|---|---|---|---|
-| pick-up | 2.3 s once | both feet | hand 2 at 0.5 s | balance point up to 13 cm outside the soles. Fine at 1.2 x the time | no | yes | Both hands to a thing on the floor ahead at about 1 s, hips go down to 0.5 m, rise with it by 2 s | 3 |
+| pick-up | 2.3 s once | both feet | hand 2 at 0.5 s | balance point up to 13 cm outside the soles. Fine at 1.2 x the time | yes | yes | Both hands to a thing on the floor ahead at about 1 s, hips go down to 0.5 m, rise with it by 2 s | 3 |
 | pickup-table | 1.0 s loop | both feet | hand 3 at 0.9 s | balance point up to 14 cm outside the soles. Fine at 1.3 x the time | no | yes | One hand to a thing at hip height ahead, back to the body, feet stay | 2 |
-| throw-ball | 1.8 s once | left foot, right foot 23% | hand 10 at 0.4 s, foot 2 at 0.5 s | balance point up to 75 cm outside the soles; waist needs 1.4 x the strength we have. Shift the weight first, slowing alone does not help | no | yes | Wind up over the rear foot, then weight onto the front foot, hips, chest (125 degrees round), arm; hand 9 m/s at 0.6 s, let go | 4 |
+| throw-ball | 1.8 s once | left foot, right foot 23% | hand 10 at 0.4 s, foot 2 at 0.5 s | balance point up to 75 cm outside the soles; waist needs 1.4 x the strength we have. Shift the weight first, slowing alone does not help | part | yes | Wind up over the rear foot, then weight onto the front foot, hips, chest (125 degrees round), arm; hand 9 m/s at 0.6 s, let go | 4 |
 | interact | 2.5 s loop | both feet | hand 2 at 0.5 s | ok | no | yes | One hand to a switch at chest height and back | 1 |
 | consume | 1.3 s loop | both feet | hand 3 at 1.1 s | ok | no | yes | Hand to the mouth at 3 m/s, head meets it | 1 |
 | knock | 2.9 s loop | something not shown, both feet | hand 2 at 2.2 s | balance not judged | no | yes | Knuckles against a door at 1.5 m, three times | 1 |
@@ -267,7 +267,7 @@ How far to trust it: the same ruler on recordings of our own man in Rapier finds
 
 | Clip | Length | Carried by | Speed | Laws of physics | Got it | Physics | Objective | Hard |
 |---|---|---|---|---|---|---|---|---|
-| kneel | 2.9 s once | both feet, right knee 43% | foot 1 at 1.4 s | a foot that carries him glides up to 57 cm | no | yes | Left foot 0.3 m forward, right foot back until they are 1.1 m apart, right knee to the floor softly at about 1.8 s, chest upright | 3 |
+| kneel | 2.9 s once | both feet, right knee 43% | foot 1 at 1.4 s | a foot that carries him glides up to 57 cm | yes | yes | Left foot 0.3 m forward, right foot back until they are 1.1 m apart, right knee to the floor softly at about 1.8 s, chest upright | 3 |
 | meditate | 1.4 s loop | both feet, seat | slow | ok | no | yes | Sit cross-legged, back straight | 2 |
 | sit-ground-idle | 3.0 s loop | both feet, both hands, both forearms and more | slow | ok | no | yes | Sit on the floor, hands behind carry the chest | 2 |
 | sit-ground-crying | 2.5 s loop | both feet, seat | slow | ok | no | yes | Sit on the floor, arms round the knees | 2 |

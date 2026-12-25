@@ -61,7 +61,7 @@ const ACTS = {
   throw:  { group: 'actions', name: 'Throw', look: 2.4, does: [0.97, 0.66], every: 4.6, note: 'A real ball: it leaves his hand by physics alone. The clip has none, and ends in a stand nobody could hold.' },
   pickup: { group: 'actions', name: 'Pick up', look: 2.8, does: [0.95, 0.80], every: 5, note: 'Hands to the floor and up. The clip stops 20 cm above it.' },
   kneel:  { group: 'actions', name: 'Kneel', look: 5, does: [2.2, 1.9], every: 7.4, note: 'The clip drags its loaded foot 57 cm over the floor. Ours lifts it, and he also gets up again.' },
-  kick:   { group: 'actions', name: 'Kick', look: 2.8, does: [1.1, 0.40], every: 5, note: 'Ours brings his weight over one foot first. In the clip the floor would have to pull him down.' },
+  kick:   { group: 'actions', name: 'Kick', look: 2.8, does: [1.1, 0.40], every: 5, note: 'Ours brings his weight over one foot first, and kicks with the rear leg, here the right one. In the clip the floor would have to pull him down.' },
 };
 const GO = 0.8;               // one-off moves begin this long after the start
 const FADE = 0.3;
