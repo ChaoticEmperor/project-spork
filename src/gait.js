@@ -587,7 +587,7 @@ export class Gait {
     }
     const act = b.actions.stance;                                          // an action says where his weight goes, how fast and how high the hips are
     if (act) { mid.copy(act.mid); goX = act.v.x * balance.omega / 9; goZ = act.v.z * balance.omega / 9; this.stepOut = false; muscles.legInertia = 0; muscles.weights.Myaw = ACT.yaw[b.actions.air ? 1 : 0]; muscles.weights.Mtilt = b.actions.air ? ACT.tiltOne : ACT.tilt; }
-    acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z));
+    acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z)); if (act) acc.sub(act.off);
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
     let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (L !== step && d > 0.015 && d < 0.25) low = max(low, d); }
@@ -705,7 +705,7 @@ export class Gait {
     const face = other ? b.heading : yawOf(b.pelvis.q);                   // (standing, the knees go with the hips. Held towards the heading they wound him up like a spring)
     v1.set(sin(face), 0, cos(face)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
     twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik); const act = b.actions.stance, deep = act ? 1 : b.crouch;   // (an action moves his weight about: these springs are not in the plan, and stiff ones push him off his balance)
-    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], deep), lerp(6, CROUCH.knee[1], deep));   // (a leg bent this deep turns the hips along with its knee, so hold it loosely)
+    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), act && L.peel > 0.5 ? 0 : lerp(140, CROUCH.knee[0], deep), lerp(6, CROUCH.knee[1], deep));   // (a leg bent this deep turns the hips along with its knee, so hold it loosely)
     // (a deep crouch: the foot helps to keep the knee over it. The hip alone would turn the hips instead)
     rig.holdWorld(L.foot, q1, act ? lerp(lerp(ANKLE.stiffness, ACT.ankle[0], act.soft), CROUCH.foot, smooth((L.peel - 0.2) / 0.4)) : L.points === null ? ANKLE.stiffness : CROUCH.foot, act ? ACT.ankle[1] : ANKLE.damping, b.crouch > 0 ? q2.copy(L.shin.q).slerp(q3.copy(L.ik.upper).multiply(q4.setFromAxisAngle(X, L.ik.angle)), L.points === null ? 0 : CROUCH.kneeFoot * b.crouch) : null);            // glue the sole flat with an implicit spring
   }

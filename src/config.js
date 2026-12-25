@@ -475,11 +475,13 @@ export const ACT = {
   calm: 0.15, start: 0.035, settle: 0.12,      // slower than this (m/s), with his fall this far inside his soles (m) and weight on both feet for so long (s) he stands still enough to begin
   trouble: 0.4, lostTwo: 0.02, lostOne: 0.045, lostStep: 0.13, // breaks off when he is this much in trouble, or his fall is this far outside his soles: on two feet, on one, beside the line to the foot that is just coming down (m)
   sway: 0.45,                                  // how fast his fall may move from foot to foot (m/s). Asked for more, the shift takes longer
+  learn: 0.25, learnMost: 0.6,                 // how fast he notices that the floor pushes him differently than planned (s), and the most he allows for it (m/s²)
   toes: [0.02, 0.05],                          // a heel starts to rise when his fall is this close to the edge of the toes, and is free this much further on (m)
   heelTime: 0.2,                               // …and it takes at least so long (s): the floor cannot pull a foot down, so one that goes up faster hops
   leave: 0.35, letGo: 0.55, rise: 0.6, lowest: 0.82, putDown: 0.25,   // giving way: seconds for the trunk, for the arms, to come up when the hips are lower than this (m), and to put a foot down
   clear: 0.07,                                 // a foot on its way to a new place clears the floor by this much (m)
   lands: 80,                                   // …and has landed once the floor pushes back this hard (N)
+  knee: [150, 8, 60],                          // how firmly a kneeling leg keeps its knee in front (N·m/rad, N·m·s/rad), and with how much at most (N·m)
   kneeBelow: 0.7,                              // with the hips lower than this (m) a knee on the floor carries him too
   patience: 2.5,                                 // asked for while he is busy: he still does it within this time (s)
   ballFor: 8,                                  // seconds until a thrown ball is tidied away
@@ -547,7 +549,7 @@ export const ACTIONS = {
     { hand: 'both', from: 1.75, by: 2.5, free: true },
   ] },
   // Down on one knee and up again. The clip drags its loaded foot 57 cm over the floor. Ours lifts it: weight onto the front foot, the other one back onto its toes, then down
-  kneel: { firm: 0.3, look: [2.5, 0.8], gates: [{ at: 0.58, over: 'front' }, { at: 3.58, over: 'front' }], goals: [
+  kneel: { firm: 0.3, look: [2.5, 0.8], gates: [{ at: 0.58, over: 'front', most: 1 }, { at: 3.58, over: 'front', most: 1 }], goals: [
     { weight: 1, ahead: 0.025, in: 0.015, from: 0, by: 0.6 }, { high: 0.78, from: 0.1, by: 1.1 }, { lean: 0.25, bow: 0.15, from: 0.2, by: 1.0 },
     { foot: 'rear', from: 0.6, by: 1.15, to: [0.22, 0, -0.52], pitch: 0.9, down: true },
     { weight: 0.5, ahead: 0, in: 0, from: 1.0, by: 1.9 }, { high: 0.545, from: 1.2, by: 2.2 }, { lean: 0.05, bow: 0, from: 1.3, by: 2.0 },
@@ -571,12 +573,12 @@ export const ACTIONS = {
   ] },
   // All his weight on the front foot first, then the knee, then the foot. The chest goes back against the leg
   kick: { firm: 0.6, close: 0.8, look: [4, 1.4], gates: [{ at: 0.53, over: 'front', most: 0.8 }], goals: [
-    { weight: 1, ahead: 0.045, in: 0.02, from: 0, by: 0.55 }, { high: 0.955, from: 0, by: 0.5 },
+    { weight: 1, ahead: 0.05, in: 0.02, from: 0, by: 0.55 }, { high: 0.955, from: 0, by: 0.5 },
     { hand: 'front', from: 0, by: 0.5, to: [0.16, -0.08, 0.28] }, { hand: 'rear', from: 0, by: 0.5, to: [0.18, -0.10, 0.24] },
     { foot: 'rear', from: 0.55, by: 0.90, to: [0.15, 0.45, 0.10], pitch: 0.5 },
     { foot: 'rear', from: 0.90, by: 1.08, to: [0.13, 0.92, 0.62], speed: [0, 1, 1.5], pitch: -0.3 }, { lean: -0.3, bow: -0.25, from: 0.75, by: 1.08 },
     { foot: 'rear', from: 1.08, by: 1.35, to: [0.15, 0.42, 0.10], pitch: 0.4 }, { lean: 0, bow: 0, from: 1.15, by: 1.6 },
-    { foot: 'rear', from: 1.35, by: 1.8, to: [0.22, 0, -0.12], down: true }, { weight: 0.5, ahead: 0.035, in: 0, from: 1.65, by: 2.4 },
+    { foot: 'rear', from: 1.35, by: 1.8, to: [0.22, 0, -0.12], down: true }, { weight: 0.5, ahead: 0.035, in: 0, from: 1.58, by: 2.4 },
     { hand: 'both', from: 1.8, by: 2.5, free: true },
   ] },
 };

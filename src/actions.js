@@ -107,7 +107,7 @@ export class Actions {
     // weight along the line from the rear to the front foot, and what is left of it straight ahead
     const l = span.dot(b.left), w = abs(l) > 0.08 ? c.dot(b.left) / l : 0.5;
     P.weight.set([w]); P.ahead.set([c.dot(b.fwd) - w * span.dot(b.fwd)]); P.in.set([0]); P.high.set([b.pelvisY], [b.pelvis.v.y]);
-    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0, soft: 0 }; this.air = null; this.lifted = 0;
+    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0, soft: 0, off: new Vector3(), was: null }; this.air = null; this.lifted = 0;
   }
 
   // ── every tick, before the legs decide anything ─────────────────────────────
@@ -146,12 +146,12 @@ export class Actions {
     if (b.balance.margin > -ACT.lostOne) return false;
     // …but on his way down onto the foot that is about to land he may fall towards it: that is a step, not a stumble
     const g = this.#goal('foot'); if (!g?.down) return true;
-    const A = b.gait.legs[1 - air.i].ankle, d = v1.copy(this.spot[air.i]).sub(A).setY(0), e = v2.copy(i).sub(A).setY(0), k = clamp(e.dot(d) / max(d.lengthSq(), 1e-4), 0, 1); return e.addScaledVector(d, -k).length() > ACT.lostStep;
+    const A = b.gait.legs[1 - air.i].ankle, d = v1.copy(this.spot[air.i]).sub(A).setY(0), e = v2.copy(i).sub(A).addScaledVector(b.fwd, -0.05).setY(0), k = clamp(e.dot(d) / max(d.lengthSq(), 1e-4), 0, 1); return e.addScaledVector(d, -k).length() > ACT.lostStep;
   }
 
   #open(g) {
     const { b } = this, i = b.balance.icp;
-    if (g.over !== undefined) { const S = b.gait.legs[g.over === 'front' ? this.front : 1 - this.front], d = v1.copy(i).sub(S.ankle), out = d.dot(b.left) * S.side, on = d.dot(b.fwd); return out > ACT.over[0] && out < ACT.over[1] && on > ACT.over[2] && on < ACT.over[3]; }
+    if (g.over !== undefined) { const S = b.gait.legs[g.over === 'front' ? this.front : 1 - this.front], d = v1.copy(i).sub(S.ankle), yaw = yawOf(S.foot.q), sn = Math.sin(yaw), cs = Math.cos(yaw), out = (d.x * cs - d.z * sn) * S.side, on = d.x * sn + d.z * cs; return out > ACT.over[0] && out < ACT.over[1] && on > ACT.over[2] && on < ACT.over[3]; }
     if (g.down) return !this.air;
     return true;
   }
@@ -192,6 +192,18 @@ export class Actions {
     if (!on) { this.knee = null; return; }
     const K = this.knee ??= { p: new Vector3(), f: new Vector3(), w: 0, load: 0, mu: 0.6, sx: 0, sz: 0 }; if (K.part !== on.shin) { K.part = on.shin; K.load = 0; }
     K.load = min(1, K.load + dt / 0.15); K.p.copy(on.shin.jointPos).setY(b.groundY); b.muscles.contacts.push(K);
+  }
+
+  // Going down on one knee, that knee has to stay in front of him. Hip and ankle leave it free to swing out to the side, and his weight on a folded leg pushes it there.
+  // So the muscles round the hip turn the thigh back about the line from hip to ankle, and turn the hips the other way as hard
+  knees() {
+    const { b } = this; if (!this.stance) return;
+    for (const L of b.gait.legs) if (L !== this.air && L.peel > 0.5) {
+      const a = v1.copy(L.ankle).sub(L.thigh.jointPos).normalize(), now = v2.copy(L.shin.jointPos).sub(L.thigh.jointPos); now.addScaledVector(a, -now.dot(a));
+      const want = v3.copy(b.fwd).addScaledVector(a, -b.fwd.dot(a)); if (now.lengthSq() < 0.0025 || want.lengthSq() < 0.01) continue;
+      const off = Math.atan2(v4.copy(now).cross(want).dot(a), now.dot(want)), turn = v5.copy(L.thigh.w).sub(b.pelvis.w).dot(a);
+      const t = clamp(ACT.knee[0] * off - ACT.knee[1] * turn, -ACT.knee[2], ACT.knee[2]); L.thigh.torque.addScaledVector(a, t); b.pelvis.torque.addScaledVector(a, -t);
+    }
   }
 
   #run(path, g, goal = g.to, end = g.speed, least = 0) { const T = max(g.by - this.clock + dt, least); if (T > dt * 0.5) path.to(goal, end, max(T, dt)); else path.stay(goal, null); }
@@ -288,6 +300,8 @@ export class Actions {
     // the hip over the leg that carries him is the higher one, as when he stands about (posture.js reads it from there)
     const left = this.front ? 1 - w.x[0] : w.x[0], r = b.rest; r.weight += (clamp(left, 0.5 - STAND.lean[1], 0.5 + STAND.lean[1]) - r.weight) * 0.02; r.rate = 0; r.goal = r.weight; r.shiftIn = STAND.shift[0];
     S.soft = min(1, S.soft + dt / 0.3);
+    // Does the floor really push him the way the plan said? What is left over (springs in the joints, a foot that slips a little) is always about the same: allow for it
+    const M = b.rig.totalMass, V = b.balance.vel, off = S.off, k2 = dt / ACT.learn; if (S.was) { off.x += clamp((V.x - S.was.x) / dt - b.muscles.got.F.x / M - off.x, -9, 9) * k2; off.z += clamp((V.z - S.was.z) / dt - b.muscles.got.F.z / M - off.z, -9, 9) * k2; off.clampLength(0, ACT.learnMost); } (S.was ??= new Vector3()).copy(V);
     S.h = P.high.x[0]; S.hv = P.high.v[0]; S.ha = P.high.a[0];
     const g = this.#goal('foot');
     if (g && !this.air && g.done !== true) { // off it goes

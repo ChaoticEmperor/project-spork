@@ -96,6 +96,7 @@ export class Character {
     this.posture.drive(this.over);
     this.support.apply();
     muscles.solve();
+    this.actions.knees();
     this.support.addTorque();
     rig.applyTorques();
   }
@@ -109,7 +110,7 @@ export class Character {
   #watch() {
     const { gait, balance, dt } = this;
     let y = 0, n = 0;
-    for (const L of gait.legs) if (L.state === 'stance' && L.touch) { y += gait.running && gait.brisk < 0.5 ? this.#under(L) : L.ankle.y - SIZE.ANKLE_H; n++; }
+    for (const L of gait.legs) if (L.state === 'stance' && L.touch) { y += gait.running && gait.brisk < 0.5 || this.actions.stance ? this.#under(L) : L.ankle.y - SIZE.ANKLE_H; n++; }
     if (n) this.groundY += (y / n - this.groundY) * (1 - exp(-dt * 12));
     this.pelvisY = this.pelvis.p.y - this.groundY;
     balance.updateSupport(gait.supportPoints());
