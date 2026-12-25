@@ -206,7 +206,7 @@ export class Character {
     this.wish = wish;
     const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
     const stop = wish < RUN.stopBelow, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
-    const most = min((along < 0 ? (stop || back ? RUN.stopAcc : RUN.cutSlow) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
+    const most = min((along < 0 ? (stop || back ? RUN.stopAcc : lerp(RUN.slowAcc, RUN.cutSlow, smooth(off / 0.8))) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
     this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;

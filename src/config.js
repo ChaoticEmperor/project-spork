@@ -173,7 +173,7 @@ export const RUN = {
   turnMost: 3, turnFrom: 2.4,                   // not running yet and wants to run off somewhere behind him (further round than turnFrom, rad): turn at most this fast (rad/s; a walker does 2)
   bendPace: 2.3, bendTill: 1.9,                 // running up to a jump and in the air, #cut is off. Then in a bend he slows down to this at most (m/s, just above a walk), unless the new way is further round than this (rad)
   // turning at a run (character.js #cut): the wanted velocity over the floor goes straight from the old one to the new one, and the body faces along it
-  cutAcc: 6, cutSlow: 5, cutPace: 4.2,          // how fast it may change sideways, and backwards when he need not stop for it (m/s²). In a bend a sprinter wants no more than cutPace (m/s)
+  cutAcc: 6, cutSlow: 5, cutPace: 4.2,          // how fast it may change sideways, and how fast he may lose speed in a sharp turn (m/s²; going straight it is slowAcc, or he crawls up to every kerb). In a bend a sprinter wants no more than cutPace (m/s)
   cutLong: 3, cutRest: 2,                       // after this many seconds of hard turning only sideAcc is left; seconds of straight running until he is fresh again
   asideMost: 2.2, behind: 1.2,                  // the wish stays this close to the speed he really has: sideways, and when it drops (m/s)
   faceGain: 4, faceMost: 3, faceUp: 15,         // turning the body that way: rad/s per rad, the most (rad/s), and how fast that may change (rad/s²)
