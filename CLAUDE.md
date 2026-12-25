@@ -17,6 +17,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
+- `node test/stop.mjs 24` stops and starts: seconds, metres, extra steps · `node test/cut.mjs 24 1 crouch,jump` a stop out of a run cut short at a random moment by something else, falls per kind
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -92,7 +93,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
 
 ## State (25 December 2026, evening)
-Falls on seeds from 20301 on: walking 1 in 222, running 0 in 246, hard stick play 10 in 480, obstacles 10 in 360, letting go of a sprint at a random moment 0 in 192, tapping the stick at running strength 4 in 500. `npm test` all well. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.35 / 3.3 / 4.8 m/s in about 0.6 / 2.1 / 4.9 m, and his first foot is up 0.26 s after the stick (`test/stop.mjs`). Steered at a walk his weight swings past the new way by about 7°.
+Falls on seeds from 20301 on: walking 1 in 222, running 0 in 246, hard stick play 10 in 480, obstacles 10 in 360, letting go of a sprint at a random moment 0 in 192, tapping the stick at running strength 4 in 500. `npm test` all well. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.35 / 3.3 / 4.8 m/s in about 0.85 / 1.05 / 1.65 s and 0.65 / 2.05 / 4.6 m, and his first foot is up 0.26 s after the stick (`test/stop.mjs`). Steered at a walk his weight swings past the new way by about 7°.
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
