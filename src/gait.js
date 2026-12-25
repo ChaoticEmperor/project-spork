@@ -83,6 +83,7 @@ export class Gait {
           if (m.contactDist(k) < 0.004) L.touch = true;                     // (the engine also lists soles that hover up to 2 cm above the floor)
         }
       }));
+      L.foot.load = max(L.force, (L.foot.load ?? 0) * (1 - dt / ANKLE.fade));   // what the floor carries (N). Fades over a moment, for contacts flicker
       L.air = L.touch ? 0 : L.air + dt;
       L.ankle.copy(L.foot.jointPos);
       this.#laySole(L);
