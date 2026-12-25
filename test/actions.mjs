@@ -36,7 +36,7 @@ for (const name of which === 'all' ? Object.keys(ACTIONS) : which.split(',')) fo
     let began = false; for (let i = 0; i < 360 && !began && !down; i++) { if (i % 24 === 0) b.input.act = name; run(s, 1 / 240, { onTick: watch }); began = b.actions.count > 0 || name === 'none'; }
     if (!began) { never.push(k); if (down) fell.push(k); s.world.free(); continue; }
     const T = b.time; let more = P.again;
-    run(s, 7.5, { onTick: () => { if (more && !b.actions.on) { more = false; b.input.act = name; } P.after?.(b.time - T, b, R, m); watch(); } });
+    let calm = 0; for (let i = 0; i < 30 * (P.again ? 2 : 1) && calm < 1.6; i++) { if (b.actions.on || more) calm = 0; else calm += 0.25; run(s, 0.25, { onTick: () => { if (more && !b.actions.on) { more = false; b.input.act = name; } P.after?.(b.time - T, b, R, m); watch(); } }); if (!m.done && place === 'shoved' || place === 'stick pushed' && b.time - T < 4.5) calm = 0; }
     if (down) fell.push(k); if (left) gave.push(k); hand.push(h); foot.push(f); if (out) ball.push(out); if (b.rig.parts.some((p) => !Number.isFinite(p.p.x))) froze++;
     s.world.free();
   }

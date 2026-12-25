@@ -84,7 +84,7 @@ export class Actions {
       if (g.hand) for (const i of g.hand === 'both' ? [0, 1] : [side(g.hand)]) add('hand' + i, odd(g.to), { speed: odd(g.speed), floor: g.floor, elbow: g.elbow, firm: g.firm, free: g.free, claps: g.claps && k % 2 === 1 });
       if (g.foot) add('foot', g.to, { i: side(g.foot), speed: g.speed, down: g.down, pitch: g.pitch ?? 0 });
       if (g.turn) { const s = g.toward ? (side(g.toward) ? -1 : 1) : 1; [['hips', 0], ['chest', 1]].forEach(([w, n]) => this.goals.push({ what: w, from: from + n * ACT.lag, by: by - (1 - n) * ACT.lag, to: [g.turn[n] * s] })); }   // hips first, chest after them. + = away from the side named in `toward`
-      for (const w of [...LEGS, 'lean', 'bow']) if (g[w] !== undefined) add(w, [odd([].concat(g[w]).length > 1 ? g[w].map((x) => [x]) : [g[w]])[0]]);
+      for (const w of [...LEGS, 'lean', 'bow']) if (g[w] !== undefined) add(w, [odd([].concat(g[w]).length > 1 ? g[w].map((x) => [x]) : [g[w]])[0]], { brisk: g.brisk });
       if (g.heel) add('heel' + side(g.heel[0]), [g.heel[1]]);
     }
     for (const g of this.goals) g.to ??= [0, 0, 0];
@@ -264,7 +264,7 @@ export class Actions {
     const { b, path: P, stance: S } = this, { legs } = b.gait, F = this.spot[this.front], R = this.spot[1 - this.front];
     legs.forEach((L, i) => { if (L !== this.air) this.spot[i].copy(L.ankle); });
     const wide = hypot(F.x - R.x, F.z - R.z), ease = { from: 0, by: 0.35, to: [0], speed: null };
-    for (const k of LEGS) { const g = this.#goal(k); if (g) this.#run(P[k], g, g.to, null, k === 'high' ? 0 : this.#soonest(abs(g.to[0] - P[k].x[0]) * (k === 'weight' ? wide : 1))); else if (k !== 'high') { if (k === 'ahead') this.#run(P[k], { ...ease, to: [0.035] }); else if (k === 'weight') this.#run(P[k], { ...ease, to: [clamp(P[k].x[0], 0.3, 0.7)] }); } else this.#run(P[k], { ...ease, to: [STAND.h] }); }
+    for (const k of LEGS) { const g = this.#goal(k); if (g) { if (!g.timed) { g.timed = true; if (k !== 'high') g.by = max(g.by, this.clock + this.#soonest(abs(g.to[0] - P[k].x[0]) * (k === 'weight' ? wide : 1)) / (g.brisk ?? 1)); } this.#run(P[k], g); } else if (k !== 'high') { if (k === 'ahead') this.#run(P[k], { ...ease, to: [0.035] }); else if (k === 'weight') this.#run(P[k], { ...ease, to: [clamp(P[k].x[0], 0.3, 0.7)] }); } else this.#run(P[k], { ...ease, to: [STAND.h] }); }
     // A heel may only come up as far as his fall has got past the edge of its toes. Any sooner and he would drop back off them
     for (const i of [0, 1]) {
       const g = this.#goal('heel' + i), L = legs[i]; if (!g || L === this.air) continue;

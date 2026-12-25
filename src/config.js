@@ -489,7 +489,7 @@ export const ACT = {
 //   hand  left, right, front, rear or both → `to` a point seen from the middle between his shoulders [out to that side, up, ahead] (m), arriving at `speed` [m/s].
 //         floor: true → the point is seen from the middle between his feet instead. free: true → the arm hangs and swings as usual again. elbow: where the elbow points
 //   turn  [hips, chest] (rad), + = away from the side in `toward`, so with toward: 'front' a + turn brings the REAR shoulder forward
-//   lean, bow: chest and hips further forward (rad)    weight: 0 = all on the rear foot, 1 = on the front one    ahead, in: weight this far in front of the ankles, and to the inside of the loaded one (m)    high: hip height (m)
+//   lean, bow: chest and hips further forward (rad)    weight: 0 = all on the rear foot, 1 = on the front one    ahead, in: weight this far in front of the ankles, and to the inside of the loaded one (m)    high: hip height (m)    brisk: the weight may move this many times faster than usual, for a step in which he lets himself fall forward
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). down: true → and stands there
 //   again: repeat so often, every: … s. `to` may then hold two points to go back and forth between
 // close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks
@@ -559,14 +559,15 @@ export const ACTIONS = {
   // A real ball. Wind up over the rear foot, then weight, hips, chest, shoulder, elbow. It leaves the hand where the hand is fastest
   // The hand goes far back, flies past his side with a long arm (the longer the arm, the faster the hand for the same turn of the chest) and lets go in front of the shoulder
   throw: { firm: 1, close: 0.55, look: [6, 1.6], ball: { hand: 'rear', size: 0.055, mass: 0.25, at: 0.2, go: 0.97 }, goals: [
-    { weight: 0.35, ahead: 0.03, from: 0, by: 0.3 }, { weight: 0.78, ahead: 0.05, from: 0.32, by: 1.0 }, { weight: 0.5, ahead: 0.035, from: 1.5, by: 2.1 },
-    { turn: [-0.35, -0.95], toward: 'front', from: 0.1, by: 0.66 }, { turn: [0.35, 0.95], toward: 'front', from: 0.66, by: 0.99 }, { turn: [0, 0], toward: 'front', from: 1.3, by: 2.0 },
-    { lean: -0.08, from: 0.1, by: 0.6 }, { lean: 0.25, from: 0.72, by: 1.1 }, { lean: 0, from: 1.3, by: 2.0 },
+    { weight: 0.35, ahead: 0.03, from: 0, by: 0.3 }, { weight: 0.6, ahead: 0.06, from: 0.32, by: 1.0 }, { weight: 0.5, ahead: 0.035, from: 1.75, by: 2.4 }, { high: 0.92, from: 0.1, by: 0.7 }, { high: 0.952, from: 1.8, by: 2.4 },
+    { turn: [-0.35, -0.95], toward: 'front', from: 0.1, by: 0.66 }, { turn: [0.35, 0.95], toward: 'front', from: 0.66, by: 0.99 }, { turn: [0, 0], toward: 'front', from: 1.35, by: 2.1 },
+    { lean: -0.08, from: 0.1, by: 0.6 }, { lean: 0.42, bow: 0.12, from: 0.68, by: 1.15 }, { lean: 0, bow: 0, from: 1.35, by: 2.1 },
+    { heel: ['rear', 0.4], from: 0.75, by: 1.25 }, { heel: ['rear', 0], from: 1.3, by: 1.7 },
     { hand: 'rear', from: 0, by: 0.66, to: [0.42, 0.0, -0.20], elbow: [0.8, -0.4, -0.3] }, { hand: 'front', from: 0, by: 0.6, to: [0.18, -0.02, 0.42] },
     { hand: 'rear', from: 0.74, by: 0.89, to: [0.58, 0.22, 0.10], speed: [0, 0.3, 5], elbow: [0.7, -0.6, -0.3] },
     { hand: 'rear', from: 0.89, by: 0.98, to: [0.40, 0.18, 0.56], speed: [-3.5, -1, 4], elbow: [0.7, -0.6, 0] },
     { hand: 'front', from: 0.7, by: 1.1, to: [0.25, -0.30, 0.10] },
-    { hand: 'rear', from: 0.98, by: 1.42, to: [-0.04, -0.32, 0.38] }, { hand: 'both', from: 1.45, by: 2.2, free: true },
+    { hand: 'rear', from: 0.98, by: 1.42, to: [-0.04, -0.32, 0.38] }, { hand: 'both', from: 1.5, by: 2.3, free: true },
   ] },
   // All his weight on the front foot first, then the knee, then the foot. The chest goes back against the leg
   kick: { firm: 0.6, close: 0.8, look: [4, 1.4], gates: [{ at: 0.53, over: 'front', most: 0.8 }], goals: [
