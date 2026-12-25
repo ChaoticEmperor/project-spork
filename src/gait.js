@@ -593,7 +593,8 @@ export class Gait {
     v4.set(p.x - hip.x, 0, p.z - hip.z);
     const d = v4.length();
     this.stretch = d / G.reach;
-    if (d > G.reach) p.set(hip.x + v4.x * G.reach / d, 0, hip.z + v4.z * G.reach / d);
+    const reach = this.running || b.rough > 0 ? G.reach : lerp(G.reach, G.aimReach, this.calm);   // strolling he never aims further than the leg gets with a level foot. A step that saves him still may
+    if (d > reach) p.set(hip.x + v4.x * reach / d, 0, hip.z + v4.z * reach / d);
     return p;
   }
 
@@ -715,12 +716,23 @@ export class Gait {
     T.q.setFromAxisAngle(UP, yawOf(L.foot.q)); T.w.set(0, 0, 0); T.kp = 900; T.kd = 60;
   }
 
+  // Walking on good ground: a path that asks for more leg than there is slams the knee straight, and the foot hangs in the air
+  // like a soldier's on parade. So give up distance, not height, and slow the foot down softly before the leg is straight.
+  #inReach(hip, p) {
+    const { G } = this, x = p.x - hip.x, z = p.z - hip.z, far = hypot(x, z), most = sqrt(max(0.0025, G.legReach ** 2 - (hip.y - p.y) ** 2)), from = most * G.slowFrom;
+    if (far <= from) return;
+    const k = (from + (most - from) * (1 - exp((from - far) / (most - from)))) / far;
+    p.x = hip.x + x * k; p.z = hip.z + z * k;
+  }
+
   // Thigh and knee targets that put the ankle on its path, including the speed of the path
   aimLeg(L) {
     const { G, b } = this, { targets } = b.muscles, P = L.path, hip = L.thigh.jointPos;
     const hip2 = v1.copy(b.pelvis.w).cross(v5.copy(hip).sub(b.pelvis.p)).add(b.pelvis.v).multiplyScalar(dt).add(hip);
     const next = v2.copy(P.p).addScaledVector(P.v, dt);
-    twoBone(hip, P.p, b.fwd, THIGH, SHIN, L.ik); twoBone(hip2, next, b.fwd, THIGH, SHIN, L.ik2);
+    const goal = v4.copy(P.p);
+    if (!this.running && L.state === 'swing' && !(b.rough > 0)) { this.#inReach(hip, goal); this.#inReach(hip2, next); }
+    twoBone(hip, goal, b.fwd, THIGH, SHIN, L.ik); twoBone(hip2, next, b.fwd, THIGH, SHIN, L.ik2);
     const T1 = targets[L.thigh.i], T2 = targets[L.shin.i];
     T1.q.copy(L.ik.upper); rotationError(L.ik2.upper, L.ik.upper, T1.w).multiplyScalar(1 / dt).clampLength(0, 14);
     T2.angle = L.ik.angle; T2.rate = clamp((L.ik2.angle - L.ik.angle) / dt, -18, 18);

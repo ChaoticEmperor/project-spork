@@ -95,6 +95,7 @@ export const WALK = {
   push: 1, tilt: 5.086, yaw: 1,                    // priorities when the feet cannot deliver everything
   copBack: -0.024, copFront: 0.099, copSide: 0.024, copFwd: 0.038, // where under the sole the pressure may go
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
+  aimReach: 0.34, legReach: 0.848, slowFrom: 0.88,   // good ground: how far ahead of the hip he aims a foot when relaxed (m), longest hip-to-ankle distance in the swing (m), and from which share of that reach the foot slows down
   footAcc: 75.2, peel: 1.05,                   // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
   crossFrom: 0.08, crossGain: 2.5, crossMax: 0.45,   // shoved: once ξ is this far outside the standing foot (m), the other may cross over it, this much per metre, at most so far (m)
