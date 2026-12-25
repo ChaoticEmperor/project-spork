@@ -141,7 +141,8 @@ export class Gait {
     if (!this.running && !this.leap) now.step = lerp(now.quick, now.step, this.calm);          // strolling is slow only while all is well
     if (!this.running) now.h -= G.careful.sink * (1 - this.calm) * clamp(v / 1.4, 0, 1) * (1 - c);
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip * this.dip;   // hips lower, or the leg does not reach that far out in front
-    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); W.Myaw = this.running ? G.yaw : lerp(G.careful.yaw, G.yaw, this.calm);
+    if (this.eager > 0) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager;        // off he goes: lean into it at once
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); if (this.eager > 0) W.Mtilt = lerp(W.Mtilt, WALK.goTilt, this.eager); W.Myaw = this.running ? G.yaw : lerp(G.careful.yaw, G.yaw, this.calm);
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -285,7 +286,9 @@ export class Gait {
     const { legs, now, b } = this, T = now.step * 2;
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
-    if (this.setOff) { const S = legs[1 - this.setOff.i], far = v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); if (far > STAND.over || this.hold <= dt || !(this.eager > 0)) { this.setOff = null; this.hold = 0; } }
+    if (this.setOff) { const S = legs[1 - this.setOff.i], far = v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); if (far > STAND.over || this.hold <= dt || !(this.eager > 0)) {
+      if (far > STAND.over) this.phase = frac(now.duty + 1e-4 + (this.setOff.i ? 0.5 : 0));                    // pushed far enough: that foot goes now. Rolling it off over the toes first gave the push away again
+      this.setOff = null; this.hold = 0; } }
     if (this.hold > 0) this.hold -= dt;
     else if (flight) {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
@@ -642,11 +645,13 @@ export class Gait {
     }
     if (this.setOff) { // both soles down: press where it throws him forward AND just inside the front foot. Pushing off the back foot alone threw him past it, sideways
       const R = this.setOff, F = legs[1 - R.i], ahead = v3.copy(icp).sub(F.ankle).dot(b.fwd), aside = v3.dot(b.left), span = v4.copy(F.ankle).sub(R.ankle), wide = span.dot(b.left);
-      const k = clamp((aside - STAND.pushAside * (R.side * 0.03 - aside) + wide) / (abs(wide) > 0.05 ? wide : 1), 0, 1), back = ahead - 3 * (STAND.over + 0.05 - ahead);     // k: 0 = back foot, 1 = front foot
+      const k = clamp((aside - STAND.pushAside * (R.side * 0.03 - aside) + wide) / (abs(wide) > 0.05 ? wide : 1), 0, 1), back = ahead - STAND.pushHard * (STAND.over + 0.05 - ahead);     // k: 0 = back foot, 1 = front foot
       want.copy(R.ankle).addScaledVector(span, k).addScaledVector(b.fwd, G.goBack); want.addScaledVector(b.fwd, clamp(back - v3.copy(want).sub(F.ankle).dot(b.fwd), 0, SOLE.toe));
     }
     want.y = b.groundY;
     acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6); // pendulum law
+    // Setting off, a leg that is thrown forward wants to tip him backwards, and that lets the standing foot push much harder than the pendulum knows. So ask for it while the leg speeds up
+    if (this.eager > 0 && !this.setOff && N.state === 'swing') { const more = G.goPush * this.eager * clamp(1 - N.s / 0.7, 0, 1) - acc.dot(b.fwd); if (more > 0) acc.addScaledVector(b.fwd, more); }
   }
 
   // Walking height: the hips ride a shallow arc, lowest while both feet are down, highest over a straight leg.
