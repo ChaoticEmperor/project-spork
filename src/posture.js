@@ -18,7 +18,7 @@ export class Posture {
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
-    this.breath = 0; this.turn = 0; this.nod = 0; this.side = 0; this.peek = 0;
+    this.breath = 0; this.turn = 0; this.nod = 0; this.side = 0; this.peek = 0; this.care = 0;
   }
 
   // Skills may override parts of the pose for this tick: { lean, roll, yaw, arms: fn(arm) → true if handled }
@@ -30,12 +30,18 @@ export class Posture {
     const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
     const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
+    // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
+    const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;
 
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
-    let lean = over.lean ?? now.lean + 0.03 * push + (moving ? 0 : lerp(0.008, STAND.breath, b.rest.k) * sin(this.breath));
-    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
+    // the relaxed lean belongs to walking FORWARD on good ground. Backwards or sideways he stays upright, on stairs and broken ground he straightens up
+    this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
+    const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
+    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running && b.wanted < 0.1 ? lerp(G.leanBack, 0.03, b.crouch) : 0.03) * push + (moving ? 0 : lerp(0.008, STAND.breath, b.rest.k) * sin(this.breath));
+    // (+ = left side up. So leaning INTO a turn to the left is minus)
+    let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
 
@@ -43,17 +49,17 @@ export class Posture {
     const tense = max(clamp((b.trouble - 0.1) * 2.5, 0, 1), clamp(b.alert * 3, 0, 1));
     const kp = over.kp ?? lerp(G.trunkKp, max(G.trunkKp, 170), tense), kd = over.kd ?? lerp(G.trunkKd, max(G.trunkKd, 26), tense);
     const cap = over.cap ?? lerp(G.trunkCap, max(G.trunkCap, 120), tense);
-    const set = (part, yaw, spin, pitch, roll) => {
+    const set = (part, yaw, spin, pitch, roll, spinR = 0) => {
       const t = T[part.i];
-      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0); t.kp = kp; t.kd = kd; t.cap = cap;
+      euler(t.q, b.heading + yaw, pitch, roll); t.w.set(0, b.headingRate + spin, 0).addScaledVector(b.fwd, spinR); t.kp = kp; t.kd = kd; t.cap = cap;
     };
     // standing relaxed (r): hips and chest turn towards the foot behind, the back curves, the hip over the loaded leg is the higher one
-    const { rest } = b, r = over.lean === undefined ? rest.k : 0, side = this.side += (-rest.front - this.side) * 0.01, hip = 2 * r * STAND.hip * (rest.weight - 0.5) / STAND.lean[1], tip = r * STAND.hip * rest.rate / STAND.lean[1];
+    const { rest } = b, r = over.lean === undefined ? rest.k : 0, side = this.side += (-rest.front - this.side) * 0.01, hip = 2 * r * STAND.hip * (rest.weight - 0.5) / STAND.lean[1], rock = r * STAND.hip * rest.rate / STAND.lean[1];
     const peek = this.peek += (r * 0.18 * rest.yaw - this.peek) * 0.006;           // the chest goes along a little when he looks round
-    set(n.pelvis, yawP + r * side * STAND.turnHips, spinP, lean * G.hipLean + r * STAND.hips, bank + hip);
-    set(n.abdomen, (yawP + yawC) * 0.5 + r * side * (STAND.turnHips + STAND.turnChest) / 2 + peek * 0.4, (spinP + spinC) * 0.5, lean * 0.85 + r * STAND.belly, bank + hip * 0.4);
-    set(n.chest, yawC + r * side * STAND.turnChest + peek, spinC, lean + r * STAND.chest, bank - hip * 0.35);
-    if (r) { T[n.pelvis.i].w.addScaledVector(b.fwd, 2 * tip); T[n.abdomen.i].w.addScaledVector(b.fwd, 0.8 * tip); T[n.chest.i].w.addScaledVector(b.fwd, -0.7 * tip); }
+    set(n.pelvis, yawP + r * side * STAND.turnHips, spinP, lean * G.hipLean + r * STAND.hips, bank + hip + tip * hips, spinT * hips);
+    set(n.abdomen, (yawP + yawC) * 0.5 + r * side * (STAND.turnHips + STAND.turnChest) / 2 + peek * 0.4, (spinP + spinC) * 0.5, lean * 0.85 + r * STAND.belly, bank + hip * 0.4 + tip * (1 + hips) / 2, spinT * (1 + hips) / 2);
+    set(n.chest, yawC + r * side * STAND.turnChest + peek, spinC, lean + r * STAND.chest, bank - hip * 0.35 + tip, spinT);
+    if (r) { T[n.pelvis.i].w.addScaledVector(b.fwd, 2 * rock); T[n.abdomen.i].w.addScaledVector(b.fwd, 0.8 * rock); T[n.chest.i].w.addScaledVector(b.fwd, -0.7 * rock); }
     // the spine itself is a stiff implicit spring, so pelvis, belly and chest move as one column
     b.rig.holdRelative(n.abdomen, rel.copy(T[n.pelvis.i].q).conjugate().multiply(T[n.abdomen.i].q), SPINE.stiffness, SPINE.damping);
     b.rig.holdRelative(n.chest, rel.copy(T[n.abdomen.i].q).conjugate().multiply(T[n.chest.i].q), SPINE.stiffness, SPINE.damping);
@@ -91,8 +97,8 @@ export class Posture {
     const thigh = b.gait.legs[A.side > 0 ? 1 : 0].thigh;
     v1.set(0, -1, 0).applyQuaternion(thigh.q);
     const swing = atan2(v1.dot(b.fwd), -v1.y);
-    // stumbling? spread the arms like a tightrope walker
-    const wobble = clamp((b.trouble - 0.12) * 4, 0, 1);
+    // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
+    const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
     const pitch = -(now.arm * 0.75 * swing) + G.armBack;
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
     const { rest } = b, r = rest.k, a = STAND.arms, f = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], f), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);

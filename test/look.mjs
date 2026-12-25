@@ -261,7 +261,7 @@ export const pick = (s) => (!s || s === 'all' ? Object.keys(SCENES) : s === 'ste
 export function look({ seeds = [901, 902], scenes = pick('all') } = {}) { return total(scenes.map((n) => judge(n, seeds.map((s) => one(n, s))))); }
 
 // ── command line ─────────────────────────────────────────────────────────────
-const flat = JSON.stringify({ WALK: C.WALK, RUN: C.RUN, LEAP: C.LEAP, SPINE: C.SPINE, ANKLE: C.ANKLE, STRAND: C.STRAND });
+const flat = JSON.stringify({ WALK: C.WALK, STROLL: C.STROLL, RUN: C.RUN, LEAP: C.LEAP, SPINE: C.SPINE, ANKLE: C.ANKLE, STRAND: C.STRAND });
 const use = (json) => { const d = JSON.parse(flat); for (const k in d) Object.assign(C[k], d[k]); for (const [k, x] of Object.entries(JSON.parse(json))) { const path = k.split('.'); let t = C[path[0]]; for (const p of path.slice(1, -1)) t = t[p]; t[path.at(-1)] = x; } };
 if (!isMainThread && workerData?.look) parentPort.on('message', ({ id, set, name, seed }) => { use(set); let m = null, err; try { m = one(name, seed); } catch (e) { err = e.stack; } parentPort.postMessage({ id, m, err }); });
 else if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

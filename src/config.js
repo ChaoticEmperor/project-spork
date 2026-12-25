@@ -77,37 +77,36 @@ export const SIZE = {
 //   step  : seconds from one foot-fall to the next      duty : share of the stride a foot spends on the ground
 //   lift  : ankle clearance in the swing (m)            h    : hip-line height over the floor (m)
 //   lean  : forward lean of the chest (rad)             arm  : arm swing gain     elbow : resting elbow bend
-//   strike: foot pitch at touch-down (− = heel first)      quick: walking only, `step` when he has to be careful
+//   strike: foot pitch at touch-down (− = heel first)
 //   (lift in a walk counts for broken ground and crouching, see `clear` for level ground)
 export const RUN_FROM = 2.0; // m/s: walk below, run above
 
 export const WALK = {
   table: [
-    { v: 0.0, step: 0.394, quick: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.25, strike: 0 },
-    { v: 0.7, step: 0.7, quick: 0.483, duty: 0.59, lift: 0.064, h: 0.98, lean: 0.013, arm: 0.8, elbow: 0.25, strike: -0.12 },
-    { v: 1.4, step: 0.5, quick: 0.5, duty: 0.631, lift: 0.111, h: 0.985, lean: 0.072, arm: 1, elbow: 0.35, strike: -0.22 },
-    { v: 2.0, step: 0.471, quick: 0.471, duty: 0.603, lift: 0.123, h: 0.967, lean: 0.089, arm: 1, elbow: 0.6, strike: -0.22 },
+    { v: 0.0, step: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.3, strike: 0 },
+    { v: 0.7, step: 0.483, duty: 0.59, lift: 0.064, h: 0.974, lean: 0.24, arm: 0.75, elbow: 0.5, strike: -0.12 },
+    { v: 1.4, step: 0.5, duty: 0.631, lift: 0.111, h: 0.973, lean: 0.27, arm: 0.85, elbow: 0.55, strike: -0.22 },
+    { v: 2.0, step: 0.471, duty: 0.603, lift: 0.123, h: 0.955, lean: 0.29, arm: 0.9, elbow: 0.75, strike: -0.22 },
   ],
   width: [0.241, 0.138],                       // step width when standing still / at the top of the gait
   legKp: 987, legKd: 69.6, capThigh: 121, capKnee: 244,   // swing-leg spring (per unit of inertia) and its limits
   trunkKp: 107, trunkKd: 29, trunkCap: 51.5,    // posture spring
   heightKp: 120, heightKd: 20,                  // hip-height spring
-  push: 1, tilt: 5.086, yaw: 1,                    // priorities when the feet cannot deliver everything
+  push: 1, tilt: 5.086, yaw: 0.2,                    // priorities when the feet cannot deliver everything
   copBack: -0.024, copFront: 0.099, copSide: 0.024, copFwd: 0.038, // where under the sole the pressure may go
   land: 0.79, soonest: 0.071, reach: 0.486,     // foot speed at landing, shortest re-plan horizon, longest step from the hip
-  aimReach: 0.34, legReach: 0.848, slowFrom: 0.88,   // good ground: how far ahead of the hip he aims a foot when relaxed (m), longest hip-to-ankle distance in the swing (m), and from which share of that reach the foot slows down
-  footAcc: 75.2, peel: 1.05,                   // swing-foot acceleration limit, heel-off angle
+  legReach: 0.848, slowFrom: 0.88,             // good ground: longest hip-to-ankle distance in the swing (m), and from which share of that reach the foot slows down
+  footAcc: 75.2, peel: 0.681, peelAt: 0.36,                 // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
   crossFrom: 0.08, crossGain: 2.5, crossMax: 0.45,   // shoved: once ξ is this far outside the standing foot (m), the other may cross over it, this much per metre, at most so far (m)
   wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 0.5, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
-  // relaxed or careful? A person strolls loosely on good ground and walks with care in a turn, after a shove or on stairs.
+  // relaxed (STROLL, below) or careful (these numbers)? A person strolls loosely on good ground and walks with care in a turn, after a shove or on stairs.
   // Each of these alone makes him fully careful: turning (rad/s), chest off balance, drifting sideways and being off the wanted speed (m/s)
-  calmTurn: 1.12, calmTrouble: 0.28, calmDrift: 0.56, calmLag: 0.49, calmBack: 1.5,
-  careful: { sink: 0.012, yaw: 0.2, peel: 0.681 },   // when careful: hips lower by (m), less effort against hip twist, smaller heel-off (and the `quick` steps)
+  calmTurn: 1.12, calmTrouble: 0.28, calmDrift: 0.56, calmLag: 0.49, calmBack: 1.5, calmEase: 2.2, strollTill: 1.7,   // calmEase: how much of this he shrugs off before he turns careful. strollTill: no stroll above this speed (m/s), it is not steady there
   stand: 0.997,                                // hip height while standing still (m): knees all but straight
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
-  // quicker, and let the asked speed rise this fast (m/s²)
-  goBack: -0.045, goHurry: 1.3, goAcc: 12,
+  // quicker (to walk, to run), and let the asked speed rise this fast (m/s²)
+  goBack: -0.045, goHurry: [1.1, 1.3], goAcc: 12,
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
@@ -118,14 +117,58 @@ export const WALK = {
   sinkAcc: 6,                                  // stairs and kerbs: how hard the hips may drop (m/s²). Too gentle and the foot hangs above the next stair while the body runs away
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
-  heelUp: 0.4, heelFrom: 0.1, heelSpan: 0.3,   // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
+  heelUp: 0, heelFrom: 0.1, heelSpan: 0.3, heelFull: 0.8,    // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m) and only from this speed on (m/s), a slow walk hardly lifts it
+  heelDrive: 1, heelKp: 900, heelKd: 60,       // how firmly the muscles turn the foot over its toes (0..1), with this spring
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
-  learn: 0.25, gainMax: 0.50, gain0: 0.25,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
+  learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
+  learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
+  extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
+  turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
+  turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
+  legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
   steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
   fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)
   hurryAt: 1.2, legHurry: 0.6, legTrail: 0.12, // speeding up to more than this (m/s): how much quicker he may swap feet, and how far the heel-off lets a leg trail beyond its length (m)
-  armLead: 0,                                  // see RUN
-  twistHips: -0.10, twistChest: 0.09, hipLean: 0.6, headLean: 0.3, armBack: 0.02, armOut: 0.10,   // see RUN
+  // the swinging leg on good ground (gait.js, foldSwing)
+  // fold: 1 = knee first, 0 = the old way, the foot is just carried over the floor.   foldLen, foldTill: the knee folds until hip and ankle are this far apart (m), at this share of the swing
+  // foldHold: the thigh swings freely until this share, then it is steered.   foldLand: foot speed over the floor at landing (share of the walking speed)
+  // foldTrail: the toes hang this far below the line of the shin (rad).   foldToes: from this share on they come up to land.   foldToe: room they keep over the floor (m)
+  // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
+  fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.4,
+  // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once
+  foldCaught: 0.35,
+  // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
+  foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
+  // setting off: seconds the weight shifts before the first foot lifts, and how far ahead of the standing foot the first step lands at least (m)
+  goHold: 0.1, goStep: 0.08, goCalm: 0,
+  // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
+  armLead: 1,
+  twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.22, armOut: 0.17,
+  tipHips: 0.04, tipChest: 0.08,               // …and tip from side to side this far (rad), towards the foot that lands
+  bank: 0,                                     // lean in a turn (see RUN). Upright is safest: leaning inwards he fell over when a fast walk in a circle turned into a run
+  leanBack: 0.15,                              // when the stick is let go he leans back this much (rad per m/s too fast)
+  roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
+};
+
+// The relaxed walk: what changes against WALK while all is well (good ground, no turn, no shove). Here he pushes off:
+// the pressure rolls from heel to toe, the rear leg lifts him over, and the next foothold keeps the speed right.
+export const STROLL = {
+  table: [
+    { v: 0.0, step: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.3, strike: 0 },
+    { v: 0.7, step: 0.649, duty: 0.665, lift: 0.064, h: 0.987, lean: 0.24, arm: 0.75, elbow: 0.5, strike: -0.3 },
+    { v: 1.4, step: 0.477, duty: 0.578, lift: 0.111, h: 0.972, lean: 0.27, arm: 0.85, elbow: 0.55, strike: -0.3 },
+    { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.29, arm: 0.9, elbow: 0.75, strike: -0.3 },
+  ],
+  roll: 0.655, rollFrom: -0.0406, rollTo: 0.102, steer: 0.0695,   // how much the pressure under the sole runs by itself (0..1), from where to where (m ahead of the ankle), and how far it may leave that to steer (m)
+  rise: 0.9, dip: 0.035, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
+  legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
+  toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
+  peel: 1.22, peelAt: 0.198, evenPeel: 0,  // heel-off angle (rad), reached when the foot is this far behind the hips (m). evenPeel 0 = the heel gathers speed, so the leg swings through with a running start
+  heelUp: 0.5, heelFrom: 0.0543, heelSpan: 0.325,
+  aimReach: 0.33, aimRate: 27.4,             // how far ahead of the hip he aims a foot at most (m), how fast the aim may move (1/s)
+  land: 1.15, footAcc: 93.3, clear: 0.0769, swingUp: 0.0132, wait: 0.104,
+  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: 0.2, gainMax: 0.3, fresh: 1, narrow: 0.65,
 };
 
 export const RUN = {
@@ -141,6 +184,7 @@ export const RUN = {
   twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
   hipLean: 0.3, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
   armBack: 0.6, armOut: 0.35,                   // arms hang this far back and out from the body (rad)
+  bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
   width: [0.081, 0.095],
   legKp: 732, legKd: 57.7, capThigh: 233, capKnee: 511,
