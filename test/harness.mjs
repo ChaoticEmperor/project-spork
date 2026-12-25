@@ -4,12 +4,13 @@ import { writeFileSync } from 'node:fs';
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, GROUPS } from '../src/config.js';
 import { Character } from '../src/character.js';
+import { addFloor } from '../src/level.js';
 await RAPIER.init();
 export { RAPIER, Vector3, Quaternion, PHYSICS, GROUPS };
 export function makeSim({ boxes = [], pos = [0, 0.002, 0], heading = 0 } = {}) {
   const world = new RAPIER.World({ x: 0, y: -PHYSICS.gravity, z: 0 });
   world.timestep = PHYSICS.dt; world.numSolverIterations = PHYSICS.solverIterations;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.5, 200).setTranslation(0, -0.5, 0).setFriction(1).setCollisionGroups(GROUPS.world));
+  addFloor(RAPIER, world);
   for (const b of boxes) {
     const d = RAPIER.ColliderDesc.cuboid(b.s[0] / 2, b.s[1] / 2, b.s[2] / 2).setFriction(b.mu ?? 1).setCollisionGroups(b.m ? GROUPS.prop : GROUPS.world);
     const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), b.rx ?? 0);

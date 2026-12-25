@@ -1,10 +1,10 @@
 // two characters: walk up to the partner and shove him (or run into him)
-import { RAPIER, Vector3, PHYSICS, snapshot, saveFilm } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { GROUPS } from '../src/config.js'; import { execSync } from 'node:child_process';
+import { RAPIER, Vector3, PHYSICS, snapshot, saveFilm } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { addFloor } from '../src/level.js'; import { execSync } from 'node:child_process';
 const OUT = new URL('../out/', import.meta.url).pathname;
 const [,, what = 'shove', from, dur, n] = process.argv; const res = [];
 for (let k = 0; k < (from ? 1 : 8); k++) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = PHYSICS.dt; world.numSolverIterations = PHYSICS.solverIterations;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.5, 200).setTranslation(0, -0.5, 0).setFriction(1).setCollisionGroups(GROUPS.world)); world.step();
+  addFloor(RAPIER, world); world.step();
   const b = new Character(RAPIER, world, new Vector3(0, 0.002, 0), 0), P = new Partner(RAPIER, world, [0.05 * (k % 3), 0, 3], Math.PI); let shoved = 0, me = 0, him = 0, frames = [], last = -1, modes = new Set();
   for (let i = 0; i < 9 * 240; i++) { const t = b.time, d = P.body.pelvis.p.z - b.pelvis.p.z;
     b.input.move.set(0, 0, what === 'run' ? (t > 0.3 && t < 2.2 ? 3.3 : 0) : t > 0.4 && !shoved ? 1.1 : 0); if (what === 'shove' && !shoved && b.skills.shove.canReach(P.body) && d < 0.95) { shoved = t; b.skills.shove.start(P.body); }

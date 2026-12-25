@@ -99,6 +99,7 @@ export const WALK = {
   footAcc: 75.2, peel: 0.681, peelAt: 0.36,                 // swing-foot acceleration limit, heel-off angle
   crossShort: 0.122, crossLong: -0.096,        // how close to the midline a short / long step may land
   crossFrom: 0.08, crossGain: 2.5, crossMax: 0.45,   // shoved: once ξ is this far outside the standing foot (m), the other may cross over it, this much per metre, at most so far (m)
+  noWait: 0.05,                                // …and once ξ is this far outside the standing foot (m), he no longer waits for his weight to come over it
   wait: 0.6, hurry: 0.5, hurryFrom: 1.1, rush: 0.5, rushFrom: 0.05, sag: 0.16, swap: 0.08,      // lead ξ needs before the rear foot may leave; how much a step may speed up
   // relaxed (STROLL, below) or careful (these numbers)? A person strolls loosely on good ground and walks with care in a turn, after a shove or on stairs.
   // Each of these alone makes him fully careful: turning (rad/s), chest off balance, drifting sideways and being off the wanted speed (m/s)
@@ -139,7 +140,8 @@ export const WALK = {
   // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once
   foldCaught: 0.35,
   // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
-  foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
+  // foldMost: with low hips the knee folds further, so that the foot clears the floor, but never further than this (m)
+  foldMost: 0.45, foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
   // setting off: seconds the weight shifts before the first foot lifts, and how far ahead of the standing foot the first step lands at least (m)
   goHold: 0.1, goStep: 0.08, goCalm: 0,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
