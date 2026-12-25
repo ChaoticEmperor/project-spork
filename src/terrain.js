@@ -4,9 +4,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
 import { GROUPS, SIZE, FLOOR } from './config.js';
-import { clamp, max, abs, sqrt } from './util.js';
+import { clamp, min, max, abs, sqrt } from './util.js';
 
 const STEP_UP = 0.42, EASY = 0.24, LOOK = 0.80;  // higher than STEP_UP is a wall, not a step
+const PASSES = [1, 1.5, 1.7, 2, 3];              // see #levelSpot
 const v = new Vector3();
 
 export class Terrain {
@@ -55,16 +56,17 @@ export class Terrain {
     if (here < base + EASY && here > base - FLOOR.drop && !L.tread && flat((i) => H(i * D), 0)) return 0;   // the usual case
     const N = here < base - FLOOR.drop ? 14 : 9, row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
-    // nearest spot first. Best is the stair he has already chosen, then one stair up or down, and only then a big step
-    for (let pass = L.tread ? 0 : 1; pass < 4; pass++) {
-      const up = base + (pass === 3 ? STEP_UP : EASY), low = base - (pass === 1 ? FLOOR.drop : 0.45);
+    // nearest spot first. Best is the stair he has already chosen, then one stair up or down, and only then a big step.
+    // But better a big step up or down than one that stops dead at a kerb: the body does not stop with it, and falls over the edge
+    for (const pass of L.tread ? [0, ...PASSES] : PASSES) {
+      const up = base + (pass === 3 || pass === 1.5 ? STEP_UP : EASY), low = base - (pass === 1 || pass === 1.7 ? FLOOR.drop : 0.45);
       for (let n = 0; n < 2 * N; n++) {
         const i = n & 1 ? -(n + 1) / 2 : n / 2, y = at(i);
         if (i > 5 || i < 1 - N || !flat(at, i) || y > up || y < low) continue;
         const higher = y > base + 0.06, lower = y < base - 0.06;
         // Walking on, never look behind the foot: he would step back over the kerb he has just passed. Down a stair he may pull it back a little
         if (i < 0 && i * D < back - (higher ? FLOOR.again : lower && (pass === 0 || y > here + 0.06) ? FLOOR.retreat : 0)) continue;
-        if (pass === 0 ? abs(y - L.tread.y) > 0.03 : pass === 1 && i < -FLOOR.back) continue;
+        if (pass === 0 ? abs(y - L.tread.y) > 0.03 : pass === 1 && i < -FLOOR.short || pass === 1.5 && (abs(i) > FLOOR.short || y < base + EASY && y > base - FLOOR.drop) || pass === 1.7 && i < -FLOOR.back) continue;
         if (lower) L.tread = { y };
         return i * D;
       }
@@ -100,11 +102,23 @@ export class Terrain {
     return false;
   }
 
+  // How does the floor under this sole lie? pitch: + = the toes are lower, roll: + = the left side is higher. A kink or an edge counts as level.
+  tilt(L, out) {
+    const f = v.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0).normalize(), { x, y, z } = L.ankle, H = (d, s) => this.height(x + f.x * d + f.z * s, z + f.z * d - f.x * s, y + 0.1, -9, GROUPS.fixed);
+    const c = H(0.05, 0), a = H(-0.05, 0), e = H(0.15, 0), l = H(0.05, 0.045), r = H(0.05, -0.045);
+    const p = (a - e) / 0.2, s = (l - r) / 0.09;
+    out.pitch = abs(a + e - 2 * c) < 0.01 && abs(p) > 0.02 && abs(p) <= FLOOR.steepest ? Math.atan(p) : 0;
+    out.roll = abs(l + r - 2 * c) < 0.01 && abs(s) > 0.02 && abs(s) <= FLOOR.steepest ? Math.atan(s) : 0;
+    return out;
+  }
+
   // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
+  // An edge he straddles counts too: speeding up while the rear foot is still behind a kerb leaves that foot hanging there (a runner is past it before he could slow down)
   scan(b, far, out) {
     const { x, z } = b.pelvis.p, S = 0.11;
     let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = 0;
-    for (let d = 0.2; d < far; d += S) {
+    let rear = 0.2; if (!b.gait.running) for (const L of b.gait.legs) rear = min(rear, (L.ankle.x - x) * b.fwd.x + (L.ankle.z - z) * b.fwd.z);
+    for (let d = max(rear, -0.6); d < far; d += S) {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
       if (abs(s) > 0.06) { if (abs(s) < STEP_UP + 0.02) { out.edge = max(out.edge, abs(s)); } bend = n = 0; }
       else { // a slope only counts once it holds for half a metre: a lip or a tile is none
