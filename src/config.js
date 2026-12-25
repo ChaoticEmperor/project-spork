@@ -217,9 +217,9 @@ export const RUN = {
   foldHigh: 0.42,                               // a big swing cut short (he brakes): the ankle rises no higher than this any more (m), or the knee flies up to the chest
   foldLean: 0.2,  foldLeanRate: 8,              // two legs thrown forward so hard pitch the chest forward too. Ask for this much less lean (rad) then, and he gets the lean he should have. How fast that follows (1/s)
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
-  half: 0.477, brake: 0.068,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  half: 0.477, brake: 0.068, brakeEven: 0.12,     // touch-down point: ahead by half the stance travel + k·(speed error). brakeEven = that k while he runs straight on: too small and his speed swings up and down for ever
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
-  learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
+  learnTrim: 0.02, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
   crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
@@ -229,7 +229,7 @@ export const RUN = {
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.8, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
-  pushFrom: 0.1,                                // no extra push while he is less than this too slow (m/s)
+  pushFrom: 0.2,                                // no extra push while he is less than this too slow (m/s)
   pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow beyond that, the most (m/s²), and how fast it may change (m/s³)
   pushTill: 3.2,                                // no extra push above this speed (m/s): a sprint builds up gently, or he rocks himself over
   pushBack: 0.6,                                // how much further back the foot lands: 1 = all that the push needs, 0 = as in a steady run

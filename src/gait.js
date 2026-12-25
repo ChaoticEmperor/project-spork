@@ -126,7 +126,7 @@ export class Gait {
       this.#speedUp(); this.#slowDown();
       // in the air the length of the step is settled: change it now and the clock jumps, and the foot that just left is suddenly "overdue"
       const air = this.airStep;
-      if ((this.halt > 0 || this.brisk > 0) && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
+      if (this.halt > 0 && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
     } else this.boost = this.back = this.halt = this.airStep.step = 0;
     // The big, folded swing is for running on. A jump, a vault, a sharp turn and braking need the foot somewhere else, and soon
     this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && abs(wrap(b.input.heading - b.heading)) < G.foldTurn && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
@@ -166,7 +166,7 @@ export class Gait {
   // Speeding up takes a push from behind: over a whole step the foot has to stand (push ÷ g × height) further back than usual.
   // But the leg is only so long. So the further back, the shorter it may stand, and the quicker the feet have to follow each other.
   #speedUp() {
-    const { G, now, b } = this, go = max(b.balance.vel.dot(b.fwd), this.pace);
+    const { G, now, b } = this, real = b.balance.vel.dot(b.fwd), go = lerp(max(real, this.pace), real, this.brisk);
     // (every step slows him down a little as he lands and speeds him up again as he leaves. That is no reason to hurry, or the steps get short and flat. So: his average speed counts too)
     const want = this.leap || this.flying ? 0 : clamp(G.pushGain * (b.vDes.dot(b.fwd) - go - G.pushFrom), 0, G.pushMost * clamp((G.pushTill - go) / 0.5, 0, 1));
     this.boost += clamp(want - this.boost, -G.pushRate * dt, G.pushRate * dt);
@@ -663,8 +663,8 @@ export class Gait {
       muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
       muscles.spinHold = G.spinHold * smooth((u - G.spinFrom) / 0.3);
     }
-    // his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push
-    if (!leap) y0 += clamp((L.y0 ?? y0) - y0, 0, 0.04);
+    // his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push. (Into a turn he does have to come down.)
+    if (!leap) y0 += clamp((L.y0 ?? y0) - y0, 0, 0.04) * (1 - this.brisk);
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
@@ -702,7 +702,7 @@ export class Gait {
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
-      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : G.brake).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
+      p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, this.brisk)).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));
       p.addScaledVector(b.left, L.side * W * (this.leap ? LEAP.width : 0.5));
       p.addScaledVector(b.fwd, -this.trim).addScaledVector(b.left, -G.ffTurn * this.aWish.dot(b.left));  // in a turn, land on the outside
       if (this.halt > 0) { // never so far out that the body would stop short of the foot and tip over backwards

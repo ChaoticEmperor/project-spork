@@ -108,19 +108,19 @@ export class Posture {
     const w = RUN.armSoft, go = -thigh.w.dot(b.left);
     if (A.x === undefined || Math.abs(swing - A.x) > 1) { A.x = swing; A.v = 0; }
     const acc = clamp(w * w * (swing - A.x) + 2 * w * (go - A.v), -200, 200); A.v += acc * b.dt; A.x += A.v * b.dt;
-    const pitch = S.back - S.arm * A.x;
+    const pitch = S.back - S.arm * lerp(swing, A.x, S.run);                    // (walking, the arms are loose and simply follow)
     // the elbow bends more as the hand comes up in front. A runner's opens a little again behind him
     const fore = pitch < 0 ? 0.6 : 0, more = lerp(fore, RUN.armBend, S.run), bend = -lerp(fore * pitch, RUN.armBend * (pitch - S.back), S.run);
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
     const { rest } = b, r = rest.k, a = STAND.arms, front = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], front), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
     this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(S.out, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(S.elbow + bend, mixed(a.elbow) + drift, r), undefined, undefined, S.turn * (1 - wobble));
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
-    const rate = -S.arm * (A.v + acc / 20) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
+    const rate = -S.arm * lerp(clamp(go, -14, 14), A.v + acc / 20, S.run) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);
     // a runner keeps his elbows tight: soft ones were pulled open by the jerk of the first steps
     const f = T[A.fore.i]; f.rate = more * rate; f.kp = lerp(f.kp, RUN.elbowKp, S.run); f.kd = lerp(f.kd, 2 * Math.sqrt(RUN.elbowKp), S.run);
     // the elbow has a little damping of its own. Let it damp towards the speed the elbow should have, or it brakes every bend and the arm trails half open
-    b.rig.moveTone(A.fore, f.rate, 1);
+    b.rig.moveTone(A.fore, f.rate * S.run, 1);
   }
 
   // Point a hand at a world position (vaulting, bracing, supporting the gun)
