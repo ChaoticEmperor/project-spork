@@ -134,7 +134,8 @@ export const RUN = {
   table: [
     { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.45, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, half: 0.477, learn: 0.03, strike: -0.05 },
     { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.36, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, half: 0.5, learn: 0.025, strike: -0.03 },
-    { v: 5.6, step: 0.33, duty: 0.28, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.38, arm: 0.9, elbow: 1.6, out: 0.6, half: 0.55, learn: 0.013, strike: 0.1 },
+    { v: 4.9, step: 0.33, duty: 0.29, lift: 0.345, fold: 0.345, h: 0.964, lean: 0.395, arm: 0.9, elbow: 1.58, out: 0.52, half: 0.535, learn: 0.017, strike: 0.06 },
+    { v: 5.8, step: 0.32, duty: 0.24, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.3, arm: 0.9, elbow: 1.6, out: 0.6, half: 0.55, learn: 0.02, strike: 0.1 },
   ],
   sink: 0.11, reachLeg: 0.87, sideFar: 4.982,      // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
