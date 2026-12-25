@@ -187,6 +187,7 @@ export class Character {
     } else {
       // let go just as a foot comes down? That step is still a running step: land it first, then brake (at most 0.06 s later). Changing the plan under a landing foot made him trip
       if (this.gait.running && wish < RUN.stopBelow && !wasBraking && !input.crouch && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2) wish = this.speed;
+      if (this.gait.finishing()) wish = 0;                                  // still stopping: this foot lands first
       this.wish = wish;
       // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
       const free = this.gait.running ? 0 : clamp((WALK.stepOff[1] - v) / 0.4, 0, 1) * smooth((abs(e) - WALK.stepOff[2]) / 0.6);

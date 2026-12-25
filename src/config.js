@@ -114,7 +114,7 @@ export const WALK = {
   // coming to a stop: one firm step out in front, one to close up, and he stands
   stopAcc: 12, stopFront: 0.145,               // how fast the asked speed drops (m/s²), and how far forward under the sole the pressure may go (up on the toes, m)
   stopFirm: 0.05, stopWide: [0.07, 0.18],      // the braking foot lands this much further ahead than it has to (m); least step width of that foot and of the last one (m)
-  stopHurry: 1.3, stopDip: 0.07,               // how much quicker those feet come down, and how much lower the hips go, so that the leg reaches out (m)
+  stopHurry: [1, 1.3], stopDip: [0.04, 0.07],            // how much quicker those feet come down, and how much lower the hips go (both: out of a walk, out of a run), so that the leg reaches out (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
   commit: 0.8, leash: 0.12,                    // …after this share of the swing he no longer picks a spot behind another edge; and the plan never runs further ahead of the real foot than this (m)
   lightly: 0.05,                               // rough ground: a foot this much overdue (s) has landed as soon as it touches, with or without weight on it
@@ -129,6 +129,9 @@ export const WALK = {
   learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  stopOut: 0.09,                               // …and that last foot lands at least this far outside the spot he is falling to (m)
+  stopKeep: 0.2,                               // the stick comes back while he stops: a foot further through its swing than this share lands first
+  landSlow: 4.5,                               // a foot that touches the floor faster than this (m/s) only brushes it, it has not landed. (Walking, the heel lands at about 3)
   chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
