@@ -147,7 +147,8 @@ export class Character {
     const { input, dt } = this; if (this.mode !== 'stand') this.gait.soon = false;
     this.aim = input.aim;
     // letting himself drop takes both feet and all his weight: told to come up again half-way, he first arrives and then comes up
-    this.low = input.crouch || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
+    this.ducks = input.crouch && !this.gait.committed;                    // half-way through a hard braking step or stop? That comes first (0.2 s or so)
+    this.low = this.ducks || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
     // still on the way out of a walk or a run? Then he only ducks, and goes all the way down once he stands: folded up deep he has no legs left to stop with
     const duck = this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
     this.crouch += clamp((this.low && !this.gait.soon ? duck : this.gait.soon ? min(this.crouch, CROUCH.duck) : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
@@ -205,7 +206,7 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       // let go just as a foot comes down? That step is still a running step: land it first, then brake (at most 0.06 s later). Changing the plan under a landing foot made him trip
-      if (this.gait.running && wish < RUN.stopBelow && !wasBraking && !input.crouch && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2) wish = this.speed;
+      if (this.gait.running && wish < RUN.stopBelow && !wasBraking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2) wish = this.speed;
       if (this.gait.finishing()) wish = 0;                                  // still stopping: this foot lands first
       this.wish = wish;
       // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
@@ -214,7 +215,7 @@ export class Character {
       wish *= max(clamp(1.25 - abs(e) * 0.75, this.gait.running && abs(e) < RUN.bendTill ? min(1, RUN.bendPace / max(wish, 0.1)) : 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
       wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
-      this.braking = this.gait.running && this.wish < RUN.stopBelow && !input.crouch && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
+      this.braking = this.gait.running && this.wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
       const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : this.wish < 0.05 && !this.gait.running && !this.gait.soft ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2;
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
@@ -230,12 +231,12 @@ export class Character {
     const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
     if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
     this.asked.add(v2.copy(goal).sub(this.vGoal));
-    const early = wish < RUN.stopBelow && !this.braking && !this.input.crouch && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
+    const early = wish < RUN.stopBelow && !this.braking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
     if (early) { goal.copy(this.vDes); wish = this.speed; }                                                               // a foot is just coming down: finish this step, then brake
     const d = v2.copy(goal).sub(this.vDes), far = d.length();
     this.wish = wish;
     const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
-    const stop = wish < RUN.stopBelow && !this.input.crouch && this.crouch < 0.3, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
+    const stop = wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
     const most = min((along < 0 ? (stop || back ? RUN.stopAcc : lerp(RUN.slowAcc, RUN.cutSlow, smooth(off / 0.8))) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
     this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));

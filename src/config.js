@@ -114,7 +114,7 @@ export const WALK = {
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
   // quicker (to walk, to run), and let the asked speed rise this fast (m/s²)
   goBack: -0.045, goHurry: [1.1, 1.3], goAcc: 12,
-  goPush: 5, goLean: [0.1, 0.25],              // …push forward this hard while the first leg swings (m/s²), and lean forward by this much more, for a walk and for a run (rad)
+  goPush: 5, goLean: [0.1, 0.25], goFor: 0.8,  // …push forward this hard while the first leg swings (m/s²), and lean forward by this much more, for a walk and for a run (rad), for so long (s)
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   // coming to a stop: one firm step out in front, one to close up, and he stands
@@ -154,6 +154,7 @@ export const WALK = {
   // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once. It counts as landed only when its time is up
   foldCaught: 0.35,
   landSlow: 4.5,                               // a foot that touches the floor faster than this (m/s) only brushes it, it has not landed. (Walking, the heel lands at about 3)
+  landTurn: 0.5,                               // …both only while the way he wants to go is no further round than this (rad). In a tight circle a foot comes round fast and toes first, and that is a landing
   // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
   // foldMost: with low hips the knee folds further, so that the foot clears the floor, but never further than this (m)
   foldMost: 0.45, foldLeast: 0.72, foldFade: 0.15, foldPace: 0.6, foldTurn: 0.4,
@@ -303,6 +304,7 @@ export const HALT = {
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
   bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
+  commit: 0.6,                                 // crouch pressed while a braking foot is further through its swing than this (share)? It lands first
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)

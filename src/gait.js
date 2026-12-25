@@ -45,8 +45,8 @@ export class Gait {
     this.brisk = 1;                     // running: 1 = short quick steps (a turn, a shove, the first steps), 0 = long bouncing ones
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
-    this.ending = this.went = this.going = this.first = this.ran = this.firm = this.soft = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
-                                        // (went = he was on his way somewhere, going = the first steps out of a stand, first = the very first, ran = he comes out of a run, firm = running: he brakes to a stop)
+    this.ending = this.went = this.first = this.ran = this.firm = this.soft = false; this.dip = this.settle = this.ended = this.going = 0;                // walking: he wants to stand but still rolls on
+                                        // (went = he was on his way somewhere, going = seconds left of setting off, first = the very first, ran = he comes out of a run, firm = running: he brakes to a stop)
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
     this.halt = 0; this.brakes = 0;     // running: how hard he is braking right now (m/s²), and how many feet have come down since he began
     this.side = this.out = this.slide = this.coming = this.comes = this.recent = 0;        // running: how hard he is being pushed to the left right now (m/s²), and how far out to the right the foot lands for it (m)
@@ -139,7 +139,7 @@ export class Gait {
     if (b.wish > 0.3) this.went = true; else if (b.mode === 'stand') this.went = false;
     this.ending = this.went && !this.soft && !this.running && !this.leap && b.wish < 0.05 && b.vDes.lengthSq() < b.balance.vel.lengthSq() && b.balance.vel.dot(b.fwd) > 0.25 && !(b.rough > 0) && c < 0.05 && !(b.alert > 0);   // wants to stand, but still rolls on (shoved out of a stand he has not gone anywhere: there he only catches himself)
     if (this.running) this.ran = true; else if (b.mode === 'stand' || b.wish > 0.3 && b.balance.vel.lengthSq() < 2) this.ran = false;
-    if (this.running || !(this.eager > 0)) this.going = this.first = false;
+    if (this.running || !(this.eager > 0)) { this.going = 0; this.first = false; } else this.going = max(0, this.going - dt);
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.rest.busy || b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
     const settled = b.low && b.mode !== 'jump' && b.speed < 0.15 && b.wish < 0.05 && off < CROUCH.turn && calmly;
@@ -170,7 +170,7 @@ export class Gait {
     if (!this.running && this.low > 0) { now.h = min(now.h, tall - this.low); this.low -= (b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop. (A crouch wants him low too: take the lower of the two, never both together, or he drops through his knees)
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip[this.ran ? 1 : 0] * this.dip;   // hips lower, or the leg does not reach that far out in front
-    if (this.going) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager;        // off he goes: lean into it at once
+    if (this.going > 0) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager * min(1, this.going * 4);        // off he goes: lean into it at once, but only for the first moment. Walking in a tight circle he always wants more speed than he has, and leaned like that for ever he got lost in his own feet
     const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); W.Myaw = G.yaw;
     const side = this.running ? 0 : abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? 1 : G.narrow), side * now.step + 0.12 * min(1, side * 5));
@@ -224,7 +224,7 @@ export class Gait {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
     if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.input.crouch || b.crouch > 0 || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.soft = b.ducks || b.crouch > 0 || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -235,7 +235,7 @@ export class Gait {
     const want = this.leap || this.flying ? 0 : clamp(G.stopGain * (go - b.vDes.dot(b.fwd) - G.stopFrom), 0, most);
     this.halt += clamp(want - this.halt, -G.pushRate * dt, (stops ? G.stopRate : G.pushRate) * dt);
     if (!(this.halt > 0)) { this.brakes = 0; this.firm = false; return; }
-    this.firm = b.braking ? stops : this.firm && !(most > 0);                    // a real stop, or just braking to turn back or for a bend?
+    this.firm = b.braking ? stops : this.firm && !(most > 0) && !this.soft;                    // a real stop, or just braking to turn back or for a bend?
     this.back = -this.halt / g * b.balance.com.y;
     now.h -= G.stopSink * this.halt; now.lean -= (this.firm ? G.stopLean : G.bendLean) * this.halt;
     const stand = this.nominal * this.quick, fly = now.step - this.nominal, fast = clamp(go - 3.5, 0, 1);      // (out of a sprint the legs swing further and need more time)
@@ -338,7 +338,7 @@ export class Gait {
     const O = legs[1 - i], gap = v3.copy(O.ankle).sub(legs[i].ankle).dot(b.fwd);
     this.setOff = !urgent && this.eager > 0 && gap > 0.08 ? legs[i] : null; if (this.setOff) this.hold = STAND.push;
     this.running = false; this.pick();
-    this.fresh = !urgent; this.first = this.going = this.eager > 0 && !urgent; this.calm *= WALK.goCalm;
+    this.fresh = !urgent; this.first = this.eager > 0 && !urgent; this.going = this.first ? WALK.goFor : 0; this.calm *= WALK.goCalm;
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
@@ -421,7 +421,7 @@ export class Gait {
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
       // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)
-      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < (wrapped ? 0.7 : WALK.foldCaught) && this.#sweeps(L) < WALK.landSlow) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < (wrapped || this.twist > WALK.landTurn ? 0.7 : WALK.foldCaught) && (this.twist > WALK.landTurn || this.#sweeps(L) < WALK.landSlow)) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
@@ -498,6 +498,9 @@ export class Gait {
     const lag = this.G.wait * steady - (v1.copy(icp).sub(S.ankle).dot(b.fwd) - this.G.copFwd);
     return clamp(1 - lag * 12, 0.08, 1);
   }
+
+  // A braking foot about to land, or both feet already stopping him. Going down into a crouch now would pull that foot back under him, and he drops onto it
+  get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
 
   // The stick comes back while he is still stopping. The foot in the air is on its way to brake him, and the leg is swung for that: change the plan
   // now and it shoots out in front, with nothing under him to push off from. So that foot lands first, then he goes.
