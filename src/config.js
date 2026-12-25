@@ -180,6 +180,9 @@ export const STROLL = {
 };
 
 export const RUN = {
+  // step = time from one landing to the next (s), duty = share of two steps that a foot stands. quick, quickDuty, quickH = the same and the hip height for quick steps.
+  // rise = how much higher than he lands he leaves the ground (m), landWith = how fast the foot comes down, times the speed of his fall, soonest = shortest time the path of the foot plans ahead (s),
+  // leaveAt = how far behind the body a foot can still push (m), spin, spinFrom = spinHold and spinFrom of a long step
   table: [
     { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, quickH: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
     { v: 3.4, step: 0.45, duty: 0.24, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.91, quickH: 0.965, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
@@ -187,7 +190,17 @@ export const RUN = {
     { v: 5.6, step: 0.45, duty: 0.22, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.87, quickH: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
-  sinkEven: 0.3, riseEven: 0.2, riseMost: 0.08, narrowEven: 0.2, evenOnly: 1, quickLand: 0.7, quickSpin: 6, quickLow: [0.06, 0.05], quickWall: [2, 0.8], landReach: 0.03, noSlack: 0, tipLearn: 0.3, tipMost: 0.4, tipFree: 0, legAhead: 1, leaveSoon: 0.7, pushPeak: 3.4, wave: [0.25, 0.45],
+  // running on evenly, with a long flight (gait.js #bounce, `brisk` = 0). Quick steps (turns, braking, a shove, rough ground) use the older numbers below
+  wave: [0.25, 0.45], pushPeak: 3.4,            // the push of the leg: at its full height from this share of the stance to that one, then fading out. The hardest push he may ask for at the end (times his weight): up on the toes the calf carries no more
+  riseMost: 0.08,                               // landed low? He may come up by this much more within one stance (m)
+  narrowEven: 0.2,                              // the feet land nearly in one line: this share of `width`. The longer the flight, the further a wide step throws him from side to side
+  sinkEven: 0.3, riseEven: 0.2,                 // his hips go down and up more slowly here (m/s), so one crooked landing does not send him into a crouch
+  leaveSoon: 0.7,                               // a stance that would end on a straight leg (`leaveAt` in the table) is cut short, down to this share of its time
+  legAhead: 1,                                  // how much of the speeding up and slowing down of the swing the leg muscles are told (0..1), so the foot follows its path instead of stamping on the floor
+  tipLearn: 0.3, tipMost: 0.4,                  // the swinging legs pitch the chest forward in the air. He learns by how much: share per step, and the most (rad)
+  quickLow: [0.06, 0.05], quickWall: [2, 0.8],  // landed this much lower than planned (m, fully after so much more), or a wall to vault within this many metres (plus so much per m/s): quick steps
+  quickLand: 0.7, quickSpin: 6,                 // `land` and `spinMost` for quick steps
+  landReach: 0.03,                              // a turn or stop ordered during the push of a long step: he lands about this much lower than he left (m)
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   landLower: 0.12, landFast: 3.8,               // left the ground lower than planned, a sprinter counts on landing at most this much lower (m). Only above this speed (m/s): slower he has time to come up again, and has to, or he meets the next wall too low

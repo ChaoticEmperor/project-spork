@@ -517,7 +517,7 @@ export class Gait {
       if (this.leap.late || v2.copy(L.ankle).sub(b.balance.com).dot(b.fwd) > LEAP.ahead * b.balance.vel.dot(b.fwd)) this.leap.armed = false; else this.leap.late = true;
     }
     // Running on evenly, the legs that swing through in the air pitch the chest forward by as much every time. He learns by how much, and takes off with that much spin the other way
-    if (this.running) { const over = asin(v2.set(0, 1, 0).applyQuaternion(b.chest.q).dot(b.fwd)) - this.now.lean; this.tips = this.even && this.brisk < 0.5 ? clamp(this.tips + G.tipLearn * (over - G.tipFree), 0, G.tipMost) : this.tips * 0.5; } else this.tips = 0;
+    if (this.running) { const over = asin(v2.set(0, 1, 0).applyQuaternion(b.chest.q).dot(b.fwd)) - this.now.lean; this.tips = this.even && this.brisk < 0.5 ? clamp(this.tips + G.tipLearn * over, 0, G.tipMost) : this.tips * 0.5; } else this.tips = 0;
     if (this.running) this.#timePush(L); else { this.quick = 1; this.short = 0; }
     b.onStep?.(L);
     // once per step: learn the steady speed error (in body axes, so it turns with us)
@@ -792,7 +792,7 @@ export class Gait {
     let [aPlan, vPlan, yPlan] = wave(v0, vEnd), keep = 1, rest = 0; yPlan += y0;
     // Running straight on, the push is planned from how he really came down to where a long leg can throw him: `rise` higher than he lands.
     // The old plan wanted him back at landing height when he left. So just as leg and calf stretched, it pulled him down again, the push died away with the knee still bent, and a third of the flight was gone
-    const even = leap || !L.vy0 || b.rough > 0 ? 0 : (1 - G.evenOnly * smooth((this.brisk - 0.3) / 0.4)) * (1 - min(1, max(this.halt, abs(this.side) - 0.3, 0))), rise = now.rise * (1 - this.brisk);
+    const even = leap || !L.vy0 || b.rough > 0 ? 0 : (1 - smooth((this.brisk - 0.3) / 0.4)) * (1 - min(1, max(this.halt, abs(this.side) - 0.3, 0))), rise = now.rise * (1 - this.brisk);
     if (even > 0) {
       // (how high above his landing height will he leave? Leaving high he needs less speed for the same time in the air. Without this one step flew long, the next one short, and he limped)
       const high = lerp(rise, clamp(b.pelvisY + max(0, vel.y) * (1 - u) * Tst - now.h, -0.06, 0.1), smooth((u - 0.4) / 0.2));
@@ -808,9 +808,7 @@ export class Gait {
     // How long he flies depends on the whole body, not on the hips. The hips rise first and the legs still hang behind them: judged by the hips he was
     // always "fast enough", stopped pushing and glided along with hardly any bounce
     const up = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * (1 - this.brisk) * smooth(u * 1.5));
-    const lag = G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : keep) + G.heightKd * (vPlan - up);
-    // (the knock of the landing takes part of his fall away at once. That is no mistake to undo: asked to fall on, he let the leg go slack for the first fifth of the step)
-    acc.y = clamp(aPlan + (lag < 0 ? lag * (1 - even * G.noSlack * (1 - smooth((u - 0.3) / 0.2))) : lag), -g * 0.9, leap ? 45 : 32);
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : keep) + G.heightKd * (vPlan - up), -g * 0.9, leap ? 45 : 32);
     if (this.after > 0) acc.y = lerp(acc.y, rest, this.after);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
