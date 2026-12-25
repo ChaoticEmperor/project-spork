@@ -37,6 +37,7 @@ export class Gait {
     this.gain = WALK.gain0;             // …and learned "ask for this much more speed than you want"
     this.sum = new Vector3(); this.count = 0;
     this.vCmd = new Vector3(); this.pace = 0;
+    this.leftAt = 0;                    // height of the hips when a foot last left the ground (m)
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
     this.brisk = 1;                     // running: 1 = short quick steps (a turn, a shove, the first steps), 0 = long bouncing ones
@@ -341,7 +342,9 @@ export class Gait {
     else if (flight) {
       // In the air the clock follows the fall: it reaches the landing exactly when the body does.
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
-      const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h + this.short * min(1, this.boost), vy = b.pelvis.v.y;
+      // Left the ground lower than planned? Then he also lands lower: he never gets up there. Told "you should be down already", the leg shot forward, stopped in the air and stood under him instead of ahead of him
+      const floor = A.aimed ? A.target.y - A.landY : b.groundY, low = this.flying || this.leap ? now.h : min(now.h, max(this.leftAt - floor, now.h - RUN.landLower));
+      const drop = b.pelvis.p.y - floor - low + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
       this.landIn = max(0.015, this.halt > 0 || abs(this.side) > this.G.sideFrom ? min(land, this.landIn - dt) : land);        // (braking, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
@@ -352,8 +355,8 @@ export class Gait {
       if (L.state !== 'swing') {
         const O = legs[1 - L.i];
         if (L.state === 'stance' && !this.running && ph >= 0.5 && O.state === 'stance' && !(this.hold > 0)) this.#heelOff(L);
-        // Running, he touched down but the foot is off the floor again at once? It only brushed it. Take the landing back: the foot goes on reaching for the floor, or he waits for the push of a leg that hangs in the air
-        if (this.running && L.state === 'stance' && L.air > RUN.brushed && ph < now.duty * 0.5 && O.state === 'swing' && !this.leap && !(b.rough > 0)) {
+        // Running, he touched down but the foot is off the floor again at once? It only brushed it. (Skipping a finger's breadth is fine, that foot is back at once.) Take the landing back: the foot goes on reaching for the floor, or he waits for the push of a leg that hangs in the air
+        if (this.running && L.state === 'stance' && L.air > RUN.brushed[0] && L.ankle.y - L.floorY - ANKLE_H > RUN.brushed[1] && ph < now.duty * 0.5 && O.state === 'swing' && !this.leap && !(b.rough > 0)) {
           L.state = 'swing'; L.phase = 1 - 1e-4; L.s = L.was = 1; L.late = dt; this.phase = frac(L.phase + (L.i ? 0.5 : 0)); O.phase = frac(this.phase + (O.i ? 0.5 : 0));
           L.path.p.copy(L.ankle); L.path.v.copy(L.foot.v); L.path.a.set(0, 0, 0); continue;
         }
@@ -478,6 +481,7 @@ export class Gait {
     }
     L.push = this.boost;
     L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.out = L.lead = L.scuff = L.caught = 0; L.fold = null; L.plain = this.running; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
+    this.leftAt = this.b.pelvis.p.y;                                      // …and how high the hips were
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
