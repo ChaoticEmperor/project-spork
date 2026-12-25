@@ -177,7 +177,7 @@ export class Gait {
     const ask = (b.wishIn(wait + now.step, v1).dot(b.left) - this.slide) / now.step;
     // just pushed hard the other way? The feet are still on the wrong side for this. Go easy, or the leg that whips across spins him round
     this.recent += (this.side - this.recent) * dt / G.flipFor;
-    const flip = clamp(-sign(ask) * this.recent / G.flipFrom, 0, 1), most = lerp(b.braking ? G.cornerBack : G.cornerMost, G.cornerLong, smooth(max(b.strain, flip)));
+    const flip = clamp(-sign(ask) * this.recent / G.flipFrom, 0, 1), most = lerp(b.braking ? G.cornerBack : lerp(G.cornerMost, G.cornerFast, clamp(vel.length() - 4, 0, 1)), G.cornerLong, smooth(max(b.strain, flip)));
     // (running straight he sways a little from foot to foot. That is no mistake, and correcting it costs speed)
     const want = this.leap || this.flying ? 0 : clamp(ask * smooth(abs(ask) / G.sway), -most, most);
     this.side += clamp(want - this.side, -G.cornerRate * dt, G.cornerRate * dt);

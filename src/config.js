@@ -180,7 +180,8 @@ export const RUN = {
   brakeFrom: 0.3, turnSlow: 2.4,                // new way more than about 107° off (cosine): brake hard. All but stopped he turns at turnSlow ÷ speed
   swingFrom: 3.2, swingSlide: 0.9,              // …slower than this (m/s) he already turns round while the feet still brake, unless he slides sideways faster than swingSlide (m/s)
   // …and the feet (gait.js #corner): how far out to the side the next foot must land to push him round
-  cornerMost: 5.5, cornerLong: 2.75, cornerBack: 4, // hardest push to the side he plans for (m/s²): fresh, after a while of hard turning, and while braking to go back
+  cornerMost: 5.5, cornerFast: 3.8,             // hardest push to the side he plans for (m/s²): at a run, and from 5 m/s on, where a foot stands too briefly to catch a body that leans further
+  cornerLong: 2.75, cornerBack: 4,              // …after a while of hard turning, and while braking to go back
   cornerPlant: 0.8, cornerRate: 100,            // share of the outward step that this needs on paper (at a sprint the push turns out stronger than planned); how fast the plan may change (m/s³)
   flipFor: 0.8, flipFrom: 1.5,                  // just pushed the other way? Remembered this long (s); from this much on (m/s²) only cornerLong is asked for
   sway: 2.5,                                    // pushes smaller than this (m/s²) are asked for softly: running straight he sways from foot to foot, and fighting that costs speed

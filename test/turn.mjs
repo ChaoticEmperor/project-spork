@@ -7,7 +7,7 @@ const {makeSim,run,fallen,Vector3}=await import('./harness.mjs');const C=await i
 for(const [k,v] of Object.entries(JSON.parse(js))){const p=k.split('.');let o=C;while(p.length>1)o=o[p.shift()];o[p[0]]=v;}
 const D=57.2958,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),yaw=q=>{const l=new Vector3(1,0,0).applyQuaternion(q);return Math.atan2(-l.z,l.x)};
 const go=(i,v,h)=>{i.heading=h;i.move.set(Math.sin(h)*v,0,Math.cos(h)*v)};
-const cases={r45:[3.3,45],r63:[3.3,63],r90:[3.3,90],r135:[3.3,135],r180:[3.3,178],s45:[4.8,45],s63:[4.8,63],s90:[4.8,90],s180:[4.8,178],t90:[0,90],t180:[0,178],g90:[0,90,3.3],g180:[0,178,3.3],w90:[0,90,1.35],w180:[0,178,1.35]};
+const cases={r45:[3.3,45],r63:[3.3,63],r90:[3.3,90],r135:[3.3,135],r180:[3.3,178],s45:[4.8,45],s63:[4.8,63],s90:[4.8,90],s180:[4.8,178],s30:[4.8,30],s135:[4.8,135],t90:[0,90],t180:[0,178],g90:[0,90,3.3],g180:[0,178,3.3],w90:[0,90,1.35],w180:[0,178,1.35]};
 const med=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a.length?a[a.length>>1]:NaN};
 for(const n of (which?which.split(','):Object.keys(cases))){const [v,deg,g]=cases[n],R=[];let fell=0;
  for(let k=0;k<N;k++){const s=makeSim(),b=s.brain,sg=k%2?-1:1,A=deg/D*sg,P=b.rig.byName;const t0=v?3.6+(v>4?1.6:0)+k*.041:1+k*.03;let v0=0,t=0;run(s,t0,{onTick:(t)=>go(b.input,t<1.4?Math.min(v,3.3):v,0)});

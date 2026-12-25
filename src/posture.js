@@ -32,9 +32,9 @@ export class Posture {
     const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
     this.breath += b.dt * 1.6;
 
-    // the shoulders turn towards the new way before the hips do
+    // the shoulders turn towards the new way before the hips do (on stairs and ramps he keeps them square)
     const M = b.input.move, off = b.aim || b.input.strafe || over.yaw !== undefined || b.skills.vault.pending ? 0 : wrap((M.lengthSq() > 0.01 ? atan2(M.x, M.z) : b.input.heading) - b.heading);
-    const early = (clamp(off * LOOK.chest, -LOOK.chestMost, LOOK.chestMost) - this.ahead) * LOOK.chestSpeed; this.ahead += early * b.dt;
+    const early = (clamp((b.rough > 0 ? 0 : off) * LOOK.chest, -LOOK.chestMost, LOOK.chestMost) - this.ahead) * LOOK.chestSpeed; this.ahead += early * b.dt;
 
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
