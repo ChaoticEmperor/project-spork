@@ -514,7 +514,7 @@ export class Gait {
     }
     acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z));
     // …and brake just hard enough. Up on the toes of the front foot he brakes harder, but on one foot he falls sideways
-    if (this.settle > 0) { const v = vel.dot(b.fwd), over = -(balance.omega * max(0, v) + STAND.brake) - acc.dot(b.fwd); if (over > 0) acc.addScaledVector(b.fwd, over); }
+    if (this.settle > 0) { const v = vel.dot(b.fwd), over = -(balance.omega * max(0, v) + STAND.brake + 2 * clamp(1 - v / 0.4, 0, 1)) - acc.dot(b.fwd); if (over > 0) acc.addScaledVector(b.fwd, over); }
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
     let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (L !== step && d > 0.015 && d < 0.25) low = max(low, d); }
