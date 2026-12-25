@@ -18,6 +18,7 @@ export class Pivot {
     this.dir = 1;                                  // +1 = to the left
     this.N = this.S = null;                        // the foot that steps next, and the one that carries him
     this.time = this.wait = this.steps = 0;        // since the order, since both feet are down (s), and steps so far
+    this.step = T.step;                            // how long this step takes (s): a foot that has far to turn gets more time
     this.last = this.off = false;                       // this step ends the turn; both feet have turned and the one behind pushes him off
     this.spot = new Vector3(); this.yaw = 0;       // where that foot goes, and which way it will point
     this.press = new Vector3(); this.end = new Vector3();
@@ -53,7 +54,7 @@ export class Pivot {
   #fits(L) { const o = this.#out(L); return o > -T.inward && o < T.outward; }
 
   // Where does the stepping foot go? Seen from the standing foot, for the way the hips will face when it lands
-  #plan(tr = T.step) {
+  #plan(tr = this.step) {
     const { b, N, S } = this, own = yawOf(S.foot.q), far = this.left + wrap(b.heading - own);                                                    // the new way, seen from the standing foot
     const reach = clamp(far, -T.feet, T.feet), other = this.#fits(S);                // …is the standing foot fine where it is? Then this is the last step
     this.last = this.go ? abs(far) < T.goReach : other && abs(far - reach) < 0.15;
@@ -72,7 +73,7 @@ export class Pivot {
   tick() {
     const { b, N, S } = this, { icp, omega } = b.balance; this.time += b.dt;
     if (N.state === 'swing') {
-      const t = max(0.06, (1 - N.s) * T.step), e = exp(omega * t); this.#plan(t);
+      const t = max(0.06, (1 - N.s) * this.step), e = exp(omega * t); this.#plan(t);
       const far = v2.copy(this.end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e)).sub(S.ankle), yaw = yawOf(S.foot.q), f = far.x * sin(yaw) + far.z * cos(yaw), l = far.x * cos(yaw) - far.z * sin(yaw);
       const F = clamp(f, -T.heel, T.toe), W = clamp(l, -T.side, T.side);
       this.press.set(S.ankle.x + sin(yaw) * F + cos(yaw) * W, 0, S.ankle.z + cos(yaw) * F - sin(yaw) * W);
@@ -81,11 +82,11 @@ export class Pivot {
       if (n > 1e-4) this.spot.addScaledVector(off, min(1, T.follow / n));
       return this.press;
     }
-    this.wait += b.dt; this.#plan();
+    this.wait += b.dt; this.step = T.step + (this.go ? 0 : T.turnTime) * max(0, abs(wrap(this.yaw - yawOf(N.foot.q))) - T.turnFree); this.#plan();
     // Both feet down: throw the weight towards the standing foot, just so far that he falls back onto the next foothold while the other foot travels
     if (this.off && !this.go) this.off = false;                                                 // changed his mind
     if (this.off) return this.#pushOff();
-    const from = v1.copy(this.end).sub(S.ankle).multiplyScalar(exp(-omega * T.step)).add(S.ankle), e = exp(omega * T.shift);
+    const from = v1.copy(this.end).sub(S.ankle).multiplyScalar(exp(-omega * this.step)).add(S.ankle), e = exp(omega * T.shift);
     this.aim = this.aim ?? new Vector3(); this.aim.copy(from);
     this.press.copy(from).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
     // …somewhere between the two soles
@@ -111,6 +112,9 @@ export class Pivot {
     const { N, S, b } = this, d = v1.copy(N.ankle).sub(S.ankle).setY(0).normalize(), far = v2.copy(b.balance.icp).sub(this.aim).dot(d);
     return this.time > T.early && (far < T.lift || this.wait > 0.7);
   }
+
+  // Down early in a wide turn, and still far from pointing where it should? Then it goes on turning while it settles
+  turning(L) { return this.step > T.step + 0.02 && abs(wrap(this.yaw - yawOf(L.foot.q))) > 0.2; }
 
   // The foot is down. What next?
   landed(L) {

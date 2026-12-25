@@ -17,6 +17,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
+- `node test/ways.mjs [back,left,right,sneak|all] <runs> <first seed> '{"BACK.strike":0.15}'` walking backwards, sideways and in a crouch: drift, step width, how far hips and chest turn, falls
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -80,6 +81,13 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
+- Backwards the TOES land first and the heel sinks after them (`BACK` in `src/config.js`, `ways.js`). With the ankle still up the knee is bent as the foot takes the weight. On a straight leg every step was a jolt of 0.25 m/s, and he staggered.
+- Going back, toes on the floor in the second half of the swing ARE the landing. Taken for "caught", the foot was pulled up again, he floated on for 0.15 s and came down far too fast.
+- The ankle's own damping drags a swinging foot along with the shin (about 13° at the back of the swing). `freeAnkle` in `ways.js` lets it damp towards standing still in the world. Walking ahead still has this fault.
+- Before the first step sideways or backwards the weight has to be over the foot that stays, and the foot that goes is the one that carries less.
+- Both feet down, one ahead of the other: "push forward" and "push sideways" are one and the same choice, the point on the line between the soles. Sideways has to win while he walks, for the legs do not cross.
+- A sneaking man's hip height must not follow his momentary speed: it went up and down with every sway to the side and pumped him up (`fastH`).
+- Do not learn drift from the steps that set him off. His weight goes to one side on purpose there.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
