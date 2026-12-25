@@ -39,7 +39,7 @@ export class Posture {
     // the relaxed lean belongs to walking FORWARD on good ground. Backwards or sideways he stays upright, on stairs and broken ground he straightens up
     this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
     const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
-    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running ? G.leanBack : 0.03) * push + (moving ? 0 : 0.008 * sin(this.breath));
+    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running && b.wanted < 0.1 ? lerp(G.leanBack, 0.03, b.crouch) : 0.03) * push + (moving ? 0 : 0.008 * sin(this.breath));
     // (+ = left side up. So leaning INTO a turn to the left is minus)
     let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;

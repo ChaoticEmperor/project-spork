@@ -117,11 +117,13 @@ export const WALK = {
   sinkAcc: 6,                                  // stairs and kerbs: how hard the hips may drop (m/s²). Too gentle and the foot hangs above the next stair while the body runs away
   downNow: 0.02,                               // on a slope a foot this much overdue (s) stops chasing the planned spot and goes straight down
   riseLead: 0.08,                              // the hips follow their wanted height late, so ask this much earlier (s), or the knee stays bent
-  heelUp: 0, heelFrom: 0.1, heelSpan: 0.3,     // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m)
+  heelUp: 0, heelFrom: 0.1, heelSpan: 0.3, heelFull: 0.8,    // the heel rises before the other foot lands: angle (rad), from this far behind the hips, full after this much more (m) and only from this speed on (m/s), a slow walk hardly lifts it
   heelDrive: 1, heelKp: 900, heelKd: 60,       // how firmly the muscles turn the foot over its toes (0..1), with this spring
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
-  learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
-  extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  learn: 0.25, gainMax: 0.2, gain0: 0,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
+  learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
+  extra: 0.4,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  chase: 0.4,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing). It fades by itself as he gets there
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
@@ -144,8 +146,8 @@ export const WALK = {
   armLead: 1,
   twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.22, armOut: 0.17,
   tipHips: 0.04, tipChest: 0.08,               // …and tip from side to side this far (rad), towards the foot that lands
-  bank: -0.8,                                  // how far he leans into a turn (− = inwards), 1 = all that the turn needs
-  leanBack: 0.15,                              // slowing down he leans back this much (rad per m/s too fast)
+  bank: 0,                                     // lean in a turn (see RUN). Upright is safest: leaning inwards he fell over when a fast walk in a circle turned into a run
+  leanBack: 0.15,                              // when the stick is let go he leans back this much (rad per m/s too fast)
   roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
 };
 
@@ -163,10 +165,10 @@ export const STROLL = {
   legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
   toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
   peel: 1.22, peelAt: 0.198, evenPeel: 0,  // heel-off angle (rad), reached when the foot is this far behind the hips (m). evenPeel 0 = the heel gathers speed, so the leg swings through with a running start
-  heelUp: 0.6, heelFrom: 0.0543, heelSpan: 0.325,
+  heelUp: 0.5, heelFrom: 0.0543, heelSpan: 0.325,
   aimReach: 0.33, aimRate: 27.4,             // how far ahead of the hip he aims a foot at most (m), how fast the aim may move (1/s)
   land: 1.15, footAcc: 93.3, clear: 0.0769, swingUp: 0.0132, wait: 0.104,
-  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: 0.05, gainMax: 0.45, fresh: 1, narrow: 0.65,
+  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: 0.2, gainMax: 0.3, fresh: 1, narrow: 0.65,
 };
 
 export const RUN = {
