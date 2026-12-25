@@ -19,7 +19,7 @@ export class Posture {
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
-    this.breath = 0; this.turn = 0; this.nod = 0; this.side = 0; this.peek = 0; this.twist = 0; this.hips = 0.6; this.ahead = 0; this.care = 0;
+    this.breath = 0; this.turn = 0; this.nod = 0; this.side = 0; this.peek = 0; this.twist = 0; this.hips = 0.6; this.ahead = 0; this.care = 0; this.style = {};
   }
 
   // Skills may override parts of the pose for this tick: { lean, hips: share of the lean the hips take, twist: chest turn, roll, arms: fn(arm) → true if handled }
@@ -28,9 +28,10 @@ export class Posture {
     const moving = b.mode === 'walk' ? clamp(b.speed / lerp(1.2, 0.4, b.crouch), 0, 1) : 0;
     const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
     const twist = b.aim ? 0.3 : 1;
-    const yawP = G.twistHips * moving * c, swingC = G.twistChest * (1 - b.crouch), yawC = swingC * moving * c * twist;     // hips and shoulders turn against each other
+    const run = b.gait.running, brisk = b.gait.brisk, hipTurn = run ? now.hips * (1 - brisk) : G.twistHips, swingC = (run ? lerp(now.chest, G.twistChest, brisk) : G.twistChest) * (1 - b.crouch);
+    const yawP = hipTurn * moving * c, yawC = swingC * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = swingC * slope * twist, sneak = CROUCH.swing * b.crouch;
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = swingC * slope * twist, sneak = CROUCH.swing * b.crouch;
     // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
     const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;
@@ -95,9 +96,10 @@ export class Posture {
   }
 
   // Set one arm by shoulder pitch (− = forward/up), sideways spread and elbow bend
-  arm(A, pitch, spread, elbow, kp = 140, kd = 20) {
+  // …and `turn`: the whole arm turned inwards about its own length, so that the forearm points towards the middle
+  arm(A, pitch, spread, elbow, kp = 140, kd = 20, turn = 0) {
     const T = this.b.muscles.targets, t = T[A.upper.i], f = T[A.fore.i], chest = this.n.chest;
-    t.q.copy(chest.q).multiply(q1.setFromAxisAngle(X, pitch)).multiply(q2.setFromAxisAngle(Z, A.side * spread));
+    t.q.copy(chest.q).multiply(q1.setFromAxisAngle(X, pitch)).multiply(q2.setFromAxisAngle(Z, A.side * spread)); if (turn) t.q.multiply(q2.setFromAxisAngle(UP, -A.side * turn));
     t.w.copy(chest.w); t.kp = kp; t.kd = kd; t.cap = 400;
     f.angle = -elbow; f.rate = 0; f.kp = kp; f.kd = kd; f.cap = 500;
   }
@@ -119,16 +121,32 @@ export class Posture {
     const swing = atan2(v1.dot(b.fwd), -v1.y);
     // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
     const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
-    const pitch = -(now.arm * 0.75 * swing) + lerp(G.armBack, CROUCH.armFwd, b.crouch);
+    // How he carries his arms. A walk and a run are two styles: change over within a few steps, or the arms fling out at the first running step
+    const S = this.style, first = !S.arm, k = first ? 1 : 0.5 * b.dt / 0.15, run = b.gait.running, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
+    to('arm', now.arm * 0.75); to('back', run ? now.back : lerp(G.armBack, CROUCH.armFwd, b.crouch)); to('out', run ? now.out : lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
+    // The arm follows the thigh through a soft copy of its swing (x, v, a). Told where to be, how fast AND how hard to speed up, it really gets there.
+    // Without the last part it flew on past the mark, most of all at the first running steps: the upper arm level behind him
+    // Both thighs far up in front, as when he brakes low? That is no swing: only what one has more than the other counts, or both fists fly up to his face
+    const w = RUN.armSoft, O = b.gait.legs[A.side > 0 ? 0 : 1].thigh; v2.set(0, -1, 0).applyQuaternion(O.q);
+    const both = (swing + atan2(v2.dot(b.fwd), -v2.y)) / 2 - RUN.armBoth, sits = both > 0 ? S.run : 0;
+    const go = -thigh.w.dot(b.left) + sits * (thigh.w.dot(b.left) + O.w.dot(b.left)) / 2, at = swing - sits * both;
+    if (A.x === undefined || Math.abs(at - A.x) > 1) { A.x = at; A.v = 0; }
+    const acc = clamp(w * w * (at - A.x) + 2 * w * (go - A.v), -200, 200); A.v += acc * b.dt; A.x += A.v * b.dt;
+    const pitch = S.back - S.arm * lerp(at, A.x, S.run);                    // (walking, the arms are loose and simply follow)
+    // the elbow bends more as the hand comes up in front. A runner's opens a little again behind him
+    const fore = pitch < 0 ? 0.6 : 0, more = lerp(fore, RUN.armBend, S.run), bend = -lerp(fore * pitch, RUN.armBend * (pitch - S.back), S.run);
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
-    const { rest } = b, r = rest.k, a = STAND.arms, f = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], f), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
-    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(lerp(G.armOut, CROUCH.armOut, b.crouch), mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(now.elbow + max(0, -pitch) * 0.6, mixed(a.elbow) + drift, r));
+    const { rest } = b, r = rest.k, a = STAND.arms, front = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], front), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
+    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(S.out, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(S.elbow + bend, mixed(a.elbow) + drift, r), undefined, undefined, S.turn * (1 - wobble));
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
-    const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
+    const rate = -S.arm * lerp(clamp(go, -14, 14), A.v + acc / 20, S.run) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);
-    if (pitch < 0) T[A.fore.i].rate = 0.6 * rate;
+    // a runner keeps his elbows tight: soft ones were pulled open by the jerk of the first steps
+    const f = T[A.fore.i]; f.rate = more * rate; f.kp = lerp(f.kp, RUN.elbowKp, S.run); f.kd = lerp(f.kd, 2 * Math.sqrt(RUN.elbowKp), S.run);
+    // the elbow has a little damping of its own. Let it damp towards the speed the elbow should have, or it brakes every bend and the arm trails half open
+    b.rig.moveTone(A.fore, f.rate * S.run, 1);
     // a relaxed arm is two pendulums, not a plank: the forearm lags behind and swings on a little after the upper arm has turned back
-    const loose = b.gait.G.armLoose * (1 - wobble) * (1 - b.crouch) * (1 - r), f2 = T[A.fore.i]; f2.kp *= 1 - 0.85 * loose; f2.kd *= 1 - 0.8 * loose;
+    const loose = G.armLoose * (1 - wobble) * (1 - b.crouch) * (1 - r); f.kp *= 1 - 0.85 * loose; f.kd *= 1 - 0.8 * loose;
   }
 
   // Point a hand at a world position (vaulting, bracing, supporting the gun)

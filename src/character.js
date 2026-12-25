@@ -104,7 +104,7 @@ export class Character {
   #watch() {
     const { gait, balance, dt } = this;
     let y = 0, n = 0;
-    for (const L of gait.legs) if (L.state === 'stance' && L.touch) { y += L.ankle.y - SIZE.ANKLE_H; n++; }
+    for (const L of gait.legs) if (L.state === 'stance' && L.touch) { y += gait.running && gait.brisk < 0.5 ? this.#under(L) : L.ankle.y - SIZE.ANKLE_H; n++; }
     if (n) this.groundY += (y / n - this.groundY) * (1 - exp(-dt * 12));
     this.pelvisY = this.pelvis.p.y - this.groundY;
     balance.updateSupport(gait.supportPoints());
@@ -125,6 +125,11 @@ export class Character {
       if (up.y < (this.mode === 'vault' ? 0.05 : cos(FALL.tilt + max(0, this.posture.lean - 0.3) * FALL.leaning)) || this.pelvisY < low || (this.mode === 'walk' && this.pelvis.v.y < -4.5)) this.skills.fall.start();
     }
   }
+
+  // Height of the floor under a runner's foot. His heel comes up while he still pushes: measured from the ankle, the floor seemed to
+  // rise under him in every step, so he took himself for lower than he was and pushed at the wrong moments.
+  // (With quick steps, in a turn or after a shove, the old way is the safer one: he then runs a little higher.)
+  #under(L) { const y = (z) => v1.set(0, -SIZE.ANKLE_H, z).applyQuaternion(L.foot.q).y; return L.ankle.y + min(y(-SIZE.SOLE.heel), y(RUN.toeEdge)); }
 
   // ── steering: turn the player's wish into a speed and heading a body can follow ─
   #steer() {

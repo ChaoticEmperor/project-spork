@@ -61,6 +61,13 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Setting off has its own rules: careful at first (`goCalm`), or the first foot lands behind him. Whatever helps a walk to start must be tried on starts into a run too, that is where it made him fall.
 - Raising the heel needs the foot target with `tip` and `pivot` (`#heelEarly`), as in the run. The ankle spring alone is pressed flat by his weight.
 - Do not learn the walking speed while he is still speeding up. He then asks for far too much and lunges for seconds (`learnWithin`, `chase`).
+- Running, straight on (`RUN.table`: `step`, `duty`) and careful (`quick`, `quickDuty`) are two different runs. The long flying bounce looks right but cannot turn or catch a shove, so `Gait.#brisk` changes to quick steps at once when something is up. New looks for the run belong on the straight side only (`1 - gait.brisk`), and need a check with "sprint, then turn 90°": that is where nearly all of them fell first.
+- A height measured from the ankle lies while the heel is up: the floor seemed to rise in every step and he ran flat (`Character.#under`). And how long he flies depends on the whole body, not the hips (`RUN.bounce`).
+- `RUN` has numbers per speed that `WALK` has not (`out`, `back`, `hold`, …). They stay in `gait.now` after a run: read them only while `gait.running`.
+- Arms: tell the muscles place, speed AND how hard to speed up (`RUN.armSoft`), but only at a run. In a walk the same thing made him fall while turning on the spot (10 of 24).
+- Speed that swings slowly up and down for ever: the learned shift (`learnTrim`) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
+- One leg swinging high and the other low is a limp: a yes/no choice per step (`foldSway`) that a little sway can flip.
+- The look score measures against real people, the comparison page against a stylised clip. They disagree on the run: the clip bends the swinging knee to 150°, people to about 120°. Say which one you follow.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
