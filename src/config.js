@@ -133,7 +133,7 @@ export const WALK = {
   fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.3,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
   armLead: 1,
-  twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.08, armOut: 0.17,
+  twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.16, armOut: 0.17,
   roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
 };
 
