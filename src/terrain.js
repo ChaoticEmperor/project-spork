@@ -57,16 +57,16 @@ export class Terrain {
     const N = here < base - FLOOR.drop ? 14 : 9, row = []; for (let i = -N; i <= N + 4; i++) row.push(H(i * D));
     const at = (i) => row[i + N] ?? -9;
     // nearest spot first. Best is the stair he has already chosen, then one stair up or down, and only then a big step.
-    // But better a big step up than one that stops dead in front of a kerb: the body does not stop with it, and falls over the kerb
+    // But better a big step up or down than one that stops dead at a kerb: the body does not stop with it, and falls over the edge
     for (const pass of L.tread ? [0, ...PASSES] : PASSES) {
-      const up = base + (pass === 3 || pass === 1.5 ? STEP_UP : EASY), low = base - (pass < 2 && pass ? FLOOR.drop : 0.45);
+      const up = base + (pass === 3 || pass === 1.5 ? STEP_UP : EASY), low = base - (pass === 1 || pass === 1.7 ? FLOOR.drop : 0.45);
       for (let n = 0; n < 2 * N; n++) {
         const i = n & 1 ? -(n + 1) / 2 : n / 2, y = at(i);
         if (i > 5 || i < 1 - N || !flat(at, i) || y > up || y < low) continue;
         const higher = y > base + 0.06, lower = y < base - 0.06;
         // Walking on, never look behind the foot: he would step back over the kerb he has just passed. Down a stair he may pull it back a little
         if (i < 0 && i * D < back - (higher ? FLOOR.again : lower && (pass === 0 || y > here + 0.06) ? FLOOR.retreat : 0)) continue;
-        if (pass === 0 ? abs(y - L.tread.y) > 0.03 : pass === 1 && i < -FLOOR.short || pass === 1.5 && (abs(i) > FLOOR.short || y < base + EASY) || pass === 1.7 && i < -FLOOR.back) continue;
+        if (pass === 0 ? abs(y - L.tread.y) > 0.03 : pass === 1 && i < -FLOOR.short || pass === 1.5 && (abs(i) > FLOOR.short || y < base + EASY && y > base - FLOOR.drop) || pass === 1.7 && i < -FLOOR.back) continue;
         if (lower) L.tread = { y };
         return i * D;
       }

@@ -169,7 +169,7 @@ export const RUN = {
 
 // Reading the floor for the next foothold: a drop of more than `drop` (m) is too deep for one step if there is a stair on the way,
 // at most `back` × 6 cm short of the planned spot. Up to `steepest` (rise per metre) a slope is ground to stand on.
-// `short` × 6 cm: a step that has to stop shorter than this is worse than a big step up (a kerb).
+// `short` × 6 cm: a step that has to stop shorter than this is worse than a big step up or down (a kerb).
 // `retreat`: going down, how far (m) a foot may be pulled back again to reach the stair he has chosen. `again`: the same going up (m).
 // `toesOver`: going down, a foot stands if the floor reaches at least this far in front of the ankle (m).
 // `pace`: walking speed over high steps (m/s)
