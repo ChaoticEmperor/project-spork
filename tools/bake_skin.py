@@ -6,7 +6,7 @@
 Run once; the game only loads the result. The model is "base.glb" of Mesh2Motion (github.com/Mesh2Motion/mesh2motion-app,
 static/assets/human/variations), released as CC0. Nothing here is an animation. The script only
   1. moves the model from its T-pose into the standing pose of the physics body (PARTS in src/config.js), joint on joint,
-  2. curls the fingers a little (the physics hand is one piece, so they stay that way),
+  2. curls the fingers into a loose fist (the physics hand is one piece, so they stay that way),
   3. swaps the model's 66 bones for the 14 physics parts, and
   4. packs what is left: position, normal, up to 4 parts per point, and which paint it gets.
 """
@@ -57,7 +57,7 @@ for s, k in (('l', 1), ('r', -1)):
     T['upperarm_' + s] = segment(at['upperarm_' + s], at['lowerarm_' + s], sh, el); T['lowerarm_' + s] = segment(at['lowerarm_' + s], at['hand_' + s], el, wr, .97)
     H = segment(at['hand_' + s], at['middle_01_' + s], wr, wr + np.array([0, -np.linalg.norm(at['middle_01_' + s] - at['hand_' + s]) * HAND, .0]), HAND)
     T['hand_' + s] = H; T['clavicle_' + s] = move([k * (SHOULDER_X - .174) * .75, .012, .02])
-    for f, bend in (('index', .30), ('middle', .38), ('ring', .46), ('pinky', .54), ('thumb', .12)):
+    for f, bend in (('index', .78), ('middle', .88), ('ring', .94), ('pinky', 1.0), ('thumb', .30)):   # a loose fist: right for running, and it closes round the gun
         C = np.eye(4)
         for i in ('01', '02', '03', '04_leaf'):
             b = f'{f}_{i}_{s}'
