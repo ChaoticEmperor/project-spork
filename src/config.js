@@ -160,6 +160,13 @@ export const RUN = {
   pushFly: 0.09, pushSwing: 0.36,               // time in the air per step (s). A leg needs at least this long to swing through (s), or it does not get there
   pushToes: [0.2, 0.7],                         // the toes come up in this part of the swing, sooner than in a steady run: hanging toes caught the floor and threw him on his nose
   pushSink: 0.03,                               // hips lower by this much per m/s² of push (m), so the leg can reach back
+  // braking: the foot lands further ahead and leaves early, hips low, chest back
+  stopBelow: 0.6,                               // …when the player wants less than this (m/s). For a little slower, or a turn, he just coasts: braking hard there made him trip
+  stopAcc: 8, behind: 1.2,                      // the wished speed drops this fast (m/s²), but never further than this below the speed he still has (m/s)
+  stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)
+  stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
+  stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
+  stopSink: 0.02, stopLean: 0.04,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
