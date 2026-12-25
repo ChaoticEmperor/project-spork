@@ -210,6 +210,7 @@ export class Gait {
       i = legs[0].ankle.dot(dir) < legs[1].ankle.dot(dir) ? 0 : 1;
     }
     const urgent = margin < 0 || this.stepOut || ready;                  // (getting down, his weight is off that foot already)
+    this.stepOut = false;                                                // used up. Left on, he would step out again the moment he stands
     this.hold = urgent ? 0 : 0.10;
     this.running = false; this.pick();
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
@@ -237,10 +238,10 @@ export class Gait {
   canStop() {
     const { legs, b } = this;
     // getting down: as soon as the leading foot is out in front and he is between his feet, he has arrived
-    if (this.apart > 0 && legs.every((L) => L.state !== 'swing' && L.touch) && abs(this.uneven()) < 0.2 && b.balance.margin > -0.01) return true;
+    if (this.apart > 0 && legs.every((L) => L.state !== 'swing' && L.touch) && abs(this.uneven()) < CROUCH.near && b.balance.margin > -0.01) return true;
     if (legs[0].state === 'swing' || legs[1].state === 'swing' || this.running || abs(b.headingRate) > 0.5 || this.footTwist() > 0.35) return false;
     const d = v1.copy(legs[0].ankle).sub(legs[1].ankle), lat = d.dot(b.left);
-    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(this.uneven()) < 0.14;
+    return b.balance.margin > 0.03 && lat > 0.13 && lat < 0.40 && abs(this.uneven()) < (b.crouch > 0 ? CROUCH.stopAt : 0.14);   // (changed his mind halfway down? Then he stays on both feet as they are. Lifting the one that carries him throws him backwards)
   }
 
   // ── the clock: lift-off, touch-down and gait changes ────────────────────────
@@ -449,7 +450,7 @@ export class Gait {
     const acc = muscles.wantAcc;
     // Down in a crouch he rests on the front foot and the toes of the other one. The rear heel comes up once his weight has settled over them, and stays up
     const R = legs[this.lead > 0 ? 1 : 0], F = legs[1 - R.i];
-    if (this.apart > 0 && abs(this.uneven()) < 0.2) {
+    if (this.apart > 0 && abs(this.uneven()) < CROUCH.near) {
       const ball = v2.set(0, -ANKLE_H, RUN.toeEdge).applyQuaternion(R.foot.q).add(R.ankle);
       mid.copy(F.ankle).addScaledVector(b.fwd, 0.03).lerp(ball, 1 - CROUCH.over);
       this.down = this.down || hypot(balance.icp.x - mid.x, balance.icp.z - mid.z) < CROUCH.steady;
@@ -459,7 +460,7 @@ export class Gait {
     if (this.waits > 0) mid.copy(F.ankle).addScaledVector(b.fwd, b.wish > 0.05 ? CROUCH.goOver : 0.03).addScaledVector(b.left, -F.side * CROUCH.goIn);
     // About to get down: one foot has to go in front, so lean over the other one first. Once he is falling to that side, the first foot is free to go
     this.stepOut = false;
-    if (this.apart > 0 && abs(this.uneven()) > 0.14) {
+    if (this.apart > 0 && abs(this.uneven()) >= CROUCH.near) {
       const S = legs[this.uneven() > 0 ? 1 : 0], far = v2.copy(S.ankle).sub(mid).dot(b.left);
       mid.addScaledVector(b.left, far).addScaledVector(b.fwd, S.side === this.lead ? 0 : CROUCH.ahead); this.stepOut = v2.copy(balance.icp).sub(S.ankle).dot(b.left) * -S.side < CROUCH.shift;
     }

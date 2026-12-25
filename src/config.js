@@ -236,6 +236,8 @@ export const CROUCH = {
   goFrom: 0.03,                                // from the deep crouch he comes up to this much below `walkH` before he takes a step (m)
   knee: [15, 4], foot: 240, kneeFoot: 1,                   // how firmly the knees are kept pointing forward down there, and the feet kept where they are (N·m/rad, N·m·s/rad)
   glide: 9,                                    // how hard he shifts his weight between the feet down there (m/s²)
+  near: 0.2,                                   // getting down, this far off `apart` is good enough (m). Asking for more made him step out twice and lose his balance
+  stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
   goOver: 0.03,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
   goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
