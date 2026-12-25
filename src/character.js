@@ -173,6 +173,8 @@ export class Character {
     // wants to run back the way he came, from all but standing? Then swing right round, quicker than in an ordinary turn
     this.about = wish > 1.8 && !this.gait.running && abs(e) > (this.about ? 0.4 : RUN.turnFrom);
     const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? CROUCH.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
+    // an action has the legs: he sets off and turns only when he has them back. Half turned and half under way already, his first step would miss
+    if (this.actions.stance) { this.headingRate = this.speed = 0; this.vDes.set(0, 0, 0); this.vGoal.set(0, 0, 0); this.wish = wish; this.braking = false; this.gait.pick(); return; }
     if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying && !this.pivot.on) { this.#cut(goal, wish, e); return; }
     if (this.pivot.on) this.headingRate = this.pivot.rate(this.headingRate);
     else this.headingRate += clamp(clamp(e * (this.gait.running || wish > RUN_FROM ? 4 : 2.5), -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
