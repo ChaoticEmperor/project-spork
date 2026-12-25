@@ -1,7 +1,7 @@
 // Every action (src/actions.js) in every situation: does he fall, does he finish it, how fast and how far does the hand or foot get?
 //   node test/actions.mjs [runs] [actions, comma|all|none] [situations, comma|all]      FROM=1 first seed, ROOT=other copy of the game
 // none = he does nothing: how often does he fall in the same situations without any action?
-// "gave way" is no fault when he is shoved or the stick is pushed: that is what he should do. "never began" = he was busy with something else for 1.5 s.
+// "gave way" is no fault when he is shoved or the stick is pushed: that is what he should do. "never began" = he was busy with something else for 3 s.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const ROOT = resolve(process.env.ROOT ?? new URL('..', import.meta.url).pathname), load = (f) => import(pathToFileURL(ROOT + f));
@@ -33,7 +33,7 @@ for (const name of which === 'all' ? Object.keys(ACTIONS) : which.split(',')) fo
       if (A.on && !A.leaving) for (const L of b.gait.legs) f = Math.max(f, L.foot.v.length()); if (A.ball?.left) out = Math.max(out, A.ball.left.v);
     };
     // he may be in the middle of his easy step: ask again until he starts, as a player would
-    let began = false; for (let i = 0; i < 360 && !began && !down; i++) { if (i % 24 === 0) b.input.act = name; run(s, 1 / 240, { onTick: watch }); began = b.actions.count > 0 || name === 'none'; }
+    let began = false; for (let i = 0; i < 720 && !began && !down; i++) { if (i % 24 === 0) b.input.act = name; run(s, 1 / 240, { onTick: watch }); began = b.actions.count > 0 || name === 'none'; }
     if (!began) { never.push(k); if (down) fell.push(k); s.world.free(); continue; }
     const T = b.time; let more = P.again;
     let calm = 0; for (let i = 0; i < 30 * (P.again ? 2 : 1) && calm < 1.6; i++) { if (b.actions.on || more) calm = 0; else calm += 0.25; run(s, 0.25, { onTick: () => { if (more && !b.actions.on) { more = false; b.input.act = name; } P.after?.(b.time - T, b, R, m); watch(); } }); if (!m.done && place === 'shoved' || place === 'stick pushed' && b.time - T < 4.5) calm = 0; }

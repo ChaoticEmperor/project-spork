@@ -707,7 +707,7 @@ export class Gait {
     twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik); const act = b.actions.stance, deep = act ? 1 : b.crouch;   // (an action moves his weight about: these springs are not in the plan, and stiff ones push him off his balance)
     rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], deep), lerp(6, CROUCH.knee[1], deep));   // (a leg bent this deep turns the hips along with its knee, so hold it loosely)
     // (a deep crouch: the foot helps to keep the knee over it. The hip alone would turn the hips instead)
-    rig.holdWorld(L.foot, q1, act ? lerp(ACT.ankle[0], CROUCH.foot, smooth((L.peel - 0.2) / 0.4)) : L.points === null ? ANKLE.stiffness : CROUCH.foot, act ? ACT.ankle[1] : ANKLE.damping, b.crouch > 0 ? q2.copy(L.shin.q).slerp(q3.copy(L.ik.upper).multiply(q4.setFromAxisAngle(X, L.ik.angle)), L.points === null ? 0 : CROUCH.kneeFoot * b.crouch) : null);            // glue the sole flat with an implicit spring
+    rig.holdWorld(L.foot, q1, act ? lerp(lerp(ANKLE.stiffness, ACT.ankle[0], act.soft), CROUCH.foot, smooth((L.peel - 0.2) / 0.4)) : L.points === null ? ANKLE.stiffness : CROUCH.foot, act ? ACT.ankle[1] : ANKLE.damping, b.crouch > 0 ? q2.copy(L.shin.q).slerp(q3.copy(L.ik.upper).multiply(q4.setFromAxisAngle(X, L.ik.angle)), L.points === null ? 0 : CROUCH.kneeFoot * b.crouch) : null);            // glue the sole flat with an implicit spring
   }
 
   // Deep in a crouch the shin leans so far forward that a flat foot would need more ankle than there is. Lift the heel by what is missing

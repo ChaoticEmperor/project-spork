@@ -47,7 +47,7 @@ const TRUNK = ['hips', 'chest', 'lean', 'bow', 'tip'];
 export class Actions {
   constructor(body, RAPIER) {
     this.b = body; this.R = RAPIER;
-    this.name = null; this.goals = []; this.clock = 0; this.held = 0; this.leaving = false; this.count = 0; this.wait = 0;
+    this.name = null; this.goals = []; this.clock = 0; this.held = 0; this.leaving = false; this.count = 0; this.wait = this.still = 0;
     this.arms = [0, 1].map(() => ({ p: new Path(3), e: new Path(3), k: 0, up: new Quaternion(), w: new Vector3(), bend: 0, rate: 0, kp: 0, kd: 0 }));
     this.path = Object.fromEntries([...LEGS, ...TRUNK].map((k) => [k, new Path(1)])); this.foot = new Path(3); this.pitch = new Path(1); this.lift = [new Path(1), new Path(1)]; this.heel = [0, 0];
     this.trunk = null;                       // what posture.js adds to hips, belly and chest (null = nothing)
@@ -68,8 +68,12 @@ export class Actions {
   can(name) {
     const A = ACTIONS[name], { b } = this; if (!A || b.aim || b.crouch > 0.05 || b.input.crouch || b.alert > 0 || b.skills.shove.other || b.skills.vault.pending || b.skills.vault.gather) return false;
     if (b.mode === 'walk') return !!A.walking && !b.gait.running && !b.gait.leap;
-    return b.mode === 'stand' && !b.rest.busy && !b.pivot.on && b.trouble < 0.25 && b.balance.vel.length() < ACT.calm && (A.walking || !(b.rough > 0) && b.balance.margin > 0.015 && b.gait.legs.every((L) => L.touch) && b.wish < 0.05);
+    return b.mode === 'stand' && !b.rest.busy && !b.pivot.on && b.trouble < 0.25 && (A.walking || !(b.rough > 0) && this.steady && b.wish < 0.05);
   }
+
+  // still enough on his feet to hand the legs over? (Not in the middle of the one easy step he takes after a stop)
+  get steady() { return this.still > ACT.settle; }
+  #settle() { const { b } = this; this.still = b.mode === 'stand' && !b.rest.step && b.balance.margin > ACT.start && b.balance.vel.length() < ACT.calm && b.gait.legs.every((L) => L.touch && L.foot.load > ACT.lands) ? this.still + dt : 0; }
 
   start(name) {
     const { b } = this, A = ACTIONS[name], [L, R] = b.gait.legs;
@@ -90,7 +94,7 @@ export class Actions {
     for (const g of this.goals) g.to ??= [0, 0, 0];
     this.gates = (A.gates ?? []).map((g) => ({ ...g })); this.over = max(A.over ?? 0, ...this.goals.map((g) => g.by)); this.eyes = A.look ?? null;
     b.hands = A.close === undefined ? null : { L: {}, R: {} };                // looks only: fingers open or closed (view.js)
-    if (b.mode === 'stand' && this.goals.some((g) => LEGS.includes(g.what) || g.what === 'foot' || g.what.startsWith('heel'))) this.#takeLegs();
+    if (b.mode === 'stand' && this.steady && !(b.rough > 0) && this.goals.some((g) => LEGS.includes(g.what) || g.what === 'foot' || g.what.startsWith('heel'))) this.#takeLegs();
     if (A.ball) this.#takeBall(side(A.ball.hand), A.ball);
     return true;
   }
@@ -103,12 +107,13 @@ export class Actions {
     // weight along the line from the rear to the front foot, and what is left of it straight ahead
     const l = span.dot(b.left), w = abs(l) > 0.08 ? c.dot(b.left) / l : 0.5;
     P.weight.set([w]); P.ahead.set([c.dot(b.fwd) - w * span.dot(b.fwd)]); P.in.set([0]); P.high.set([b.pelvisY], [b.pelvis.v.y]);
-    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0 }; this.air = null; this.lifted = 0;
+    this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0, soft: 0 }; this.air = null; this.lifted = 0;
   }
 
   // ── every tick, before the legs decide anything ─────────────────────────────
   tick() {
     const { b } = this, I = b.input;
+    this.#settle();
     // asked for, but he is busy? He does it as soon as he can, or forgets about it
     if (I.act) { if (this.can(I.act) && this.start(I.act) || (this.wait += dt) > ACT.patience) { I.act = null; this.wait = 0; } } else this.wait = 0;
     this.#ballTick();
@@ -116,6 +121,8 @@ export class Actions {
     if (!this.leaving && this.#broken()) this.leave();
     if (b.mode === 'fall') { this.#end(); return; }
     if (this.stance && b.mode !== 'stand') this.#giveLegs();
+    // cheering and off he goes? The legs belong to the walk again, the arms carry on
+    if (this.stance && !this.leaving && ACTIONS[this.name].walking && (I.move.lengthSq() > 0.0025 || abs(b.turnLeft) > 0.2)) this.#giveLegs();
     if (this.leaving && this.stance && !this.air && (b.balance.margin < -ACT.lostTwo || b.alert > 0 && !this.knee)) this.#giveLegs();      // shoved: the walking clock knows better how to catch him
     // a gate: the clock waits until something is really so, a foot may only leave when his weight is off it
     const g = this.gates.find((x) => !x.done && this.clock >= x.at);
@@ -280,6 +287,7 @@ export class Actions {
     S.v.copy(span).multiplyScalar(w.v[0]).addScaledVector(b.fwd, a.v[0]).addScaledVector(b.left, side * n.v[0]);
     // the hip over the leg that carries him is the higher one, as when he stands about (posture.js reads it from there)
     const left = this.front ? 1 - w.x[0] : w.x[0], r = b.rest; r.weight += (clamp(left, 0.5 - STAND.lean[1], 0.5 + STAND.lean[1]) - r.weight) * 0.02; r.rate = 0; r.goal = r.weight; r.shiftIn = STAND.shift[0];
+    S.soft = min(1, S.soft + dt / 0.3);
     S.h = P.high.x[0]; S.hv = P.high.v[0]; S.ha = P.high.a[0];
     const g = this.#goal('foot');
     if (g && !this.air && g.done !== true) { // off it goes
