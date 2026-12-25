@@ -120,14 +120,14 @@ export class View {
   }
 
   // one smooth body, or the plain blocks the physics is made of
-  setSmooth(on) { this.smooth = on; for (const p of this.people) { for (const m of p.blocks) m.visible = !on; for (const m of p.smooth) m.visible = on; p.gun.position.set(on ? 0.050 : 0, on ? -0.012 : 0, on ? -0.030 : 0); } }   // the smooth hand holds the gun in its palm
+  setSmooth(on) { this.smooth = on; for (const p of this.people) { for (const m of p.blocks) m.visible = !on; for (const m of p.smooth) m.visible = on; p.gun.position.set(on ? 0.037 : 0, on ? -0.053 : 0, on ? -0.038 : 0); } }   // the smooth hand holds the gun in its palm
 
   // Tell the drawn bones how he feels: out of breath, hands loose or busy, what he looks at, which sole is on the floor.
   // An action that wants its own fingers sets `ch.hands = { L: { close }, R: { close } }` (0 open … 1 fist, or five numbers).
   #pose(person, dt) {
     const { ch, feel: F } = person, H = BONES.hand, v = ch.balance.vel, fast = Math.min(1, Math.hypot(v.x, v.z) / 4.8), catching = ch.mode === 'fall' || ch.mode === 'vault', aim = !!ch.aim && ch.mode !== 'fall';
     const loose = catching ? H.open : THREE.MathUtils.lerp(H.rest, H.run, Math.min(1, fast * 1.5));
-    F.effort = ch.mode === 'fall' ? 0.6 : fast; F.gaze = aim ? null : ch.gaze;
+    F.effort = ch.mode === 'fall' ? 0.6 : fast; F.gaze = aim ? null : ch.rest.gaze;
     F.close.L = ch.hands?.L?.close ?? (aim ? H.steady : loose); F.close.R = ch.hands?.R?.close ?? (aim ? H.gun : loose);
     ch.gait.legs.forEach((L, i) => {
       const f = F.feet[i ? 'R' : 'L']; f.down = L.touch && ch.mode !== 'fall';
