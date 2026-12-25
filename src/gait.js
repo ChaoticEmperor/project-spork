@@ -363,7 +363,7 @@ export class Gait {
       const wrapped = ph < now.duty;
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
-      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < 0.7 && this.#sweeps(L) < WALK.landSlow) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running || L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < (wrapped ? 0.7 : WALK.foldCaught) && this.#sweeps(L) < WALK.landSlow) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
@@ -420,7 +420,10 @@ export class Gait {
       const need = go * this.swapIn * max(1, this.rate) / max(0.05, room);
       if (need > hurry) return min(need, 1 + this.G.legHurry);
     }
-    if (N.state === 'swing' && this.ending) return max(hurry, WALK.stopHurry[this.ran ? 1 : 0] + clamp((v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side - 0.08) * 8, 0, 0.6));     // nothing brakes before that foot is down. All the more if he falls to its side: the longer it takes, the wider the step
+    if (N.state === 'swing' && this.ending) { // nothing brakes before that foot is down. All the more if he falls to its side: the longer it takes, the wider the step
+      const want = max(hurry, WALK.stopHurry[this.ran ? 1 : 0] + clamp((v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side - 0.08) * 8, 0, 0.6));
+      return N.aimed ? clamp(this.#legRate(N), 1, want) : want;          // …but no quicker than the leg can swing, or it lags behind, shoots past the spot and throws him over
+    }
     if (N.state === 'swing' && this.eager > 0) return max(hurry, lerp(1, WALK.goHurry[b.wanted > RUN_FROM ? 1 : 0], this.eager));
     if (out > G.noWait) return 1 + clamp((out - G.noWait) * 6, 0, G.hurry);           // both feet down and falling past the outside of the front one: every moment of waiting makes the next step longer
     if (hurry > 1.02 || v < 0.25) return hurry;
@@ -437,6 +440,12 @@ export class Gait {
   // The stick comes back while he is still stopping. The foot in the air is on its way to brake him, and the leg is swung for that: change the plan
   // now and it shoots out in front, with nothing under him to push off from. So that foot lands first, then he goes.
   finishing() { return this.ending && this.legs.some((L) => L.state === 'swing' && L.s > WALK.stopKeep); }
+
+  // How fast could the clock run so that this foot just gets to its spot: speed up half the way, slow down the other half
+  #legRate(L) {
+    const { now } = this, a = WALK.legQuick, to = v1.copy(L.target).sub(L.ankle).setY(0), far = to.length(), v = far > 0.02 ? max(0, L.foot.v.dot(to) / far) : 0;
+    return (1 - L.s) * 2 * now.step * (1 - now.duty) / max(0.02, (2 * sqrt(a * far + v * v / 2) - v) / a);
+  }
 
   // Swap between walking and running half-way through a step: one leg is straight under the body and the
   // other is passing it, which is the one instant both gaits have in common.

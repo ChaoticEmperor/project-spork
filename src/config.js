@@ -130,6 +130,7 @@ export const WALK = {
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
   stopOut: 0.09,                               // …and that last foot lands at least this far outside the spot he is falling to (m)
+  legQuick: 40,                                // …and that quick step takes at least the time a leg needs for the way (it can speed a foot up and slow it down by about this much, m/s²)
   stopKeep: 0.2,                               // the stick comes back while he stops: a foot further through its swing than this share lands first
   landSlow: 4.5,                               // a foot that touches the floor faster than this (m/s) only brushes it, it has not landed. (Walking, the heel lands at about 3)
   chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
@@ -145,7 +146,7 @@ export const WALK = {
   // foldTrail: the toes hang this far below the line of the shin (rad).   foldToes: from this share on they come up to land.   foldToe: room they keep over the floor (m)
   // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
   fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.4,
-  // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once
+  // foldCaught: a swinging foot that touches the floor with its toes pointing down more than this (rad) has got caught: up with it at once. It counts as landed only when its time is up
   foldCaught: 0.35,
   // foldLeast: how far the knee folds in a step that has to be careful (m, as foldLen): when he slides within foldFade (m/s) of foldCalm, or goes slower than foldPace (m/s).   foldTurn: a turn slides him sideways by itself, this many seconds of turning do not count
   // foldMost: with low hips the knee folds further, so that the foot clears the floor, but never further than this (m)
