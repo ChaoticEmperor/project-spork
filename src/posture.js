@@ -34,7 +34,9 @@ export class Posture {
 
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
-    let lean = over.lean ?? now.lean + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
+    // the relaxed lean belongs to walking FORWARD. Backwards or sideways he stays upright
+    const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1);
+    let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
     let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
