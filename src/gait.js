@@ -250,7 +250,7 @@ export class Gait {
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
     // Running on evenly he came down with the foot too close under him, or he is too fast? Then the leg is straight before its time is up. It leaves then, and the push is planned to be over by then
-    const k = min(1, a), even = lerp(clamp((G.leaveAt - gone) / v / this.nominal, G.leaveSoon, 1), 1, this.brisk);
+    const k = min(1, a), even = lerp(clamp((this.now.leaveAt - gone) / v / this.nominal, G.leaveSoon, 1), 1, this.brisk);
     this.quick = lerp(even, clamp(t / this.nominal, G.pushQuick, 1), k);
   }
 
@@ -914,7 +914,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, G.soonest), P = L.path, vf = G.land;
+    const T = max(tr - 0.01, now.soonest ?? G.soonest), P = L.path, vf = G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;
@@ -981,7 +981,7 @@ export class Gait {
 
   // How fast a runner's foot comes down at the end (m/s). It has to come down WITH the body: slower, it hung just above the floor on a leg already
   // straight, touched far too soon, and right under him instead of ahead of him
-  #downAt(tr) { const { G, b } = this; return max(G.landDown, G.landWith * (1 - max(this.brisk, min(1, this.boost))) * min(2, g * tr - b.balance.vel.y)); }
+  #downAt(tr) { const { G, b } = this; return max(G.landDown, this.now.landWith * (1 - max(this.brisk, min(1, this.boost))) * min(2, g * tr - b.balance.vel.y)); }
 
   // The swinging foot: pitched like this, and turned to where the body will face when it lands
   #turnFoot(L, pitch, tr, Tst) {

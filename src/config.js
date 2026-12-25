@@ -181,13 +181,13 @@ export const STROLL = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05, rise: 0.03, spin: 0.545, spinFrom: 0.5 },
-    { v: 3.4, step: 0.45, duty: 0.24, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.91, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03, rise: 0.03, spin: 0.545, spinFrom: 0.5 },
-    { v: 4.4, step: 0.46, duty: 0.24, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0.12, h: 0.88, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03, rise: 0.05, spin: 0.8, spinFrom: 0.4 },
-    { v: 5.6, step: 0.45, duty: 0.22, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.87, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1, rise: 0.05, spin: 0.8, spinFrom: 0.4 },
+    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
+    { v: 3.4, step: 0.45, duty: 0.24, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.91, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
+    { v: 4.4, step: 0.46, duty: 0.24, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0.12, h: 0.88, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
+    { v: 5.6, step: 0.45, duty: 0.22, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.87, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
-  sinkEven: 0.3, riseEven: 0.2, riseMost: 0.08, narrowEven: 0.35, noSlack: 0, tipLearn: 0.3, tipMost: 0.4, tipFree: 0, legAhead: 1, leaveAt: 0.55, leaveSoon: 0.7, landWith: 1.4, pushPeak: 3.4, wave: [0.25, 0.45],
+  sinkEven: 0.3, riseEven: 0.2, riseMost: 0.08, narrowEven: 0.2, noSlack: 0, tipLearn: 0.3, tipMost: 0.4, tipFree: 0, legAhead: 1, leaveSoon: 0.7, pushPeak: 3.4, wave: [0.25, 0.45],
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   landLower: 0.12, landFast: 3.8,               // left the ground lower than planned, a sprinter counts on landing at most this much lower (m). Only above this speed (m/s): slower he has time to come up again, and has to, or he meets the next wall too low
@@ -195,7 +195,7 @@ export const RUN = {
   toeRoom: 0.02, toesLand: 0.7,                   // …with this much room between toes and floor (m). A foot tipped further than this (rad) that touches the floor only brushed it with the toes: it has not landed
   // when does he change from the long bounce to quick steps? Fully at 1.3 times one of these: turning (rad/s), way still to turn (rad), sliding sideways ([from, and this much more], m/s), chest off balance.
   // quickBack: how fast he returns to the long bounce (1/s)
-  quickTurn: 0.6, quickLeft: 0.3, quickSlide: [0.15, 0.3], quickTrouble: 0.15, quickBack: 1.5,
+  quickTurn: 0.6, quickLeft: 0.3, quickSlide: [0.25, 0.35], quickTrouble: 0.15, quickBack: 1.5,
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
   twistChest: 0.4,                              // how far the chest turns with each quick step (rad), see `chest` in the table
   hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
@@ -220,7 +220,7 @@ export const RUN = {
   foldFrom: 2.4, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
   foldTurn: 0.35, twistMost: 0.6, twistCalm: 0.15,  // …and not in hard steering: he had to turn further than this (rad), a memory of at most so much (rad) that fades this fast (rad/s), so 1 to 2 s after a sharp turn it is back. Gentle bends keep the big swing
   foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
-  foldSway: 0.45,                               // …running straight on he may sway this fast (m/s). Refusing the big swing for a little sway made him limp: one leg high, the other low
+  foldSway: 0.6,                               // …running straight on he may sway this fast (m/s). Refusing the big swing for a little sway made him limp: one leg high, the other low
   foldAcc: 180, legAcc: 120, sideLeg: 85,       // how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
   landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
   foldTo: 0.5,                                  // share of the swing after which the foot takes over
@@ -229,7 +229,7 @@ export const RUN = {
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   half: 0.477, brake: 0.068, brakeEven: 0.12, evenWithin: 0.5,     // touch-down point: ahead by half the stance travel + k·(speed error). brakeEven = that k while he runs straight on and is close to the wanted speed (fading out until he is evenWithin m/s off it): too small and his speed swings up and down for ever
   spinHold: 0.545, spinFrom: 0.5, spinMost: 9,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
-  unlearn: 2, foldTrim: 0.08,                   // he unlearns this many times faster when he is too fast, and with the big swing the shift may be at most this (m). Set off in a turn with more, and he runs away from his own feet
+  unlearn: 2, foldTrim: 0.12,                   // he unlearns this many times faster when he is too fast, and with the big swing the shift may be at most this (m). Set off in a turn with more, and he runs away from his own feet
   trimWithin: 0.7,                              // …plus a shift learned step by step (`learn` in the table), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   crossShort: -0.039, crossLong: -0.033,
   crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
