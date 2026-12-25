@@ -39,8 +39,8 @@ export class Gait {
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
-    this.ending = this.went = this.fresh = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
-                                        // (went = he was on his way somewhere, fresh = the first steps out of a stand)
+    this.ending = this.went = this.fresh = this.first = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
+                                        // (went = he was on his way somewhere, fresh = the first steps out of a stand, first = the very first)
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
     this.halt = 0; this.brakes = 0;     // running: how hard he is braking right now (m/s²), and how many feet have come down since he began
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
@@ -117,7 +117,7 @@ export class Gait {
     this.ended = this.ending ? 0.6 : max(0, this.ended - dt);
     if (b.wish > 0.3) this.went = true; else if (b.mode === 'stand') this.went = false;
     this.ending = this.went && !this.running && !this.leap && b.wish < 0.05 && b.vDes.lengthSq() < b.balance.vel.lengthSq() && b.balance.vel.dot(b.fwd) > 0.25 && !(b.rough > 0) && c < 0.05 && !(b.alert > 0);   // wants to stand, but still rolls on (shoved out of a stand he has not gone anywhere: there he only catches himself)
-    if (this.running || !(this.eager > 0)) this.fresh = false;
+    if (this.running || !(this.eager > 0)) this.fresh = this.first = false;
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
     const settled = b.input.crouch && !b.rest.busy && b.mode !== 'jump' && b.speed < 0.15 && b.wish < 0.05 && off < CROUCH.turn && calmly;
@@ -145,7 +145,7 @@ export class Gait {
     if (!this.running) now.h -= G.careful.sink * (1 - this.calm) * clamp(v / 1.4, 0, 1) * (1 - c);
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip * this.dip;   // hips lower, or the leg does not reach that far out in front
     if (this.fresh) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager;        // off he goes: lean into it at once
-    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); if (this.fresh) W.Mtilt = lerp(W.Mtilt, WALK.goTilt, this.eager); W.Myaw = this.running ? G.yaw : lerp(G.careful.yaw, G.yaw, this.calm);
+    const W = b.muscles.weights; W.Fh = G.push; W.Mtilt = lerp(G.tilt, CROUCH.walkTilt, this.running ? 0 : c); W.Myaw = this.running ? G.yaw : lerp(G.careful.yaw, G.yaw, this.calm);
     const side = abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -250,7 +250,7 @@ export class Gait {
     // One foot ahead and off he goes: the foot behind first has to push the body over the one in front, or the first step has no speed and comes to nothing
     const O = legs[1 - i], gap = v3.copy(O.ankle).sub(legs[i].ankle).dot(b.fwd);
     this.setOff = !urgent && this.eager > 0 && gap > 0.08 ? legs[i] : null; if (this.setOff) this.hold = STAND.push;
-    this.running = false; this.fresh = this.eager > 0 && !urgent; this.pick();
+    this.running = false; this.fresh = this.first = this.eager > 0 && !urgent; this.pick();
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
@@ -429,7 +429,7 @@ export class Gait {
 
   #touchDown(L) {
     const { b, G, bias } = this;
-    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = false; L.ground = null;
+    L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.first = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
     L.v0 = b.pelvis.v.y; L.y0 = b.pelvisY;
     if (b.skills.vault.pending) b.skills.vault.approach(L);
@@ -654,8 +654,9 @@ export class Gait {
     }
     want.y = b.groundY;
     acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6); // pendulum law
-    // Setting off, a leg that is thrown forward wants to tip him backwards, and that lets the standing foot push much harder than the pendulum knows. So ask for it while the leg speeds up
-    if (this.fresh && !this.setOff && N.state === 'swing') { const more = G.goPush * this.eager * clamp(1 - N.s / 0.7, 0, 1) - acc.dot(b.fwd); if (more > 0) acc.addScaledVector(b.fwd, more); }
+    // Setting off, a leg that is thrown forward wants to tip him backwards, and that lets the standing foot push much harder than the pendulum knows. So ask for it while the leg speeds up.
+    // Only in the very first step: a foot that has just come down behind him has no grip for it yet, and shot out backwards
+    if (this.first && !this.setOff && N.state === 'swing') { const more = G.goPush * this.eager * clamp(1 - N.s / 0.7, 0, 1) - acc.dot(b.fwd); if (more > 0) acc.addScaledVector(b.fwd, more); }
   }
 
   // Walking height: the hips ride a shallow arc, lowest while both feet are down, highest over a straight leg.

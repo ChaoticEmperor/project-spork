@@ -51,6 +51,12 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
 - The physics itself is sound (checked: 9.81 in the air, no outside pull, no spin out of nothing, grip never above the soles' 1.1). What feels wrong is what the planner asks for.
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
+- How hard he can brake is weight on the foot × how far the foot is ahead of him ÷ his height, about 3 m/s² at a run. Only a foot that is down brakes: no long flight, land it on time (a leg asked to reach too far hangs in the air until he sits), push early in the stance.
+- Toes must come up early when he brakes too, or they catch the floor with the foot still 20 cm up.
+- Rolling on while he stops is no speed error: the learned drift correction sent him backwards after nearly every stop.
+- After a hard stop he is deep in his knees: come up slowly, in `stand()` as well, or his feet lose their weight and he steps again (`Gait.low`).
+- Up on the toes of one front foot he brakes hardest but falls sideways, and lifting a foot then costs a wide side step. With both feet down brake just enough (`STAND.brake`).
+- Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
 
 ## State (25 December 2026)
 Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 33 of 33. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Hard stick play is much weaker (gate seeds, 60 runs each): zigzag at a run 14 falls, zigzag at a walk 14, circle of 2.5 s 7, jump while turning 6. Obstacles: 79 of 780 tries end in a fall or stuck, worst the ramp at a walk and the stairs at full stick, with the steady hand on 71% of the time at 12% of his weight. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
