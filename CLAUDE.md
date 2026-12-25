@@ -75,6 +75,11 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The last foot of a stop has to land outside the spot he is falling to (`stopOut`). Where a walk puts it, he falls on past it.
 - Rolling on in a stop is meant. Counted as sliding, it switched off the relaxed swing, and he kicked the braking foot up to knee height (`#swing`, `slip`).
 - The firm stop is for stopping only (`firm`). Turning back at a run with its numbers he fell 7 times in 96, with the old ones never.
+- What limits a stop is tipping over, not grip: brake = push of the floor × how far the pressure lies ahead of his weight ÷ its height. A leg reaches about 0.45 m, plus the toes. A small model of one landing gives 2.1 to 2.8 m/s at the very most, over about 0.5 m. So from a run he needs one braking step first, and from a sprint three or four.
+- A braking foot that leaves again gives the rest of its brake away. So once he is slow enough it stays (`halt.js`), and the other one closes up beside it.
+- A foot in front and to the side brakes him AND pushes him over to the other side. So the foot he stops on lands a little further out (`HALT.wider`) and throws him towards the other one first. If that one lands more than 0.25 m ahead while he is still quick, the first one must come along at once.
+- The pendulum law creeps up to its goal. A stop needs a real brake until he stands, and that must end just short of the middle of his feet: too early and he tips back over his heels.
+- Do not jump off while his weight is still behind his feet from braking: he landed on his back 6 times in 64 (`Halt.back` waits for it).
 - Reversing every 1.2 s always hits the same moment of a start. Vary the time as well, or one bad moment looks like a trend.
 - Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
 

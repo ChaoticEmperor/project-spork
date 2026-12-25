@@ -143,7 +143,7 @@ export class Gait {
     } else this.boost = this.back = this.halt = this.brakes = this.side = this.out = this.recent = this.airStep.step = 0;
     if (!this.running) this.firm = false;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
-    if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
+    if (!this.running && this.low > 0) { now.h -= this.low; this.low -= (b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip[this.ran ? 1 : 0] * this.dip;   // hips lower, or the leg does not reach that far out in front
     if (this.going) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager;        // off he goes: lean into it at once

@@ -37,6 +37,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `posture.js` | spine, head, arm swing, aiming |
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
+| `halt.js` | the end of a stop out of a run: one foot stays planted well ahead, the other closes up beside it, the knees give, he stands |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
 | `support.js` | the optional hand on the hips |

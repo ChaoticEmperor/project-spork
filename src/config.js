@@ -284,6 +284,7 @@ export const HALT = {
   astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
   low: 0.8, give: 14, rise: 0.3,              // the hips give down to this height (m), with at most this much extra push (m/s²)
+  riseBy: 0.35,                                // standing, he comes up out of his knees this fast (m/s)
   heightKp: 90, heightKd: 19,
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
