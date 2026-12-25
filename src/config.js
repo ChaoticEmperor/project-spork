@@ -266,33 +266,33 @@ export const RUN = {
   learn: 0.25, gainMax: 0.5, steady: 0.15,
 };
 
-// Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 // The end of a stop out of a run (halt.js): one foot planted well ahead, the other one closes up beside it, knees give, done
 export const HALT = {
-  overLater: 0.15,                             // the same limit once the foot is down already and has taken some speed away
   over: 0.3, least: 0.9,                      // he stays on a braking foot if his fall ends no further than this beyond its toes (m), and only if he still moves this fast (m/s)
-  walk: 0, overWalk: 0, leastWalk: 0.45, near: 0.2,   // the same at the end of a walk (1 = yes), with these limits instead. The other foot already this near (m)? Then it stays where it is
+  overLater: 0.22,                             // the same limit once the foot is down already and has taken some speed away
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)
   catch: 0.05, behind: -0.08, ahead: 0.3,     // it lands this far short of where his fall gets to, no further behind / ahead of the planted foot than this (m)
   wide: [0.17, 0.34], outside: 0.05,            // …this far to the side of it (m), and this far outside his balance point
-  astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   stop: 0.1,                                   // both feet down, he takes out what speed is left within about this time (s)
   wider: 0.06, widerAt: 3.4,                   // the foot he may stop on lands this much further out to the side (m), below this speed (m/s)
   toward: 0.9,                                 // while he stands on one foot he falls towards the other: this share of the way. A foot in front of him and to the side pushes him back AND over to the other side
   front: 0.8,                                  // one foot further ahead than the other: how much more of his weight goes over that one (share per m)
   short: 0.1,                                  // …this far short of that will do (m)
+  astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
   low: 0.8, give: 14, rise: 0.3,              // the hips give down to this height (m), with at most this much extra push (m/s²)
   heightKp: 90, heightKd: 19,
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
+  jumpFrom: 0.02,                              // asked to jump, he first gets his weight this close behind the middle of his ankles (m)
   arms: 0.45,                                  // arms come forward this far (rad)
   done: 0.2, lost: 0.08,                       // standing below this speed (m/s). His fall ends this far beyond his toes: one more step
 };
 
+// Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
   aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0.06,             // …or less, down to this, if that is where he comes to a stop (aheadStop: straight out of a walk or a run)

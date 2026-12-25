@@ -18,27 +18,21 @@ export class Halt {
   constructor(body) {
     this.b = body; this.on = false;
     this.S = this.N = null;                    // the planted foot, and the one that closes up beside it
-    this.time = this.swing = this.low = 0;     // since the foot came down (s), how long the other one takes (s), and the lowest the hips got (m)
+    this.last = -9; this.time = this.swing = this.low = 0;     // since the foot came down (s), how long the other one takes (s), and the lowest the hips got (m)
     this.spot = new Vector3(); this.press = new Vector3(); this.acc = new Vector3();
   }
 
   // This foot has just come down out of a run, braking. Is he slow enough, and the foot far enough ahead, to stay on it?
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
-    const run = b.gait.running ? b.gait.firm && b.braking && b.wish < RUN.stopBelow : b.gait.ending && b.gait.ran && T.walk > 0;
-    return run && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.input.crouch && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
-      && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < (b.gait.running ? T.aside : T.aside / 2) && b.trouble < T.steady && go > (b.gait.running ? T.least : T.leastWalk) && go / omega - out < (later ? T.overLater : b.gait.running ? T.over : T.overWalk);
+    return b.gait.running && b.gait.firm && b.braking && b.wish < RUN.stopBelow && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.input.crouch && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
+      && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
 
   start(L) {
     const { b } = this, G = b.gait;
     this.on = true; this.S = L; this.N = G.legs[1 - L.i]; this.time = 0; this.low = 0; this.again = false;
     G.running = false; G.pick(); G.phase = L.i ? 0.5 : 0; this.swing = 0; this.#place(T.quick);
-    const { N } = this, d = v1.copy(L.ankle).sub(N.ankle), aside = d.dot(b.left) * L.side;
-    if (N.state !== 'swing') { // out of a walk the other foot is still on the floor behind him. Near enough already? Then it stays
-      if (abs(d.dot(b.fwd)) < T.near && aside > T.wide[0] - 0.03 && aside < T.wide[1]) { N.state = 'stance'; N.s = 0; N.peel = 0; return; }
-      G.letGo(N);
-    }
     this.#send();
   }
   // Off with the second foot, as fast as a leg can
@@ -47,13 +41,21 @@ export class Halt {
     this.swing = clamp(2 * sqrt(v1.copy(this.spot).sub(this.N.ankle).setY(0).length() / T.legAcc), T.quick, T.slow);
     N.s = 0; N.late = 0; N.lift.copy(N.ankle); N.out = 0; N.fold = null;
   }
-  stop() { this.on = false; this.b.gait.low = clamp(this.b.gait.now.h - this.b.pelvisY, 0, 0.45); }
+  stop() { this.on = false; this.last = this.b.time; this.b.gait.low = clamp(this.b.gait.now.h - this.b.pelvisY, 0, 0.45); this.b.muscles.legInertia = this.b.gait.G.legInertia ?? 0; }
 
   // The second foot: beside the first one, shoulder wide, and as far ahead of it as his fall still reaches
   #place(t) {
     const { b, S, N } = this, xi = b.balance.predict(this.press.copy(S.ankle).addScaledVector(b.fwd, SIZE.SOLE.toe), t, v2).sub(S.ankle);
     const on = clamp(xi.dot(b.fwd) - T.catch, T.behind, T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
     this.spot.copy(S.ankle).addScaledVector(b.fwd, on).addScaledVector(b.left, N.side * wide);
+  }
+
+  // Still braking, or his weight still behind his feet from it? A jump off that would throw him onto his back: it waits until he is over them (0.2 s or so)
+  get back() {
+    const { b } = this; if (this.on) return true;
+    if (b.mode !== 'stand' || abs(b.time - this.last) > 0.6) return false;
+    if (b.input.jump) b.gait.settle = 0;
+    const [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) > T.jumpFrom;
   }
 
   // Every tick: is it over, one way or the other? Else plan the push. Returns false once somebody else has to take over
