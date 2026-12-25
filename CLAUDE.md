@@ -42,7 +42,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Shoved over the standing foot: cross over at once. A short step beside it first is what made him fall at the bags.
 - A number that divides by zero (NaN) freezes him for good and looks like "did not fall". `fallen()` in `test/harness.mjs` counts it as a fall. Settings that only WALK or only RUN has must be read from that table, not from `G`.
 - A push only counts when a hand touches his chest. Standing close, the hands meet his hips and arms first: a push spent there does not tip him over. He also gives way faster than soft arms can follow, so step in, aim behind his chest and use stiff arms (`SHOVE` in `src/config.js`).
-- With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why a suspect has to look worse again on fresh seeds before it counts.
+- With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why whatever looks worse plays again on fresh seeds before it counts.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 
 ## State (25 December 2026)
