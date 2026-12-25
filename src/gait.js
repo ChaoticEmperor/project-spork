@@ -509,6 +509,8 @@ export class Gait {
       mid.addScaledVector(b.left, far).addScaledVector(b.fwd, S.side === this.lead ? 0 : CROUCH.ahead); this.stepOut = v2.copy(balance.icp).sub(S.ankle).dot(b.left) * -S.side < CROUCH.shift && (S.side === this.lead || v2.dot(b.fwd) > CROUCH.over1);   // (with his weight on the heel he would drop back behind the foot he stands on)
     }
     acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z));
+    // …and brake just hard enough. Up on the toes of the front foot he brakes harder, but on one foot he falls sideways
+    if (this.settle > 0) { const v = vel.dot(b.fwd), over = -(balance.omega * max(0, v) + STAND.brake) - acc.dot(b.fwd); if (over > 0) acc.addScaledVector(b.fwd, over); }
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
     let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (L !== step && d > 0.015 && d < 0.25) low = max(low, d); }

@@ -200,7 +200,7 @@ export const STAND = {
   lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
   h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
   lean: [0.13, 0.24], shift: [5, 15], move: 1.6,   // weight off the middle by this share (from … to), changing legs after so many seconds, how briskly (1/s)
-  settle: 0.9, short: 0.04,                                 // just stopped, he takes this long (s) to shift the last few centimetres (m) to the middle
+  settle: 0.9, short: 0.04, brake: 0.15,                                 // just stopped, he takes this long (s) to shift the last few centimetres (m) to the middle
   middle: 0.03,                                // the balance point is this far in front of the ankles (m). A foot that points outward reaches less far forward
   sway: 0.006,                                 // nobody stands like a post: slow drift of the balance point (m)
   hips: -0.03, belly: 0.03, chest: 0.15, head: 0.05,   // tilt forward from hips to head (rad): the back curves a little
