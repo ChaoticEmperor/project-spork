@@ -65,7 +65,7 @@ export class Posture {
       if (turn) { t.w.addScaledVector(v2.set(0, 1, 0).applyQuaternion(t.q), turning * turn); t.q.multiply(q1.setFromAxisAngle(UP, turned * turn)); } t.kp = kp; t.kd = kd; t.cap = cap;
     };
     // standing relaxed (r): hips and chest turn towards the foot behind, the back curves, the hip over the loaded leg is the higher one
-    const { rest } = b, r = over.lean === undefined ? rest.k : 0, side = this.side += (-rest.front - this.side) * 0.01, hip = 2 * r * STAND.hip * (rest.weight - 0.5) / STAND.lean[1], rock = r * STAND.hip * rest.rate / STAND.lean[1];
+    const { rest } = b, r = over.lean === undefined ? rest.k : 0, side = this.side += ((b.pivot.on ? 0 : -rest.front) - this.side) * 0.01, hip = 2 * r * STAND.hip * (rest.weight - 0.5) / STAND.lean[1], rock = r * STAND.hip * rest.rate / STAND.lean[1];
     const peek = this.peek += (r * 0.18 * rest.yaw - this.peek) * 0.006;           // the chest goes along a little when he looks round
     set(n.pelvis, yawP + r * side * STAND.turnHips, spinP, H, bank + hip + tip * hips, 0, r * STAND.hips, spinT * hips);
     set(n.abdomen, (yawP + yawC + this.ahead) * 0.5 + r * side * (STAND.turnHips + STAND.turnChest) / 2 + peek * 0.4, (spinP + spinC + early) * 0.5, B, bank + hip * 0.4 + tip * (1 + hips) / 2, 0.5, r * STAND.belly, spinT * (1 + hips) / 2);

@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, LEAP, FALL } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, LEAP, FALL, RUN_FROM } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -18,6 +18,7 @@ import { Balance } from './balance.js';
 import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
 import { Posture } from './posture.js';
+import { Pivot } from './pivot.js';
 import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
@@ -58,6 +59,7 @@ export class Character {
     this.gait = new Gait(this);
     this.rest = new Rest(this, 1 + abs(position.x * 131 + position.z * 71)); // how he stands about when nobody wants anything
     this.posture = new Posture(this);
+    this.pivot = new Pivot(this);        // turning round on the spot
     this.support = new HipSupport(this); // optional external help, 0 by default
     this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
     this.events = [];                    // 'step' | 'land' | 'jump' | 'fall' | 'up' … for sound and dust
@@ -96,7 +98,7 @@ export class Character {
   }
 
   setMode(mode) {
-    this.mode = mode; if (mode === 'stand') this.standTime = 0;
+    this.mode = mode; if (mode === 'stand') this.standTime = 0; else this.pivot.stop();
     this.muscles.legShare = 0;   // only a run in full flight uses this. Left on, the next step on the ground divides by zero and he freezes for good
   }
 
@@ -162,8 +164,9 @@ export class Character {
     // wants to run back the way he came, from all but standing? Then swing right round, quicker than in an ordinary turn
     this.about = wish > 1.8 && !this.gait.running && abs(e) > (this.about ? 0.4 : RUN.turnFrom);
     const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? CROUCH.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
-    if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying) { this.#cut(goal, wish, e); return; }
-    this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
+    if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying && !this.pivot.on) { this.#cut(goal, wish, e); return; }
+    if (this.pivot.on) this.headingRate = this.pivot.rate(this.headingRate);
+    else this.headingRate += clamp(clamp(e * (this.gait.running || wish > RUN_FROM ? 4 : 2.5), -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
     if (abs(lead) > 0.5 && lead * this.headingRate > 0) this.headingRate *= 0.5;
@@ -176,6 +179,7 @@ export class Character {
     this.left.set(cos(this.heading), 0, -sin(this.heading));
 
     const wasBraking = this.braking; this.wish = 0; this.braking = false;
+    if (this.pivot.on) { this.wish = wish; this.speed = 0; this.vDes.set(0, 0, 0); this.gait.pick(); return; }   // first the feet turn, then he goes
     if (strafe) { // facing one way, moving another
       const d = goal.sub(this.vDes), step = 2.4 * dt;
       this.vDes.addScaledVector(d, min(1, step / max(d.length(), 1e-6)));
@@ -236,16 +240,19 @@ export class Character {
   // ── which behaviour runs this tick? ─────────────────────────────────────────
   #decide() {
     const { gait, balance, input, skills } = this;
-    if (input.jump && (this.mode === 'stand' || this.mode === 'walk')) {
+    const wait = this.pivot.on && !this.pivot.square;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();
       else if (this.mode === 'stand' || (this.speed < 0.3 && gait.canStop())) skills.jump.start();
       else skills.jump.leap();
     }
-    input.jump = false;
+    if (!wait) input.jump = false;
 
     if (this.mode === 'stand') {
       this.standTime += this.dt;
+      if (this.pivot.wants()) { if (!this.pivot.on) this.pivot.start(); }
+      if (this.pivot.on) { if (!this.pivot.lost && this.crouch < 0.05) return; this.pivot.stop(); this.mode = 'walk'; gait.startStepping(); return; }
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
       const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = gait.apart > 0 ? 0 : abs(d.dot(this.fwd));   // (after a jump or a crouch one foot may stay well in front, people stand like that)
       const awkward = wide < 0.13 || wide > 0.42 || apart > STAND.ahead + 0.14, twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
@@ -272,7 +279,7 @@ export class Character {
     this.heading = this.input.heading = heading; this.headingRate = 0; this.speed = 0; this.vDes.set(0, 0, 0);
     this.asked.set(0, 0, 0); this.vGoal.set(0, 0, 0);
     this.support.release(); this.support.help = this.support.steady = 0; this.trouble = this.alert = this.strain = 0; this.crouch = 0;
-    this.gait.leap = null; this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
+    this.gait.leap = null; this.pivot.stop(); this.skills.vault.cancel(); this.gait.running = false; this.gait.plantBoth(); this.gait.bias.set(0, 0, 0); this.gait.gain = 0;
     this.gait.hSmooth = SIZE.HIP; this.gait.hRate = 0; this.time = 0; this.groundY = 0;
     for (const p of this.rig.parts) this.rig.setTone(p, 0, 1);
     this.setMode('stand');

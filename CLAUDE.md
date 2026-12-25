@@ -16,6 +16,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
+- `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -55,6 +56,8 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Braking pushes at the feet, below his weight, so it tips him forward: at 4 m/s² the foot has to stand about 0.37 m ahead of the centre of mass. Lean back more or brake less.
 - The loose numbers of the stroll are for walking only. Standing still with them he drifted off whenever he went down into a crouch.
 - A relaxed walking arm: upper arm about 15° back on average, elbow bent about 43°, the forearm held loosely (`armLoose`).
+- Never plan a step further round than the turn that is left (`turnLeft`), or his weight swings past the new way and has to come back: that is what looked drunk when he was steered.
+- Turning on the spot is not marching on the spot. `pivot.js` plans two steps for 90°: weight onto the inner foot, the outer one swings round. The swinging leg pulls at him with up to 100 N·m, so the fall never ends quite where planned and the foothold has to move along. The first foot must land behind the other one, where his weight already is, or he ends up falling backwards.
 - One foot ahead: before the first step the rear foot must push the body over the front one, and sideways too, or the step comes to nothing.
 - A walking leg folds first, then swings, then reaches (`#foldSwing` in `src/gait.js`), planned as seen from the hip. Hanging toes need a height check or they trip him. A step that has to catch him must not fold: with it he fell in 14 of 24 quick reversals out of a run.
 - A foot that may not land far enough ahead (`STROLL.aimReach`) cannot brake, and he walks faster and faster.
@@ -71,7 +74,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
 
 ## State (25 December 2026, evening)
-Falls on seeds from 20301 on: walking 1 in 222, running 2 in 246, hard stick play about 8 in 480, obstacles 6 in 360, letting go of a sprint at a random moment 18 in 192, crouch in 17 ways 0 in 136. `npm test` 33 of 33. A 90° turn at a run takes about 1.3 s. He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. While he is steered his steps are uneven (width ± 18 cm against ± 2 cm straight on).
+Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
