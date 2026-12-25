@@ -3,7 +3,7 @@
 // Each one only changes what the body aims for; the muscles still have to do the work.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, FALL } from './config.js';
+import { PHYSICS, SIZE, WALK, JUMP, LEAP, FALL } from './config.js';
 import { clamp, lerp, smooth, max, min, abs, sqrt, sin, cos, exp, atan2, PI, UP, X, yawOf, wrap, euler, rotationError } from './util.js';
 
 const { ANKLE_H, HIP_DROP } = SIZE;
@@ -14,16 +14,18 @@ const q1 = new Quaternion(), q2 = new Quaternion();
 const fallTime = (y, vy, land) => (vy + sqrt(max(0, vy * vy + 2 * g * (y - land)))) / g; // seconds until height `land`
 
 // ── JUMP ─────────────────────────────────────────────────────────────────────
-// Standing: sink, push with both legs, tuck, reach for the floor, absorb.
+// Standing: drop, push with both legs, one knee leads, reach for the floor, give in and come up again.
 // Moving: one stronger stride ("leap") — the next push simply carries a higher take-off speed.
 export class Jump {
-  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.straight = -0.25; this.tuck = -0.12; this.hang = -0.62; this.dive = 0.2; this.fold = -6; this.vault = null; }
+  constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.lead = 1; this.vault = null; }
 
   start(up = 2.7) {
-    const { b } = this;
+    const { b } = this, ahead = b.gait.ahead();
     b.setMode('jump'); b.gait.plantBoth(); b.gait.running = false; b.gait.pick();
-    this.phase = 'load'; this.t = 0; this.up = up; this.vault = null;
+    this.phase = 'load'; this.t = 0; this.up = up; this.vault = null; this.drop = 0;
+    this.lead = abs(ahead) > 0.04 ? (ahead > 0 ? 1 : -1) : -this.lead;      // the foot in front leads. Level feet: take turns
     this.fwd = clamp(b.input.move.dot(b.fwd), -0.6, 1.6);
+    b.gait.down = false; this.split = max(0, abs(b.gait.ahead()) - JUMP.split);      // a long flat-footed stance: the push tips him back more
   }
 
   leap(up = 2.35) {
@@ -36,27 +38,35 @@ export class Jump {
   // take-off so that spin brings the chest back to upright just in time for the landing.
   lean() {
     const { gait, over } = this.b;
-    if (gait.leap && !gait.leap.armed) { over.lean = this.dive; over.kp = 190; over.kd = 24; over.cap = 140; }
-    else if (gait.flying) { over.lean = 0.15; over.kp = 150; over.kd = 22; over.cap = 120; }
+    if (gait.leap && !gait.leap.armed) { over.lean = LEAP.dive; over.kp = 190; over.kd = 24; over.cap = 140; }
+    else if (gait.flying) { over.lean = LEAP.air; over.kp = 150; over.kd = 22; over.cap = 120; }
+  }
+
+  // one arm goes higher than the other: the one across from the leading leg
+  #arms(high, low, wide, elbow, kp, kd) {
+    const { lead } = this;
+    this.b.over.arms = (A, P) => { P.swing(A, A.side === lead ? low : high, wide, elbow, kp, kd); return true; };
   }
 
   tick() {
-    const { b } = this, { gait, muscles, over } = b, acc = muscles.wantAcc;
+    const { b } = this, { gait, muscles, over } = b, acc = muscles.wantAcc, J = JUMP;
     this.t += dt;
-    const inAir = gait.legs.every((L) => L.air > 0.02);
+    const inAir = gait.legs.every((L) => L.air > 0.02), P = b.pelvis;
 
     if (this.phase === 'load') {
-      const k = smooth(this.t / 0.24);
+      // let the hips drop. The push starts while they still fall: catching the drop is the first half of the push
       const shift = 0.025 + 0.085 * clamp(this.fwd, -0.4, 1.3);           // lean the weight where we want to go
-      gait.stand(shift, lerp(SIZE.HIP, 0.72, k));
+      gait.stand(shift, J.turn);
       acc.x *= 2.2; acc.z *= 2.2;
-      over.lean = lerp(0.05, 0.55, k);
-      over.arms = (A, P) => { P.arm(A, lerp(0, 0.95, k), 0.15, 0.25, 160, 22); return true; };
-      if (this.t > 0.27 && b.pelvisY < 0.79) { this.phase = 'push'; this.t = 0; this.y0 = b.pelvisY; }
-      if (this.t > 0.6) { this.phase = 'push'; this.t = 0; this.y0 = b.pelvisY; }
+      this.drop = min(J.drop, this.drop + J.dropRate * dt); acc.y = -this.drop;
+      const k = smooth(this.t / 0.2);
+      over.lean = lerp(0.05, J.dipLean, k); over.hips = J.dipHips; over.kp = 170; over.kd = 26; over.cap = 110;
+      this.#arms(lerp(0, J.back, k), lerp(0, J.back * 0.8, k), 0.22, lerp(0.25, 0.5, k), 260, 30);
+      const v = -P.v.y, A = this.up * this.up / (2 * (J.high - J.turn));
+      if (b.pelvisY - v * v / (2 * A) < J.turn || this.t > 0.5) { this.phase = 'push'; this.t = 0; this.y0 = b.pelvisY; this.low = min(b.pelvisY - v * v / (2 * A), b.pelvisY); this.low = clamp(this.low, 0.5, 0.85); }
     } else if (this.phase === 'push') {
       gait.stand(0.05);
-      const travel = max(0.1, 1.0 - this.y0), k = clamp((b.pelvisY - this.y0) / travel, 0, 1);
+      const travel = max(0.1, J.high - this.low), k = P.v.y < 0 ? 0 : clamp((b.pelvisY - this.low) / travel, 0, 1);
       acc.y = clamp((this.up * this.up) / (2 * travel), 5, 26) * (k < 0.85 ? 1 : 0.8);
       v1.copy(b.fwd).multiplyScalar(this.fwd).sub(b.balance.vel);
       acc.x = clamp(v1.x * 9, -8, 8); acc.z = clamp(v1.z * 9, -8, 8);
@@ -64,40 +74,69 @@ export class Jump {
         b.rig.holdWorld(L.foot, euler(q1, yawOf(L.foot.q), 0.7 * smooth((k - 0.6) / 0.4)), 220, 5);
         for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((k - 0.45) / 0.3));
       }
-      gait.aimSpin(k, this.up, this.fold);
-      over.lean = lerp(0.5, this.straight, k); over.kp = 170; over.kd = 26; over.cap = 110;
-      over.arms = (A, P) => { P.arm(A, lerp(0.9, -2.2, smooth(k * 1.15)), 0.12, 0.35, 300, 32); return true; };
-      if (b.pelvisY > 1.0 || b.pelvis.v.y > this.up || inAir || this.t > 0.45) {
+      gait.aimSpin(k, this.up, J.fold + this.split * J.foldSplit);
+      over.lean = lerp(J.dipLean, J.pushLean, k); over.hips = J.dipHips; over.kp = 170; over.kd = 26; over.cap = 110;
+      over.twist = -this.lead * J.twist * k;
+      const s = smooth(k * 1.15); this.#arms(lerp(J.back, J.up, s), lerp(J.back * 0.8, J.up * 0.6, s), lerp(0.22, 0.4, s), 0.4, 300, 32);
+      if (b.pelvisY > J.high || P.v.y > this.up || inAir || this.t > 0.6) {
         this.phase = 'air'; this.t = 0; b.events.push({ type: 'jump' });
         if (this.vault) { this.vault.fly(); this.vault = null; }
       }
-    } else { // air
+    } else if (this.phase === 'air') {
       acc.set(0, -g, 0); muscles.contacts.length = 0;
-      const { x: px, z: pz } = b.pelvis.p, vel = b.balance.vel;
-      const floor = b.terrain.height(px + vel.x * 0.2, pz + vel.z * 0.2, b.pelvis.p.y - 0.3, b.groundY);
-      const tl = fallTime(b.pelvis.p.y, b.pelvis.v.y, floor + 0.93), k = smooth(1 - tl / 0.24); // 0 tuck → 1 reach
+      const { x: px, z: pz } = P.p, vel = b.balance.vel;
+      const floor = b.terrain.height(px + vel.x * 0.2, pz + vel.z * 0.2, P.p.y - 0.3, b.groundY);
+      const tl = fallTime(P.p.y, P.v.y, floor + 0.93), k = smooth(1 - tl / J.reach); // 0 one knee up → 1 reach for the floor
       for (const L of gait.legs) {
         for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false;
         for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; }
         b.rig.setTone(L.foot, 0, 0.5); b.rig.setTone(L.thigh, 0, 1);
-        v1.set(0, lerp(this.hang, -0.80, k), 0).addScaledVector(b.left, L.side * lerp(0.02, 0.03, k))
-          .addScaledVector(b.fwd, lerp(this.tuck, -0.02, k)).addScaledVector(vel, k * 0.13);
-        gait.hang(L, v1, lerp(14, 22, k), lerp(0.35, -0.02, k));
+        const front = L.side * this.lead, F = front > 0 ? J.lead : J.rear;
+        v1.set(0, lerp(-F.down, -0.80, k), 0).addScaledVector(b.left, L.side * lerp(0.02, 0.04, k))
+          .addScaledVector(b.fwd, lerp(F.out, front * J.apart / 2 - 0.02, k)).addScaledVector(vel, k * 0.13);
+        gait.hang(L, v1, lerp(16, 22, k), lerp(F.knee, 0.12, k));
       }
-      over.lean = lerp(0.25, 0.12, k);
-      over.arms = (A, P) => { P.arm(A, lerp(-1.5, -0.5, k), 0.55, 0.5, 160, 22); return true; };
-      if (this.t > 0.08 && b.pelvis.v.y < 0.3 && gait.legs.some((L) => L.touch && L.force > 60)) this.land();
+      over.lean = lerp(J.airLean, J.landLean, k); over.hips = lerp(J.airHips, 0.2, k); over.twist = -this.lead * J.twist;
+      this.#arms(lerp(J.held, -0.7, k), lerp(J.held * 0.5, -0.3, k), J.wide, lerp(0.45, 0.6, k), 160, 22);
+      if (this.t > 0.08 && P.v.y < 0.3 && gait.legs.some((L) => L.touch && L.force > 60)) this.land();
       if (this.t > 2.5) this.land();
-    }
+    } else this.#absorb();
   }
 
   land() {
     const { b } = this, gait = b.gait;
     b.groundY = min(...gait.legs.filter((L) => L.touch).map((L) => L.ankle.y - ANKLE_H), b.pelvis.p.y - 0.6);
     b.pelvisY = b.pelvis.p.y - b.groundY;
-    gait.plantBoth(); gait.hSmooth = b.pelvisY; gait.hRate = b.pelvis.v.y * 0.8;
-    b.setMode('stand'); b.alert = 0.7; b.events.push({ type: 'land', v: -b.pelvis.v.y });
+    gait.plantBoth(); this.phase = 'soft'; this.t = 0; this.low = 0; this.plan = min(-0.3, b.pelvis.v.y); this.brake = clamp(this.plan ** 2 / (2 * max(0.1, b.pelvisY - JUMP.soft)), 5, JUMP.brake); gait.lead = this.lead;
+    b.events.push({ type: 'land', v: -b.pelvis.v.y });
     b.speed = clamp(b.balance.vel.dot(b.fwd), 0, 2);
+  }
+
+  // Touch-down: knees and hips give, evenly, until the fall is used up. Then he comes up again. He gives up the pose at once if he
+  // is tipping over, or if the player wants to move on.
+  #absorb() {
+    const { b } = this, { gait, muscles, over } = b, acc = muscles.wantAcc, J = JUMP, v = b.pelvis.v.y;
+    const end = b.crouch > 0.5 ? gait.now.h : WALK.stand;
+    gait.stand(0.01, end);
+    if (!this.low) {
+      this.plan += this.brake * dt;                                        // one even brake from the first touch down to the lowest point
+      acc.y = clamp(this.brake + 25 * (this.plan - v), -g * 0.8, J.brake);
+      if (this.plan >= 0) { this.low = b.pelvisY; this.t = 0; }
+    } else {
+      const want = min(end, this.low + J.rise * max(0, this.t - J.wait)), rate = want < end && this.t > J.wait ? J.rise : 0;
+      acc.y = clamp(110 * (want - b.pelvisY) + 21 * (rate - v), -5, 12);
+      if (want >= end && this.t > 0.1) return this.#done();
+    }
+    const up = clamp((b.pelvisY - J.soft) / (WALK.stand - J.soft), 0, 1);
+    over.lean = lerp(J.softLean, 0.04, up * (this.low ? 1 : 0.6)); over.hips = J.softHips; over.kp = 150; over.kd = 25; over.cap = 110;
+    over.twist = -this.lead * J.twist * (1 - up);
+    this.#arms(-0.55 * (1 - up), -0.3 * (1 - up), lerp(0.55, 0.12, up), lerp(0.7, 0.3, up), 90, 18);
+    const both = gait.legs.every((L) => L.touch), out = b.balance.margin;
+    if (out < (both ? -J.wobble : -0.25) && this.t > 0.03 || this.low && b.input.move.lengthSq() > 0.01) this.#done();
+  }
+  #done() {
+    const { b } = this, gait = b.gait;
+    gait.hSmooth = b.pelvisY; gait.hRate = b.pelvis.v.y; b.setMode('stand'); if (b.balance.margin < 0) b.alert = 0.5;
   }
 }
 

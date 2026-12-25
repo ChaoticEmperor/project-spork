@@ -190,9 +190,54 @@ export const LEAP = {
   ahead: 0.057,                                // s of travel the foot must be in front, or the jump waits for the next step
   time: 0.22, full: 0.995, heel: 0.8,          // length of the push (s); it ends early once the leg is this straight; heel-off angle
   tilt: 8, yaw: 8,                             // how much the spin at take-off matters compared with the push
-  inertia: 7, lean: 0.1, fold: 4,              // spin to leave with: kg·m² that turn, wanted chest lean at landing, extra for the folding legs
+  inertia: 7, lean: 0.3, fold: 4,              // spin to leave with: kg·m² that turn, wanted chest lean at landing, extra for the folding legs
   from: 0.3, till: 0.7,                        // part of the push in which the spin goal takes over from "chest steady"
-  trail: { back: 0.45, down: 0.52 },           // where the push-off foot hangs in the air, seen from the hip (m)
+  knee: { out: 0.40, down: 0.46, toes: 0.35 }, reach: 0.22,      // the leading foot in the air: knee high, foot this far in front of and below the hip (m), toes hanging (rad); it reaches for the floor this many seconds before landing
+  turn: 0,                                     // how fast the heading may still turn while he flies (rad/s)
+  dive: 0.35, air: 0.42,                       // chest lean at take-off and in the air (rad)
+  trail: { back: 0.56, down: 0.48 },           // where the push-off foot hangs in the air, seen from the hip (m)
+};
+
+// Jumping from standing: drop into the knees, throw the arms back, and let the push grow out of the drop. One leg leads in the air and lands in front.
+export const JUMP = {
+  drop: 9.5, dropRate: 160,                      // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely), and how suddenly (m/s³)
+  turn: 0.78, high: 1.0,                       // lowest hip height of the dip, and the height at which he leaves the floor (m)
+  dipLean: 0.85, dipHips: 0.55, pushLean: 0.0, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
+  airLean: 0.42, airHips: -0.5,                // in the air the chest curls forward and the hips tuck under it
+  landLean: 0.45, softLean: 1.05, softHips: 0.35,  // lean at touch-down and at the lowest point of the landing
+  twist: 0.28,                                 // the chest turns away from the leading knee by this much (rad)
+  fold: 8,                                     // spin he leaves the floor with, so that lifting the legs does not tip the chest back (kg·m²/s, + = forward)
+  split: 0.32, foldSplit: 40,                  // …and this much more per metre that his feet are further apart than `split`, front to back (m)
+  back: 0.95, up: -2.6, held: -2.1, wide: 0.95,    // arms: thrown back, swung up, held in the air (rad, − = forward and up), and how far out they balance in the air
+  lead: { out: 0.24, down: 0.44, knee: 0.5 },  // the leading foot in the air, seen from the hip (m), and how far its toes hang (rad)
+  rear: { out: -0.13, down: 0.70, knee: 0.75 },
+  apart: 0.32,                                 // the feet land this far apart, front to back (m)
+  reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
+  soft: 0.58, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  wobble: 0.02,                                // off balance by this much (m) he gives up the pose and takes a step
+  rise: 0.55,                                  // …and comes up again this fast (m/s)
+};
+
+// Crouching: low, one foot ahead, the rear heel up, the chest forward and turned a little: ready to go
+export const CROUCH = {
+  h: 0.56, walkH: 0.67,                        // hip height at rest and on the move (m)
+  lean: 0.85, hips: 0.35, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
+  apart: 0.42, wide: 0.26, heel: 0.85,         // one foot this far ahead of the other and this far to the side (m), the rear heel this high (rad)
+  twist: 0.22, swing: 0.15,                    // the chest turns towards the rear leg (rad), and swings this far with each step when sneaking
+  ankle: 0.8, walkTilt: 5,                     // an ankle bends this far with the foot flat (rad), beyond that the heel comes up; how much a steady trunk matters when sneaking
+  quick: 0.36, shift: 0.05,                    // getting down: seconds for the one step he takes, and how close his weight must be to the other foot before it (m)
+  over: 0.6, steady: 0.06, heelRate: 3, tilt: 3,     // share of the weight on the front foot; the rear heel comes up when his weight is this close to that spot (m), and this fast (rad/s); how much a steady trunk matters down there
+  wait: 0.16,                                  // he stays this much higher until the rear heel is up (m)
+  ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
+  walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
+  step: 0.47, lift: 0.09, arm: 0.5,            // sneaking: seconds per step, foot clearance (m), arm swing
+  armFwd: 0.05, armOut: 0.42, elbow: 0.45,    // arms hang low in front of the body, away from the knees
+  turn: 0.3,                                   // has to turn further than this (rad)? then he stands up from the deep crouch into the sneak and steps round
+  goFrom: 0.05,                                // from the deep crouch he comes up to this much below `walkH` before he takes a step (m)
+  lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
+  calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)
+  fastest: 0.95,                               // top sneaking speed (m/s)
+  drop: 6,                                     // how hard the hips may drop on the way down (m/s²)
 };
 
 // Falling and getting up

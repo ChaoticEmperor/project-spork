@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, FLOOR } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, FLOOR, CROUCH, LEAP } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -120,7 +120,7 @@ export class Character {
     this.aim = input.aim;
     this.crouch += clamp((input.crouch ? 1 : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
     let wish = input.move.length();
-    if (this.crouch > 0.3) wish = min(wish, 1.15);
+    if (this.crouch > 0.3) wish = min(wish, CROUCH.fastest);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
     const run = this.skills.vault.pace();                 // running up to a wall? then the vault sets speed and direction
     // watch your step: nobody runs up stairs or over bars without slowing down first
@@ -143,7 +143,7 @@ export class Character {
     // and a sharp turn makes the runner slow down first.
     const v = max(this.speed, this.balance.vel.length() * 0.8);
     const fast = this.gait.running || this.balance.vel.length() > 1.6;   // running, or a walk that has only just stopped being one
-    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6));
+    const fastest = min(this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? CROUCH.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
     this.headingRate += clamp(clamp(e * 4, -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -185,9 +185,11 @@ export class Character {
     if (this.mode === 'stand') {
       this.standTime += this.dt;
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
-      const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = abs(d.dot(this.fwd));
-      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16, twisted = gait.footTwist() > 0.45;
-      if (this.speed > 0.08 || balance.margin < 0.012 || (this.standTime > 0.5 && awkward) || (this.standTime > 0.1 && twisted)) {
+      const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = gait.apart > 0 ? 0 : abs(gait.ahead()) - 0.2;   // (after a jump or a crouch one foot may stay well in front, people stand like that)
+      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.16, twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
+      // deep in a crouch there is no room to swing a leg: come up a little first, then go
+      if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && this.pelvisY < CROUCH.walkH - CROUCH.goFrom) { this.speed = min(this.speed, 0.08); return; }
+      if (this.speed > 0.08 || balance.margin < (gait.apart > 0 && this.standTime < 0.4 ? -CROUCH.sway : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
         this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {

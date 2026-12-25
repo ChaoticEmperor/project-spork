@@ -1,2 +1,0 @@
-import { scenario, go } from './scen.mjs';
-for (const st of [-0.1,-0.25]) for (const h of [-0.6,-0.68,-0.74]) for (const tk of [0.0,-0.12]) { const o=[]; for (const v of [0,0.6,1.1,1.6]) { const r=scenario('j',4,(t,i)=>{go(i,t>0.45?v:0,0); if(t>0.5&&t<0.51)i.jump=true;},{quiet:true,keep:true,setup:s=>{const J=s.brain.skills.jump;J.straight=st;J.tuck=tk;J.hang=h;}}); o.push((r.fell===null?'ok':r.fell.toFixed(1))+' '+r.maxPitch.toFixed(2)); } console.log('straight',st,'hang',h,'tuck',tk,o.join(' | ')); }
