@@ -11,7 +11,7 @@ import { Partner } from './partner.js';
 import { makeLevel, buildLevel, tickLevel } from './level.js';
 import { Shooter } from './shooter.js';
 import { View } from './view.js';
-import { Input } from './input.js';
+import { Input, SteadyHand } from './input.js';
 import { Sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -111,6 +111,7 @@ export async function boot(saved = {}) {
   let last = performance.now(), bank = 0, tick = 0, prev = last, slow = 16, eased = last + 3000;
   apply(); document.body.classList.add('ready'); $('loading').remove();
 
+  const hand = new SteadyHand();
   function control(dt) {
     view.yaw -= input.look.x * 0.0052 * (input.aim ? 0.6 : 1); view.pitch = THREE.MathUtils.clamp(view.pitch + input.look.y * 0.0040 * (input.aim ? 0.6 : 1), input.aim ? -0.35 : -0.12, 1.2);
     input.look.x = input.look.y = 0;
@@ -119,11 +120,11 @@ export async function boot(saved = {}) {
     fwd.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)); right.set(-fwd.z, 0, fwd.x);
     I.move.set(0, 0, 0).addScaledVector(fwd, -m.y * m.speed).addScaledVector(right, m.x * m.speed);
     if (m.speed > 0.05 && !input.aim) {
-      I.heading = Math.atan2(I.move.x, I.move.z);
+      const h = hand.follow(Math.atan2(I.move.x, I.move.z), m.speed, dt); I.heading = h.heading; I.move.set(Math.sin(h.heading), 0, Math.cos(h.heading)).multiplyScalar(h.speed);
       // touch: let the camera drift behind a moving character
       // Only as far as the stick also points ahead. Straight sideways the camera stays, or he runs in circles
       if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * Math.max(0, -m.y) * dt * 1.6;
-    }
+    } else hand.speed = 0;
     I.crouch = input.crouch; if (input.jump) I.jump = true; input.jump = false;
     if (input.aim) {
       view.camera.getWorldDirection(eye); const o = view.camera.position, skip = view.dist * 0.4;

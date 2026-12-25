@@ -1,6 +1,23 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // input.js — keyboard + mouse and touch, boiled down to one small object.
 // ─────────────────────────────────────────────────────────────────────────────
+// A thumb never holds still. Handed on as it is, every little shake makes him steer: he weaves, twists his hips and loses speed.
+// So small changes of direction come through slowly and real turns at once. The same goes for how far the stick is pushed.
+export class SteadyHand {
+  constructor() { this.heading = 0; this.speed = 0; this.meant = false; }
+  // wanted heading (rad) and speed (m/s) → the ones to follow
+  follow(heading, speed, dt) {
+    if (speed < 0.05) { this.speed = 0; return this; }
+    if (this.speed < 0.05) { this.heading = heading; this.speed = speed; return this; }        // setting off: straight to it
+    const e = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading)), a = Math.abs(e);
+    if (a > 0.3) this.meant = true; else if (a < 0.03) this.meant = false;      // beyond 17° it is meant, and goes through at once to the end
+    this.heading += e * (1 - Math.exp(-dt * (this.meant ? 45 : 2 + 12 * a / 0.3)));
+    const d = speed - this.speed, real = Math.min(1, Math.max(0, (Math.abs(d) - 0.4) / 0.3));
+    this.speed += d * (1 - Math.exp(-dt * (3 + 57 * real)));
+    return this;
+  }
+}
+
 export class Input {
   constructor(el, ui) {
     this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, id: null }; this.look = { x: 0, y: 0 };
