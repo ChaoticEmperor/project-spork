@@ -105,8 +105,8 @@ export const WALK = {
   calmTurn: 1.12, calmTrouble: 0.28, calmDrift: 0.56, calmLag: 0.49, calmBack: 1.5, calmEase: 2.2, strollTill: 1.7,   // calmEase: how much of this he shrugs off before he turns careful. strollTill: no stroll above this speed (m/s), it is not steady there
   stand: 0.997,                                // hip height while standing still (m): knees all but straight
   // setting off from standing still: press with the heels at once (sole pressure this far behind the ankle, m), take the first step this much
-  // quicker, and let the asked speed rise this fast (m/s²)
-  goBack: -0.045, goHurry: 1.1, goAcc: 12,
+  // quicker (to walk, to run), and let the asked speed rise this fast (m/s²)
+  goBack: -0.045, goHurry: [1.1, 1.3], goAcc: 12,
   stepOff: [0.5, 1.2, 2],                      // wants to go behind him: step off that way at once while turning. At most this fast, only while slower than this (m/s), only if it is further round than this (rad)
   clear: 0.09, swingUp: 0.01,                  // level ground: ankle clearance over the floor, and how much it still rises after the toes leave (m)
   overEdge: 0.06,                              // stairs and bars: a foot rises at most about this much higher than it needs to clear the edge (m)
@@ -123,7 +123,7 @@ export const WALK = {
   learn: 0.25, gainMax: 0.2, gain0: 0,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.4,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
-  chase: 0.4,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing). It fades by itself as he gets there
+  chase: 0.4,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. It fades by itself as he gets there
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
