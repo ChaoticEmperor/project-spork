@@ -122,8 +122,8 @@ export const WALK = {
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
   learn: 0.25, gainMax: 0.2, gain0: 0,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
-  extra: 0.4,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
-  chase: 0.4,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. It fades by itself as he gets there
+  extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL

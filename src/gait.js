@@ -125,7 +125,7 @@ export class Gait {
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? 1 : G.narrow), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
     this.vCmd.copy(b.vDes).applyAxisAngle(UP, b.headingRate * now.step * (this.running ? G.lead : 1.5))
-      .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
+      .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 || b.wanted > RUN_FROM ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
   }
 
   // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit.
