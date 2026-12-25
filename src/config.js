@@ -220,28 +220,34 @@ export const JUMP = {
 
 // Crouching: low, one foot ahead, the rear heel up, the chest forward and turned a little: ready to go
 export const CROUCH = {
-  h: 0.56, walkH: 0.67,                        // hip height at rest and on the move (m)
+  h: 0.56, walkH: 0.64, fastH: 0.67,          // hip height at rest, sneaking slowly, and at top sneaking speed (m)
   lean: 0.85, hips: 0.35, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
-  apart: 0.42, wide: 0.26, heel: 0.85,         // one foot this far ahead of the other and this far to the side (m), the rear heel this high (rad)
+  apart: 0.42, wide: 0.26, heel: 0.75,         // one foot this far ahead of the other and this far to the side (m), the rear heel this high (rad)
   twist: 0.22, swing: 0.15,                    // the chest turns towards the rear leg (rad), and swings this far with each step when sneaking
   ankle: 0.8, walkTilt: 5,                     // an ankle bends this far with the foot flat (rad), beyond that the heel comes up; how much a steady trunk matters when sneaking
   quick: 0.36, shift: 0.05,                    // getting down: seconds for the one step he takes, and how close his weight must be to the other foot before it (m)
-  over: 0.6, steady: 0.06, heelRate: 3, tilt: 3,     // share of the weight on the front foot; the rear heel comes up when his weight is this close to that spot (m), and this fast (rad/s); how much a steady trunk matters down there
+  over: 0.5, steady: 0.06, heelRate: 3, tilt: 3,     // share of the weight on the front foot; the rear heel comes up when his weight is this close to that spot (m), and this fast (rad/s); how much a steady trunk matters down there
   wait: 0.16,                                  // he stays this much higher until the rear heel is up (m)
   ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
   walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
   step: 0.47, lift: 0.09, arm: 0.5,            // sneaking: seconds per step, foot clearance (m), arm swing
   armFwd: 0.05, armOut: 0.42, elbow: 0.45,    // arms hang low in front of the body, away from the knees
   turn: 0.3,                                   // has to turn further than this (rad)? then he stands up from the deep crouch into the sneak and steps round
-  goFrom: 0.05,                                // from the deep crouch he comes up to this much below `walkH` before he takes a step (m)
+  goFrom: 0.03,                                // from the deep crouch he comes up to this much below `walkH` before he takes a step (m)
+  knee: [15, 4], foot: 240, kneeFoot: 1,                   // how firmly the knees are kept pointing forward down there, and the feet kept where they are (N·m/rad, N·m·s/rad)
+  glide: 9,                                    // how hard he shifts his weight between the feet down there (m/s²)
+  goOver: 0.03,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
+  goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
   calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)
   fastest: 0.95,                               // top sneaking speed (m/s)
   drop: 6,                                     // how hard the hips may drop on the way down (m/s²)
+  slow: 1.5, rushLean: 0.55, rushStep: 0.44,   // moving faster than this (m/s) he first brakes, with this lean (rad) and this many seconds per step
 };
 
 // Falling and getting up
 export const FALL = {
+  tilt: 1.137, leaning: 0.5,                   // tipped over further than this (rad) he gives up and goes limp. Leaning forward on purpose (more than 0.3 rad) adds this share of the lean, or a deep crouch counts as half a fall
   rest: 0.45, keen: 0.15,                      // how long he lies still before he gets up (s): normally, and while the player pushes the stick
   one: 0.9, upright: 0.7, high: 0.5,           // from this time on (s) one foot on the floor is enough, if the chest is this upright and the hips this high (m): the other foot takes a step
 };
