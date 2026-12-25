@@ -843,7 +843,7 @@ export class Gait {
     const err = v1.copy(this.vCmd).sub(vel);
     let f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
     // braking: once his balance point is over the foot he presses there and no further ahead, or he stops short of the foot and falls back
-    if (this.halt > 0) f = min(f, max(-SOLE.heel, v2.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) + 0.01));
+    if (this.firm) f = min(f, max(-SOLE.heel, v2.copy(b.balance.icp).sub(L.ankle).dot(b.fwd) + 0.01));
     const l = clamp(-G.copGain * err.dot(b.left), -SOLE.half, SOLE.half);
     const want = this.want.copy(L.ankle).addScaledVector(b.fwd, f).addScaledVector(b.left, l);
     const k = (g + acc.y) / max(0.5, com.y - b.groundY);
@@ -1007,7 +1007,7 @@ export class Gait {
     let pitch = L.s < 0.5 ? lerp(L.liftPitch, 0, smooth(L.s / level)) : lerp(0, now.strike, smooth((L.s - 0.5) / 0.4));
     if (this.running) { // a runner's foot hangs from the shin, toes trailing. Only for the landing does it turn level
       v4.set(0, -1, 0).applyQuaternion(L.shin.q);
-      const k = min(1, max(this.boost, L.push, this.halt)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
+      const k = min(1, max(this.boost, L.push, this.firm ? this.halt : 0)), from = lerp(G.trailFrom, G.pushToes[0], k), till = lerp(0.95, G.pushToes[1], k);
       const hang = min(atan2(-v4.dot(b.fwd), -v4.y) + G.trail, G.trailMax);
       pitch = lerp(lerp(L.liftPitch, hang, smooth(L.s / 0.15)), now.strike, smooth((L.s - from) / (till - from)));
     }
