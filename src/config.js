@@ -174,33 +174,35 @@ export const STROLL = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.45, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, strike: -0.05 },
-    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.36, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, strike: -0.03 },
+    { v: 2.2, step: 0.4, duty: 0.33, lift: 0.181, fold: 0.4, h: 0.971, lean: 0.33, arm: 1.2, elbow: 1.4, out: 0.35, strike: -0.05 },
+    { v: 3.4, step: 0.38, duty: 0.265, lift: 0.221, fold: 0.33, h: 0.965, lean: 0.425, arm: 1.2, elbow: 1.55, out: 0.35, strike: -0.03 },
     { v: 5.6, step: 0.271, duty: 0.249, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.62, arm: 0.9, elbow: 1.6, out: 0.55, strike: 0.1 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,      // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
-  twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
+  twistHips: -0.2, twistChest: 0.5,                // how far hips and chest turn with each step (rad)
   hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
-  armBack: 0.6,                                 // arms hang this far back (rad). How far out is `out` in the table
+  armTurn: 0.45, armBend: 0.45,                 // arms turned inwards, so the hand comes up in front of the chest and not beside it (rad); how much more the elbow bends per rad the arm swings forward
+  armBack: 0.88,                                 // arms hang this far back (rad). How far out is `out` in the table
   bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
   width: [0.081, 0.095],
   legKp: 732, legKd: 57.7, capThigh: 233, capKnee: 511,
   trunkKp: 179, trunkKd: 31.2, trunkCap: 136,
-  heightKp: 88.1, heightKd: 15.3,
+  heightKp: 88.1, heightKd: 15.3, bounce: 1,     // …and 1 = the push goes on until the whole body flies up as fast as planned, 0 = only until the hips do
   push: 1, tilt: 2.528, yaw: 1.775,
   copStart: 0.064, copEnd: 0.145, copGain: 0.059, copFwd: 0.08,
   land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
   footAcc: 67.4, footAccV: 3.105,
   airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
   // the big swing of a run and a sprint: fold the leg (`fold` in the table) and drive the knee forward. Half-way the foot takes over again and lands on its spot as ever
-  foldFrom: 2.9, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
+  foldFrom: 2.4, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
   foldTurn: 0.6,                                // …and not while he still has to turn further than this (rad)
   foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
-  foldTill: 0.42, foldAcc: 120, legAcc: 120, sideLeg: 85,   // share of the swing after which the leg is folded most; how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
+  foldHold: 0.15,                                // the thigh swings on backwards until this share of the swing, while the heel already comes up behind him
+  foldTill: 0.34, foldAcc: 180, legAcc: 120, sideLeg: 85,   // share of the swing after which the leg is folded most; how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
   landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
   foldTo: 0.5,                                  // share of the swing after which the foot takes over
   foldHigh: 0.42,                               // a big swing cut short (he brakes): the ankle rises no higher than this any more (m), or the knee flies up to the chest
@@ -218,7 +220,8 @@ export const RUN = {
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.8, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
-  pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow, the most (m/s²), and how fast it may change (m/s³)
+  pushFrom: 0.1,                                // no extra push while he is less than this too slow (m/s)
+  pushGain: 4, pushMost: 2, pushRate: 20,       // push asked for per m/s too slow beyond that, the most (m/s²), and how fast it may change (m/s³)
   pushTill: 3.2,                                // no extra push above this speed (m/s): a sprint builds up gently, or he rocks himself over
   pushBack: 0.6,                                // how much further back the foot lands: 1 = all that the push needs, 0 = as in a steady run
   pushReach: 0.5, pushQuick: 0.6,               // a foot stands until it is this far behind the body (m), but at least this share of its usual time

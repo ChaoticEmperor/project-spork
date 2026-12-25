@@ -156,8 +156,9 @@ export class Gait {
   // Speeding up takes a push from behind: over a whole step the foot has to stand (push ÷ g × height) further back than usual.
   // But the leg is only so long. So the further back, the shorter it may stand, and the quicker the feet have to follow each other.
   #speedUp() {
-    const { G, now, b } = this, go = b.balance.vel.dot(b.fwd);
-    const want = this.leap || this.flying ? 0 : clamp(G.pushGain * (b.vDes.dot(b.fwd) - go), 0, G.pushMost * clamp((G.pushTill - go) / 0.5, 0, 1));
+    const { G, now, b } = this, go = max(b.balance.vel.dot(b.fwd), this.pace);
+    // (every step slows him down a little as he lands and speeds him up again as he leaves. That is no reason to hurry, or the steps get short and flat. So: his average speed counts too)
+    const want = this.leap || this.flying ? 0 : clamp(G.pushGain * (b.vDes.dot(b.fwd) - go - G.pushFrom), 0, G.pushMost * clamp((G.pushTill - go) / 0.5, 0, 1));
     this.boost += clamp(want - this.boost, -G.pushRate * dt, G.pushRate * dt);
     this.back = this.boost / g * b.balance.com.y;
     now.h -= G.pushSink * this.boost;
@@ -656,7 +657,10 @@ export class Gait {
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
     const yPlan = y0 + v0 * t - g * t * t / 2 + (A * Tst / 2) * (t - (Tst / PI) * sin(PI * u));
-    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - b.pelvis.v.y), -g * 0.9, leap ? 45 : 32);
+    // How long he flies depends on the whole body, not on the hips. The hips rise first and the legs still hang behind them: judged by the hips he was
+    // always "fast enough", stopped pushing and glided along with hardly any bounce
+    const rise = leap ? b.pelvis.v.y : lerp(b.pelvis.v.y, vel.y, G.bounce * smooth(u * 1.5));
+    acc.y = clamp(aPlan + G.heightKp * (yPlan - b.pelvisY) * (leap ? 0 : 1) + G.heightKd * (vPlan - rise), -g * 0.9, leap ? 45 : 32);
     // pressure rolls from mid-foot to toes; shift it back to speed up, forward to slow down
     const err = v1.copy(this.vCmd).sub(vel);
     const f = clamp(lerp(G.copStart, G.copEnd, smooth(u)) - G.copGain * err.dot(b.fwd), -SOLE.heel, SOLE.toe);
@@ -908,7 +912,9 @@ export class Gait {
     const r = v5.copy(L.target).sub(hip).addScaledVector(v, -tr), x = r.dot(f), up = max(0.4, now.h - HIP_DROP - L.target.y);
     const goal = { x: atan2(x, up), y: min(G.legMax, hypot(x, up)), z: r.dot(l) };
     const back = -(v.dot(f) - G.landAt * b.vDes.dot(f)) / goal.y;                    // swinging back when it lands (rad/s)
-    glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc); glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
+    // first the heel comes up behind him while the thigh still swings on backwards. Only then does the knee drive forward: the short leg is lighter
+    if (L.s < G.foldHold) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
+    glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
     const Tf = (G.foldTill - L.s) * Tsw;
     if (Tf > 0.03) glide(o.p, o.v, o.a, { y: now.fold }, 0, Tf, dt, 'y', G.foldAcc); else glide(o.p, o.v, o.a, goal, 0, T, dt, 'y', G.foldAcc);
     const s = sin(o.p.x), c = cos(o.p.x), R = o.p.y;
