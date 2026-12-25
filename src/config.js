@@ -84,9 +84,9 @@ export const RUN_FROM = 2.0; // m/s: walk below, run above
 export const WALK = {
   table: [
     { v: 0.0, step: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.3, strike: 0 },
-    { v: 0.7, step: 0.483, duty: 0.59, lift: 0.064, h: 0.974, lean: 0.2, arm: 0.75, elbow: 0.5, strike: -0.12 },
-    { v: 1.4, step: 0.5, duty: 0.631, lift: 0.111, h: 0.973, lean: 0.23, arm: 0.85, elbow: 0.55, strike: -0.22 },
-    { v: 2.0, step: 0.471, duty: 0.603, lift: 0.123, h: 0.955, lean: 0.26, arm: 0.9, elbow: 0.75, strike: -0.22 },
+    { v: 0.7, step: 0.483, duty: 0.59, lift: 0.064, h: 0.974, lean: 0.24, arm: 0.75, elbow: 0.5, strike: -0.12 },
+    { v: 1.4, step: 0.5, duty: 0.631, lift: 0.111, h: 0.973, lean: 0.27, arm: 0.85, elbow: 0.55, strike: -0.22 },
+    { v: 2.0, step: 0.471, duty: 0.603, lift: 0.123, h: 0.955, lean: 0.29, arm: 0.9, elbow: 0.75, strike: -0.22 },
   ],
   width: [0.241, 0.138],                       // step width when standing still / at the top of the gait
   legKp: 987, legKd: 69.6, capThigh: 121, capKnee: 244,   // swing-leg spring (per unit of inertia) and its limits
@@ -128,11 +128,13 @@ export const WALK = {
   hurryAt: 1.2, legHurry: 0.6, legTrail: 0.12, // speeding up to more than this (m/s): how much quicker he may swap feet, and how far the heel-off lets a leg trail beyond its length (m)
   // the swinging leg on good ground (gait.js, foldSwing). fold: 1 = the knee folds first until hip and ankle are
   // foldLen (m) apart, at foldTill (share of the swing), 0 = the old way, the foot is just carried over the floor. The thigh waits until foldHold before it is steered. foldLand: foot speed over the floor at landing (share of the
-  // walking speed), foldTrail: the toes hang this far below the line of the shin (rad), foldToes: from here on they come up to land, foldToe: room they keep over the floor (m)
-  fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02,
+  // walking speed), foldTrail: the toes hang this far below the line of the shin (rad), foldToes: from here on they come up to land, foldToe: room they keep over the floor (m).
+  // foldCalm: going this much too fast or sideways (m/s), he takes the old short way instead, to catch himself in time
+  fold: 1, foldLen: 0.62, foldTill: 0.38, foldHold: 0.1, foldLand: 0.9, foldTrail: 0.2, foldToes: 0.45, foldToe: 0.02, foldCalm: 0.3,
   // the style of the walk (words as in RUN): a relaxed lean from the waist, the chest turns over quiet hips, long loose arms that swing past the hips to behind the body
   armLead: 1,
   twistHips: 0, twistChest: 0.13, hipLean: 0.3, headLean: 0.7, armBack: 0.08, armOut: 0.17,
+  roughLean: 0.3,                              // share of that lean he keeps on stairs and broken ground
 };
 
 // The relaxed walk: what changes against WALK while all is well (good ground, no turn, no shove). Here he pushes off:
@@ -140,19 +142,19 @@ export const WALK = {
 export const STROLL = {
   table: [
     { v: 0.0, step: 0.394, duty: 0.609, lift: 0.07, h: 0.985, lean: 0.02, arm: 0.5, elbow: 0.3, strike: 0 },
-    { v: 0.7, step: 0.649, duty: 0.665, lift: 0.064, h: 0.987, lean: 0.2, arm: 0.75, elbow: 0.5, strike: -0.3 },
-    { v: 1.4, step: 0.477, duty: 0.578, lift: 0.111, h: 0.972, lean: 0.23, arm: 0.85, elbow: 0.55, strike: -0.3 },
-    { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.26, arm: 0.9, elbow: 0.75, strike: -0.3 },
+    { v: 0.7, step: 0.649, duty: 0.665, lift: 0.064, h: 0.987, lean: 0.24, arm: 0.75, elbow: 0.5, strike: -0.3 },
+    { v: 1.4, step: 0.477, duty: 0.578, lift: 0.111, h: 0.972, lean: 0.27, arm: 0.85, elbow: 0.55, strike: -0.3 },
+    { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.29, arm: 0.9, elbow: 0.75, strike: -0.3 },
   ],
   roll: 0.655, rollFrom: -0.0406, rollTo: 0.102, steer: 0.0695,   // how much the pressure under the sole runs by itself (0..1), from where to where (m ahead of the ankle), and how far it may leave that to steer (m)
-  rise: 0.85, dip: 0.03, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
+  rise: 0.7, dip: 0.025, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
   legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
   toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
   peel: 1.22, peelAt: 0.198, evenPeel: 0,  // heel-off angle (rad), reached when the foot is this far behind the hips (m). evenPeel 0 = the heel gathers speed, so the leg swings through with a running start
   heelUp: 0.428, heelFrom: 0.0543, heelSpan: 0.325,
-  aimReach: 0.38, aimRate: 27.4,             // how far ahead of the hip he aims a foot at most (m), how fast the aim may move (1/s)
+  aimReach: 0.33, aimRate: 27.4,             // how far ahead of the hip he aims a foot at most (m), how fast the aim may move (1/s)
   land: 1.15, footAcc: 93.3, clear: 0.0769, swingUp: 0.0132, wait: 0.104,
-  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: -0.05, gainMax: 0.3, fresh: 1, narrow: 0.65,
+  heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: -0.1, gainMax: 0.3, fresh: 1, narrow: 0.65,
 };
 
 export const RUN = {

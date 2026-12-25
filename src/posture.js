@@ -18,7 +18,7 @@ export class Posture {
     this.arms = ['L', 'R'].map((s, i) => ({ side: i ? -1 : 1, i, upper: n['upperArm' + s], fore: n['forearm' + s] }));
     this.lean = 0; this.bank = 0;
     this.aimDir = new Vector3(0, 0, 1); this.sight = new Vector3(0, 0, 1); this.trim = new Vector3();
-    this.breath = 0; this.turn = 0; this.nod = 0;
+    this.breath = 0; this.turn = 0; this.nod = 0; this.care = 0;
   }
 
   // Skills may override parts of the pose for this tick: { lean, roll, yaw, arms: fn(arm) → true if handled }
@@ -34,8 +34,9 @@ export class Posture {
 
     // lean into speed changes and turns
     const push = clamp(v1.copy(b.vDes).sub(b.balance.vel).dot(b.fwd), -1.5, 1.5);
-    // the relaxed lean belongs to walking FORWARD. Backwards or sideways he stays upright
-    const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1);
+    // the relaxed lean belongs to walking FORWARD on good ground. Backwards or sideways he stays upright, on stairs and broken ground he straightens up
+    this.care += ((b.rough > 0 && !b.gait.running ? 1 : 0) - this.care) * 0.02;
+    const ahead = b.gait.running || b.speed < 0.1 ? 1 : clamp(b.vDes.dot(b.fwd) / b.speed, 0, 1) * lerp(1, G.roughLean ?? 1, this.care);
     let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + 0.03 * push + (moving ? 0 : 0.008 * sin(this.breath));
     let bank = over.roll ?? clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * 0.8;
     this.lean += (lean - this.lean) * 0.08; this.bank += (bank - this.bank) * 0.08;

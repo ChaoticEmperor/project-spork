@@ -359,7 +359,7 @@ export class Gait {
       if (vault) this.b.skills.vault.fly();
     }
     L.push = this.boost;
-    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.scuff = 0; L.fold = null; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
+    L.state = 'swing'; L.s = 0; L.late = 0; L.aimed = L.again = false; L.look = 0; L.scuff = 0; L.fold = null; L.plain = this.running; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null;
     L.lift.copy(P.p); L.floorY = this.b.groundY;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q);
     L.liftPitch = -asin(clamp(v2.y, -1, 1));
@@ -671,7 +671,9 @@ export class Gait {
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
-    if (G.fold > 0 && !this.running && !rough && !b.crouch && !this.flying) return this.#foldSwing(L, tr, Tsw, Tst, T, A);
+    // Sliding on out of a run, or sideways out of a turn? Then this step has to catch him: no time to fold the knee first
+    if (max(b.balance.vel.dot(b.fwd) - b.vDes.dot(b.fwd), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left))) > G.foldCalm) L.plain = true;
+    if (G.fold > 0 && !L.plain && !this.running && !rough && !b.crouch && !this.flying) return this.#foldSwing(L, tr, Tsw, Tst, T, A);
     L.fold = null;
     if (lift < 150) {
       glide(P.p, P.v, P.a, L.target, b.vDes.x * vf, T, dt, 'x', A);
