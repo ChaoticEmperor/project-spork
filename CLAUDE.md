@@ -37,12 +37,12 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A number that divides by zero (NaN) freezes him for good and looks like "did not fall". `fallen()` in `test/harness.mjs` counts it as a fall. Settings that only WALK or only RUN has must be read from that table, not from `G`.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 
-## State (24 December 2026, evening)
-Look score 4.7 (`FROM=941 node test/look.mjs all 4`), it was 12.1. `npm test` 29 of 29. Seeds nobody tuned on (`FROM=1001 node test/compare.mjs run|walk all 12`): 124 of 126 runs without a fall for running, 111 of 114 for walking. Long sprints 24 of 24. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.5 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
+## State (25 December 2026)
+Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 29 of 29. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
 
 ## Next
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp and stairs at full stick, both feet on each stair going up. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
 - Stairs and broken ground still borrow a steady hand (`support.roughHand` 0.75; 0.55 fell 8 times in 24 going down stairs, against 2). Smooth ramps need only 0.2 (`slopeHand`).
-- `test/tune.mjs` has not been run since the running rewrite. A run of an hour on a machine with many cores should help.
+- `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.
 - Longer, more human muscle delays with more `foresight`, then tiredness.
 - Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and the licence quoted on Epic's forum is Unreal-only.

@@ -123,32 +123,32 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.386, duty: 0.402, lift: 0.13, h: 0.98, lean: 0.124, arm: 0.9, elbow: 1.4, strike: -0.05 },
-    { v: 3.4, step: 0.348, duty: 0.33, lift: 0.15, h: 0.97, lean: 0.147, arm: 0.9, elbow: 1.55, strike: -0.03 },
-    { v: 5.6, step: 0.268, duty: 0.27, lift: 0.27, h: 0.96, lean: 0.181, arm: 0.9, elbow: 1.6, strike: 0.1 },
+    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.129, h: 0.971, lean: 0.102, arm: 0.9, elbow: 1.4, strike: -0.05 },
+    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.158, h: 0.965, lean: 0.17, arm: 0.9, elbow: 1.55, strike: -0.03 },
+    { v: 5.6, step: 0.271, duty: 0.249, lift: 0.288, h: 0.963, lean: 0.248, arm: 0.9, elbow: 1.6, strike: 0.1 },
   ],
-  sink: 0.17, reachLeg: 0.86, sideFar: 6,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
-  sinkRate: 1, riseRate: 0.05,                  // how fast he may come down and up again (m/s)
-  trail: 0.3, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
+  sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
+  sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
+  trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
-  width: [0.081, 0.07],
-  legKp: 1043, legKd: 69.6, capThigh: 256, capKnee: 612,
-  trunkKp: 180, trunkKd: 26, trunkCap: 130,
-  heightKp: 78.4, heightKd: 21.4,
-  push: 1, tilt: 2.286, yaw: 1.04,
-  copStart: 0.084, copEnd: 0.131, copGain: 0.035, copFwd: 0.08,
-  land: 0.603, landDown: 0.8, soonest: 0.05, reach: 0.658,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
-  footAcc: 52.4, footAccV: 4.356,
-  airAcc: 25,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
-  airLegs: 0.5, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
-  half: 0.5, brake: 0.076,                      // touch-down point: ahead by half the stance travel + k·(speed error)
-  spinHold: 0.55, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
+  width: [0.081, 0.095],
+  legKp: 732, legKd: 57.7, capThigh: 233, capKnee: 511,
+  trunkKp: 179, trunkKd: 31.2, trunkCap: 136,
+  heightKp: 88.1, heightKd: 15.3,
+  push: 1, tilt: 2.528, yaw: 1.775,
+  copStart: 0.064, copEnd: 0.145, copGain: 0.059, copFwd: 0.08,
+  land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
+  footAcc: 67.4, footAccV: 3.105,
+  airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
+  airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
+  half: 0.477, brake: 0.068,                      // touch-down point: ahead by half the stance travel + k·(speed error)
+  spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
   learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
-  lead: 1, ffTurn: 0.01,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
-  crossShort: -0.02, crossLong: -0.003,
-  heel: 0.8, heelFrom: 0.5, heelTime: 0.2,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
+  lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
+  crossShort: -0.039, crossLong: -0.033,
+  heel: 0.681, heelFrom: 0.514, heelTime: 0.154,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
-  legMax: 0.845,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
+  legMax: 0.842,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.4, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
@@ -162,7 +162,7 @@ export const RUN = {
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed, run only above that one; how fast the hips come up to walking height (m/s)
-  learn: 0.25, gainMax: 0.50, steady: 0.15,
+  learn: 0.25, gainMax: 0.5, steady: 0.15,
 };
 
 // Reading the floor for the next foothold: a drop of more than `drop` (m) is too deep for one step if there is a stair on the way,
