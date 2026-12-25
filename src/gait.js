@@ -174,7 +174,10 @@ export class Gait {
   #brisk() {
     const { b, G, now } = this, slide = abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left));
     const hard = b.alert > 0 || b.braking || b.rough > 0 || b.skills.vault.pending || this.wall || this.leap || this.flying ? 1 : max(this.dropped, clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1));
-    this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
+    // Shoved or steered in the middle of a long flight? The step he is in can not be changed any more, only the next one. Planned anew in the air, the foot
+    // rushed down, hung over the floor on a straight leg, and the leg that stopped so suddenly threw his chest forward
+    const aloft = this.legs[0].state === 'swing' && this.legs[1].state === 'swing' && !this.leap && !this.flying && !b.skills.vault.pending;
+    if (!aloft || hard < this.brisk) this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
     now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk); this.tall = now.h; now.h = lerp(now.h, now.quickH, this.brisk);
   }
 
@@ -268,8 +271,8 @@ export class Gait {
   #withinReach(h) {
     const { legs, G } = this, N = legs[0].s > legs[1].s ? legs[0] : legs[1]; let need = h;
     if (N.state === 'swing' && N.aimed) need = min(h, max(h - G.sink, sqrt(max(0.01, G.reachLeg ** 2 - N.far ** 2 - G.sideFar * this.brisk * N.aside ** 2)) + ANKLE_H + HIP_DROP));
-    const k = this.brisk;
-    this.sunk = clamp(h - need, this.sunk - lerp(lerp(G.riseEven, G.riseRate, k), G.riseFast, min(1, this.boost)) * dt, this.sunk + lerp(G.sinkEven, G.sinkRate, k) * dt);
+    const k = this.brisk, aloft = k < 0.5 && legs[0].state === 'swing' && legs[1].state === 'swing';      // (in a long flight he falls as he falls. Wanting to land lower now only makes the foot wait)
+    this.sunk = clamp(aloft ? min(h - need, this.sunk) : h - need, this.sunk - lerp(lerp(G.riseEven, G.riseRate, k), G.riseFast, min(1, this.boost)) * dt, this.sunk + lerp(G.sinkEven, G.sinkRate, k) * dt);
     return h - this.sunk;
   }
 
