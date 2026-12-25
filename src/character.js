@@ -192,7 +192,7 @@ export class Character {
       this.standTime += this.dt;
       if (this.time < 0.15) return;                       // let the soles settle on the floor first
       const [A, B] = gait.legs, d = v1.copy(A.ankle).sub(B.ankle), wide = d.dot(this.left), apart = abs(d.dot(this.fwd));
-      const awkward = wide < 0.13 || wide > 0.42 || apart > 0.36, twisted = gait.footTwist() > 0.45;
+      const awkward = wide < 0.13 || wide > 0.42 || apart > STAND.ahead + 0.14, twisted = gait.footTwist() > 0.45;
       if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * 0.8 : 0.012) || (this.standTime > 0.5 && awkward) || (this.standTime > 0.1 && twisted)) {
         this.rest.step = null; this.mode = 'walk'; gait.startStepping();         // ← step-catching: the capture point left the feet
       }
