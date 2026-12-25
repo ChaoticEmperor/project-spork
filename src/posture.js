@@ -27,9 +27,9 @@ export class Posture {
     const moving = b.mode === 'walk' ? clamp(b.speed / 1.2, 0, 1) : 0;
     const c = cos(2 * PI * b.gait.phase);                   // +1 when the left foot lands, −1 when the right does
     const twist = b.aim ? 0.3 : 1;
-    const yawP = G.twistHips * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
+    const run = b.gait.running, hipTurn = run ? now.hips : G.twistHips, yawP = hipTurn * moving * c, yawC = G.twistChest * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = G.twistHips * slope, spinC = G.twistChest * slope * twist;
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = G.twistChest * slope * twist;
     // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
     const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;
@@ -100,12 +100,12 @@ export class Posture {
     const swing = atan2(v1.dot(b.fwd), -v1.y);
     // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
     const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
-    const pitch = -(now.arm * 0.75 * swing) + G.armBack;
+    const run = b.gait.running, back = run ? now.back : G.armBack, pitch = -(now.arm * 0.75 * swing) + back;
     // the elbow bends more as the hand comes up in front. A runner's opens a little again behind him
-    const more = b.gait.running ? G.armBend : pitch < 0 ? 0.6 : 0, bend = -more * (b.gait.running ? pitch - G.armBack : pitch);
+    const more = run ? G.armBend : pitch < 0 ? 0.6 : 0, bend = -more * (run ? pitch - back : pitch);
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
     const { rest } = b, r = rest.k, a = STAND.arms, f = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], f), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
-    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(now.out ?? G.armOut, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(now.elbow + bend, mixed(a.elbow) + drift, r), undefined, undefined, (G.armTurn ?? 0) * (1 - wobble));
+    this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(run ? now.out : G.armOut, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(now.elbow + bend, mixed(a.elbow) + drift, r), undefined, undefined, (G.armTurn ?? 0) * (1 - wobble));
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
     const rate = clamp(now.arm * 0.75 * thigh.w.dot(b.left), -12, 12) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);

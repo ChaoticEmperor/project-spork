@@ -653,6 +653,8 @@ export class Gait {
       muscles.spinGoal.copy(left).multiplyScalar(clamp(k * (now.lean - asin(up.dot(fwd))), -G.spinMost, G.spinMost)).addScaledVector(fwd, clamp(k * asin(up.dot(left)), -G.spinMost, G.spinMost));
       muscles.spinHold = G.spinHold * smooth((u - G.spinFrom) / 0.3);
     }
+    // his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push
+    if (!leap) y0 += clamp((L.y0 ?? y0) - y0, 0, 0.04);
     const A = (vEnd - v0) / Tst + g;
     const aPlan = -g + A * (PI / 2) * sin(PI * u);
     const vPlan = v0 - g * t + (A * Tst / 2) * (1 - cos(PI * u));
@@ -913,7 +915,7 @@ export class Gait {
     const goal = { x: atan2(x, up), y: min(G.legMax, hypot(x, up)), z: r.dot(l) };
     const back = -(v.dot(f) - G.landAt * b.vDes.dot(f)) / goal.y;                    // swinging back when it lands (rad/s)
     // first the heel comes up behind him while the thigh still swings on backwards. Only then does the knee drive forward: the short leg is lighter
-    if (L.s < G.foldHold) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
+    if (L.s < now.hold) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
     glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
     const Tf = (G.foldTill - L.s) * Tsw;
     if (Tf > 0.03) glide(o.p, o.v, o.a, { y: now.fold }, 0, Tf, dt, 'y', G.foldAcc); else glide(o.p, o.v, o.a, goal, 0, T, dt, 'y', G.foldAcc);
