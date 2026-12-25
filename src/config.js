@@ -116,6 +116,7 @@ export const WALK = {
   footDown: 0.1,                               // seconds the foot takes to roll down from the heel. Shorter slaps
   learn: 0.25, gainMax: 0.2, gain0: -0.05,     // how fast he learns to ask for more speed than he wants, the most he may ask extra, and what he starts out with
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
+  turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
   steady: 0.15,                                // …but he only learns while the wish holds still: at most this much change per step (m/s)
   fastLegs: 1,                                 // 1 = just out of a run the swinging leg still has a runner's strength (0 = it kicks out in front)

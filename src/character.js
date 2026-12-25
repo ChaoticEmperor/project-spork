@@ -150,6 +150,8 @@ export class Character {
     if (abs(lead) > 0.5 && lead * this.headingRate > 0) this.headingRate *= 0.5;
     // running, the body keeps flying the old way for a while: wait for it, or the feet have to land out of reach
     if (fast && !strafe && this.headingRate * this.balance.vel.dot(this.left) < 0 && abs(this.balance.vel.dot(this.left)) > RUN.slip * max(1, this.balance.vel.dot(this.fwd))) this.headingRate *= 1 - 12 * dt;
+    // walking too: a heading that runs on while the feet still carry him the old way winds the hips up like a spring, and they swing far past the new direction
+    if (!fast && !strafe && !(this.rough > 0)) this.headingRate *= 1 - min(0.25, 60 * dt * max(0, -this.balance.vel.dot(this.left) * Math.sign(this.headingRate) - WALK.turnSlip));
     this.heading += this.headingRate * dt;
     this.fwd.set(sin(this.heading), 0, cos(this.heading));
     this.left.set(cos(this.heading), 0, -sin(this.heading));
