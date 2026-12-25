@@ -181,10 +181,10 @@ export const STROLL = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 1.35, back: 0.82, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05 },
+    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05 },
     { v: 3.4, step: 0.38, duty: 0.265, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.965, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03 },
-    { v: 4.4, step: 0.303, duty: 0.287, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0, h: 0.964, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03 },
-    { v: 5.6, step: 0.271, duty: 0.249, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0, h: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1 },
+    { v: 4.4, step: 0.39, duty: 0.23, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0.12, h: 0.964, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03 },
+    { v: 5.6, step: 0.37, duty: 0.19, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
@@ -199,6 +199,7 @@ export const RUN = {
   bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
   armLoose: 0,
   armBoth: 0.6,                                 // both thighs further forward than this on average (rad) is sitting, not swinging: the arms ignore the rest
+  armMost: 1.4, armSlow: 0.35,                  // highest an upper arm may swing up behind him (rad from hanging, the lean of the chest counts too), and how long before that it slows down (rad)
   elbowKp: 320,                                 // how firmly he holds his elbows bent (spring per unit of inertia; walking: 140)
   armSoft: 45,                                  // how closely an arm copies the swing of the opposite thigh (1/s). Lower = softer, but it falls behind the legs
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind

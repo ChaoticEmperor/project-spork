@@ -90,6 +90,7 @@ export class Posture {
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {
+      b.rig.moveTone(A.fore, 0, 1);              // the elbow's own damping at rest. Only #swingArm lets it move along: left at the speed of the last arm swing, it bent the elbow wrong for as long as he aimed
       if (over.arms?.(A, this)) continue;
       if (b.aim) this.#aimArm(A); else this.#swingArm(A);
     }
@@ -132,14 +133,17 @@ export class Posture {
     const go = -thigh.w.dot(b.left) + sits * (thigh.w.dot(b.left) + O.w.dot(b.left)) / 2, at = swing - sits * both;
     if (A.x === undefined || Math.abs(at - A.x) > 1) { A.x = at; A.v = 0; }
     const acc = clamp(w * w * (at - A.x) + 2 * w * (go - A.v), -200, 200); A.v += acc * b.dt; A.x += A.v * b.dt;
-    const pitch = S.back - S.arm * lerp(at, A.x, S.run);                    // (walking, the arms are loose and simply follow)
+    let pitch = S.back - S.arm * lerp(at, A.x, S.run), gives = 1, slows = 0;           // (walking, the arms are loose and simply follow)
+    // A runner's upper arm stays below level behind him. The leg that pushes off the first steps goes far back while the chest still leans hard, and both together flung the arm up like a wing. So it slows down softly before that
+    const room = pitch - (RUN.armMost - RUN.armSlow - this.lean), over = room > 0 ? Math.tanh(room / RUN.armSlow) : 0;
+    if (over > 0) { pitch += S.run * (RUN.armSlow * over - room); gives = 1 - S.run * over * over; slows = -2 * S.run * over * (1 - over * over) / RUN.armSlow * (S.arm * A.v) ** 2; }
     // the elbow bends more as the hand comes up in front. A runner's opens a little again behind him
     const fore = pitch < 0 ? 0.6 : 0, more = lerp(fore, RUN.armBend, S.run), bend = -lerp(fore * pitch, RUN.armBend * (pitch - S.back), S.run);
     // standing relaxed: arms hang loose, a little off the body, the two of them never quite the same, and rise a touch with each breath
     const { rest } = b, r = rest.k, a = STAND.arms, front = 0.5 - 0.5 * A.side * this.side, mixed = (x) => lerp(x[1], x[0], front), drift = 0.03 * sin(rest.time * 0.7 + A.i * 2);
     this.arm(A, lerp(lerp(pitch, mixed(a.back) + drift, r), -0.3, wobble), lerp(lerp(S.out, mixed(a.out) + 0.012 * sin(this.breath), r), 0.95, wobble), lerp(S.elbow + bend, mixed(a.elbow) + drift, r), undefined, undefined, S.turn * (1 - wobble));
     // The target moves, so tell the muscles how fast. Aiming at where the target IS makes the arm trail behind it, too late to cancel the twist of the legs.
-    const rate = -S.arm * lerp(clamp(go, -14, 14), A.v + acc / 20, S.run) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
+    const rate = (-S.arm * lerp(clamp(go, -14, 14), A.v + acc / 20, S.run) * gives + slows / 20) * (1 - wobble) * b.gait.G.armLead, T = b.muscles.targets;
     T[A.upper.i].w.addScaledVector(v2.set(1, 0, 0).applyQuaternion(this.n.chest.q), rate);
     // a runner keeps his elbows tight: soft ones were pulled open by the jerk of the first steps
     const f = T[A.fore.i]; f.rate = more * rate; f.kp = lerp(f.kp, RUN.elbowKp, S.run); f.kd = lerp(f.kd, 2 * Math.sqrt(RUN.elbowKp), S.run);
