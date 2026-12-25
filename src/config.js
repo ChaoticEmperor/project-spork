@@ -316,6 +316,49 @@ export const STAND = {
 // `pace`: walking speed over high steps (m/s)
 export const FLOOR = { drop: 0.22, back: 8, short: 4, retreat: 0.15, again: 0.5, steepest: 0.35, toesOver: 0.04, pace: 0.65 };
 
+// Climbing stairs and kerbs (climb.js). Lengths in m along the way he goes, seen from the ankle; times in s; angles in rad
+export const CLIMB = {
+  on: true,                                    // false = cross them with the ordinary walk
+  step: 0.6, stepDown: 0.62, stepFlat: 0.52,   // time per stair going up, going down, and per step on the level in between: about 100 steps a minute
+  slow: 0.7, perRise: 0.8,                     // …with the stick hardly pushed, and how much longer per metre of rise above 17 cm
+  both: 0.26,                                  // share of a step with both feet down
+  tall: 0.965, hipK: 300, heightKp: 120, heightKd: 20,   // hips this high over the foot that carries, how softly their wanted height changes, and the hip-height spring
+  leanUp: 0.21, leanDown: 0.03, arm: 0.8, elbow: 0.55,   // chest lean, arm swing, elbow bend
+  tilt: 0.7,                                   // how much a steady trunk matters compared with getting forward. High (5, as in a walk) he stays stiff and falls behind on every stair
+  // the balance point and the pressure under the sole
+  press: 0.065, heel: -0.035, toe: 0.15, side: 0.026, inside: 0.01,   // where the pressure should be, how far back, forward and sideways it may go, and how far inside the middle of the sole it aims
+  leadUp: 0.04, leadDown: 0,                   // aim the balance point this much further ahead
+  gripFirst: 0.25,                             // a foot that has only just landed may push sideways or brake this much (share of its load) until it really carries. With full grip it slid away under him
+  sideFirst: 20, sideLess: 4,                  // both feet down: getting over the front foot sideways counts this much more than forward; less when he is stuck
+  // when may the rear foot leave the floor? Weight this far over the front foot (up or down a stair, on the level), and no more than this beside it
+  go: 0, goFlat: -0.1, lean: 0.05, tooFar: 0.13, outside: 0.08, flatFall: -0.03,      // …but at once when he falls this far to the inside or the outside; with both soles flat only when his weight leaves them by this much
+  patience: 1.2, heelBack: 0.03, backStep: 0.13, oneMore: 0.16,       // longest wait; heel of the rear foot back down if he sinks back this close to its toes; step back once he is this far behind; one more step if he wants to stop but is this far ahead
+  wait: 0.6, hurry: 1.25, hurryMore: 4, hurrySide: 0.35,     // slowest and fastest clock while a foot is in the air, how much faster (up to 0.5) per metre that the pressure would have to go beyond the toes, and when he falls sideways
+  // the foot in the air
+  commit: 0.7, caught: 0.07,                   // the foothold is settled after this share of the swing; a foot that touches this much too high is caught on an edge
+  further: 0.02, furtherUp: 0.08, nearer: 0.05, // how far it may shift along the tread to catch him
+  clear: 0.04, clearHeel: 0.03, toeLag: 0.035, brisk: 0.8,    // room over the edges for the toes and the heel, and in front of the toes when he sets off from a stand: the foot follows its path a little late; 1 = lowest top speed forward, 0 = softest start and end
+  topAt: 0.55, topDown: 0.42,                  // when the foot is highest going up and down (share of the swing)
+  legMost: 0.835, legPush: 0.84, legSink: 0.12,               // longest hip-to-ankle distance for the foot reaching down, and for the rear foot pushing off (for that he sinks no deeper than legSink)
+  toesUp: -0.08, toesFirst: 0.3, footLead: 0.12, heelDown: 0.16, ankle: 0.7,   // foot angle in the air and landing on a lower stair (toes first), asked this much ahead of time, how long the heel takes to follow, and how far the shin leans before the heel must lift
+  // where the feet go
+  wide: 0.17, stand: 0.21, beside: 0.06, narrowest: 0.1, widest: 0.42,     // feet apart sideways: usual, when he stops (and then at least this far outside of where his weight will be), and the limits
+  heelRoom: 0.085, heelOver: 0.015, toeRoom: 0.25, ball: 0.13, onUp: 0.065, onDown: 0.13,   // an ankle stays this far off the stair behind it (going down), off its own front edge (going up), off the next stair, and off an edge it may hang its toes over; best spot going up and down
+  reach: 0.5, reachStair: 0.56, twoAtOnce: 0.24,             // longest step on the level and to a stair; two low stairs at once only when his weight is already this far ahead
+  steepest: 0.63,                              // met at more of an angle than this (0.58 = 30°) he crosses them walking
+  askew: [0.2, 0.5, 0.12, 0.62],               // stairs going up at an angle: from this slant to this one (sideways per metre ahead, 0.58 = 30°) he brings his feet this close together and reaches this far to a stair
+  // the eyes, and what counts as a stair
+  look: 1.7, grid: 0.03, half: 0.045,          // how far, how fine, half the width of a sole
+  narrow: 0.17, highest: 0.25, regular: 0.03, least: 0.07,   // shorter than this is no tread, higher is no stair, more uneven is no flight, lower is no step at all
+  from: 1.2, till: 1.45, fastest: 1.3,         // he starts climbing with the first edge this near and at most this fast (m/s), and stops with none left within `till`
+  // his weight this far behind or ahead of the foot he stands on, or to the outside or inside of it (m)? Then the ordinary walk takes over and catches him
+  lost: { back: -0.2, ahead: 0.75, out: -0.12, in: 0.35 },
+  // out of a walk he starts climbing only when all is well: at least this fast forward, at most this fast sideways (m/s), feet this far apart sideways, the rear one at most this far behind, hips this high over the lower foot, weight at most this far behind the front foot (m)
+  steady: { go: 0.3, aside: 0.4, feet: [0.1, 0.5], long: 0.65, tall: 0.8, over: -0.08 },
+  turnRate: 1.3,                               // on stairs he turns no faster than this (rad/s), or the feet cannot keep up on the narrow treads
+  turnFirst: 0.9, turnTill: 0.2,               // wants to go this far round? Then he turns first, with ordinary steps, until he faces it this well
+};
+
 // Jumping from a run: the last stride comes in lower, then one short strong push
 export const LEAP = {
   sink: 0.10, plant: -0.08, width: 0.2,        // hips lower by, foot this much further ahead, and nearly under the middle (share of the step width)

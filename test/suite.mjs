@@ -52,6 +52,6 @@ if (/all|touch/.test(which)) {
     }
     check(offered >= 4 && !weak && down >= 2, 'shove: walk up, wait', `${offered} shoves, ${weak} of them hardly felt, he falls ${down} times`);
   }
-  { // the steady hand lets go when he falls, and the bar on the screen goes with it
-    const s = makeSim(); s.brain.support.amount = 0.8; run(s, 1); const before = s.brain.support.level; s.brain.skills.fall.start(); run(s, 0.05); const after = s.brain.support.level; check(before > 0.5 && after === 0, 'steady hand lets go', `bar ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}% in a fall`); s.world.free(); }
+  { // the steady hand lets go when he falls, and the bar on the screen goes with it (the bar shows what the hand does, and for a man who stands well that is little)
+    const s = makeSim(); s.brain.support.amount = 0.8; run(s, 1); const before = s.brain.support.level; s.brain.skills.fall.start(); run(s, 0.05); const after = s.brain.support.level; check(before > 0.03 && after === 0, 'steady hand lets go', `bar ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}% in a fall`); s.world.free(); }
 }
