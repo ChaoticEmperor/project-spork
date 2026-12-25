@@ -151,7 +151,7 @@ export const RUN = {
   land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
   footAcc: 67.4, footAccV: 3.105,
   airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
-  foldFrom: 2.9, foldTill: 0.42, foldAcc: 120, legAcc: 120, sideLeg: 85, landAt: 0.35, landLow: 0, foldSide: 2.5, foldSlow: 0.9, foldHigh: 0.42,
+  foldFrom: 2.9, foldTill: 0.42, foldAcc: 120, legAcc: 120, sideLeg: 85, landAt: 0.35, landLow: 0, foldSide: 2.5, foldSlow: 0.9, foldHigh: 0.42, turnLean: 0.3,
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   brake: 0.08,                      // touch-down point: ahead by half the stance travel + k·(speed error)
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over

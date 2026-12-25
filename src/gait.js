@@ -42,7 +42,7 @@ export class Gait {
     this.halt = 0;                      // running: how hard he is braking right now (m/s²)
     this.airStep = { step: 0, duty: 0 }; // …and the step length and stance share he left the ground with
     this.quick = 1; this.nominal = 1;   // …how much shorter this foot stands than usual (share), and that usual time (s)
-    this.even = false; this.short = 0;// …how much lower than planned his hips are when he lands (m)
+    this.even = false; this.uneven = 1; this.short = 0;// …how much lower than planned his hips are when he lands (m)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
@@ -121,6 +121,8 @@ export class Gait {
     } else this.boost = this.back = this.halt = this.airStep.step = 0;
     // Does he run evenly, straight on or in a gentle bend? Only then the legs swing in the big, folded way
     this.even = this.running && !this.leap && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && this.pace * abs(b.headingRate) + 3 * abs(b.balance.vel.dot(b.left)) < G.foldSide && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
+    this.uneven = clamp(this.uneven + (this.even ? -4 : 8) * dt, 0, 1);
+    if (this.running) now.lean -= G.turnLean * this.uneven * clamp((this.pace - 3) / 1, 0, 1);                  // …otherwise he sits up a little: chest over the feet, ready to push any way
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
     if (!this.running && this.low > 0) { now.h -= this.low; this.low -= RUN.riseBy * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
@@ -691,7 +693,7 @@ export class Gait {
     } else { P.v.x *= 0.95; P.v.z *= 0.95; }
     // Walking on level ground the heel peel has already carried the ankle up, so clearance counts from the FLOOR. Broken ground gets the high step
     v4.y = this.running || b.rough > 0 || b.crouch ? max(L.lift.y, L.target.y) + now.lift : max(L.lift.y + G.swingUp, max(L.floorY, L.target.y - L.landY) + ANKLE_H + G.clear);
-    const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + 0.2 * big - L.s) * Tsw;       // a big lift gets more time
+    const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + (L.leg ? 0 : 0.2 * big) - L.s) * Tsw;       // a big lift gets more time
     if (L.leg && Tup > 0.04) v4.y = min(v4.y, max(P.p.y, L.floorY + G.foldHigh));   // gave up the folded swing half-way: high enough is enough, or the knee flies up to the chest
     if (folds); else if (Tup > 0.04) glide(P.p, P.v, P.a, v4, 0, Tup, dt, 'y', A * 1.5);
     else { v4.y = L.target.y - (L.late ? 0.03 + L.late * 0.5 : 0); glide(P.p, P.v, P.a, v4, this.running ? -G.landDown : -0.2, T, dt, 'y', A * 1.5); }
