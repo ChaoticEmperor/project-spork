@@ -188,11 +188,11 @@ export class Gait {
   // Hips low, or the leg does not reach that far out. Chest a little back, or the feet stop and the chest does not.
   #slowDown() {
     const { G, now, b } = this, go = b.balance.vel.dot(b.fwd);
-    const most = b.braking ? G.stopMost : G.bendBrake * smooth(abs(this.side) / G.sway - 0.3) * clamp(go - G.bendFast, 0, 1);
+    const stops = b.braking && b.wish < G.stopBelow, most = b.braking ? G.stopMost : G.bendBrake * smooth(abs(this.side) / G.sway - 0.3) * clamp(go - G.bendFast, 0, 1);
     const want = this.leap || this.flying ? 0 : clamp(G.stopGain * (go - b.vDes.dot(b.fwd) - G.stopFrom), 0, most);
-    this.halt += clamp(want - this.halt, -G.pushRate * dt, (b.braking ? G.stopRate : G.pushRate) * dt);
+    this.halt += clamp(want - this.halt, -G.pushRate * dt, (stops ? G.stopRate : G.pushRate) * dt);
     if (!(this.halt > 0)) { this.brakes = 0; this.firm = false; return; }
-    if (b.braking) this.firm = true; else if (most > 0) this.firm = false;          // a real stop, or just a sprinter easing off for a bend?
+    this.firm = b.braking ? stops : this.firm && !(most > 0);                    // a real stop, or just braking to turn back or for a bend?
     this.back = -this.halt / g * b.balance.com.y;
     now.h -= G.stopSink * this.halt; now.lean -= (this.firm ? G.stopLean : G.bendLean) * this.halt;
     const stand = this.nominal * this.quick, fly = now.step - this.nominal, fast = clamp(go - 3.5, 0, 1);      // (out of a sprint the legs swing further and need more time)
@@ -452,7 +452,7 @@ export class Gait {
   #changeGait() {
     const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (b.braking ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (b.braking && b.wish < G.stopBelow ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
