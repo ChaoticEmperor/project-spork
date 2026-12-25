@@ -78,7 +78,6 @@ export const SIZE = {
 //   lift  : ankle clearance in the swing (m)            h    : hip-line height over the floor (m)
 //   lean  : forward lean of the chest (rad)             arm  : arm swing gain     elbow : resting elbow bend
 //   running only — fold: shortest hip-to-ankle length in the swing (m), smaller = heel closer to the seat   out: arms this far from the body (rad)
-//     half: the foot lands this share of the stance travel ahead of him   learn: how fast he learns to land it a little further back or ahead when he is too slow or too fast (m per m/s, per step)
 //   strike: foot pitch at touch-down (− = heel first)      quick: walking only, `step` when he has to be careful
 //   (lift in a walk counts for broken ground and crouching, see `clear` for level ground)
 export const RUN_FROM = 2.0; // m/s: walk below, run above
@@ -132,17 +131,16 @@ export const WALK = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.45, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, half: 0.477, learn: 0.03, strike: -0.05 },
-    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.36, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, half: 0.5, learn: 0.025, strike: -0.03 },
-    { v: 4.9, step: 0.33, duty: 0.29, lift: 0.345, fold: 0.345, h: 0.964, lean: 0.395, arm: 0.9, elbow: 1.58, out: 0.52, half: 0.535, learn: 0.017, strike: 0.06 },
-    { v: 5.8, step: 0.32, duty: 0.24, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.3, arm: 0.9, elbow: 1.6, out: 0.6, half: 0.55, learn: 0.02, strike: 0.1 },
+    { v: 2.2, step: 0.385, duty: 0.389, lift: 0.181, fold: 0.45, h: 0.971, lean: 0.255, arm: 0.9, elbow: 1.4, out: 0.35, strike: -0.05 },
+    { v: 3.4, step: 0.33, duty: 0.319, lift: 0.221, fold: 0.36, h: 0.965, lean: 0.425, arm: 0.9, elbow: 1.55, out: 0.35, strike: -0.03 },
+    { v: 5.6, step: 0.271, duty: 0.249, lift: 0.403, fold: 0.34, h: 0.963, lean: 0.62, arm: 0.9, elbow: 1.6, out: 0.55, strike: 0.1 },
   ],
-  sink: 0.11, reachLeg: 0.87, sideFar: 4.982,      // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
+  sink: 0.136, reachLeg: 0.849, sideFar: 4.982,      // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
   twistHips: 0, twistChest: 0.4,                // how far hips and chest turn with each step (rad)
-  hipLean: 0.1, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
+  hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
   armBack: 0.6,                                 // arms hang this far back (rad). How far out is `out` in the table
   armLead: 1,                                   // 1 = the arm muscles know how fast the arm should move, so it keeps time with the legs; 0 = it trails behind
   width: [0.081, 0.095],
@@ -154,22 +152,25 @@ export const RUN = {
   land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
   footAcc: 67.4, footAccV: 3.105,
   airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
-  // the big swing of a run and a sprint: fold the leg (`fold` in the table), drive the knee forward, then reach for the ground
-  foldFrom: 2.9, foldSide: 2.5, foldSlow: 0.9,  // only above this speed (m/s), while he hardly turns or slides (m/s²), and is at most this much faster than he wants to be (m/s). Otherwise the foot takes its old short way
+  // the big swing of a run and a sprint: fold the leg (`fold` in the table) and drive the knee forward. Half-way the foot takes over again and lands on its spot as ever
+  foldFrom: 2.9, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
+  foldTurn: 0.6,                                // …and not while he still has to turn further than this (rad)
+  foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
   foldTill: 0.42, foldAcc: 120, legAcc: 120, sideLeg: 85,   // share of the swing after which the leg is folded most; how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
-  landAt: 0.35,                                 // …the foot already swings back when it lands: speed over the floor as a share of his running speed. High = it brakes him
-  foldHigh: 0.42,                               // a big swing cut short (he brakes or turns): the ankle rises no higher than this any more (m), or the knee flies up to the chest
-  turnLean: 0.3,                                // …and above 3 to 4 m/s he sits up by this much (rad), so the chest does not dive on when the feet go another way
+  landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
+  foldTo: 0.5,                                  // share of the swing after which the foot takes over
+  foldHigh: 0.42,                               // a big swing cut short (he brakes): the ankle rises no higher than this any more (m), or the knee flies up to the chest
+  foldLean: 0.2,  foldLeanRate: 8,              // two legs thrown forward so hard pitch the chest forward too. Ask for this much less lean (rad) then, and he gets the lean he should have. How fast that follows (1/s)
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
-  brake: 0.08,                                  // touch-down point: `half` the stance travel ahead + k·(speed error)
+  half: 0.477, brake: 0.068,                      // touch-down point: ahead by half the stance travel + k·(speed error)
   spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
-  trimWithin: 0.7,                              // …plus a shift learned step by step (`learn`), not while he is this much too fast (m/s), and forgotten as soon as he slows down
+  learnTrim: 0.03, trimWithin: 0.7,             // …plus a shift learned step by step (m per m/s too slow), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   lead: 1, ffTurn: 0.032,                        // turning: steps to look ahead, and how far outside to land (m per m/s² of side push)
   crossShort: -0.039, crossLong: -0.033,
   crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
   heel: 0.681, heelFrom: 0.514, heelTime: 0.154,      // heel lift: angle at toe-off (rad), when it starts and how fast the heel hands over its load (shares of the stance)
   heelKp: 900, heelKd: 60, toeEdge: 0.19,       // spring that turns the foot over its toes, and where that edge is (m ahead of the ankle)
-  legMax: 0.85,                                 // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
+  legMax: 0.842,                                // longest hip-to-ankle distance a runner may use (m): a dead straight knee kicks back
   legInertia: 1,                                // 1 = the plan counts the weight of the standing leg as it is flung along
   sideAcc: 2.8, slowAcc: 3,   ahead: 1.5,       // limits on the player's wish: turning (m/s²), slowing down (m/s²), speed asked for beyond what is reached (m/s)
   // speeding up: the push comes from a foot that stands further BACK, and a leg is only so long, so the steps get short and quick
