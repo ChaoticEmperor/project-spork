@@ -1,0 +1,15 @@
+// shots.cjs — look at a place. NODE_PATH=$(npm root -g) node places/test/shots.cjs <id> [seed/rich/hard] [folder for the pictures, default: out/places]
+// Writes shots/<id>.jpg for the menu, and into the folder: tall and wide phone pictures, simple and rich, close by, and while he walks.
+const open = require('./open.cjs'), fs = require('fs'), path = require('path');
+(async () => {
+  const [, , id, recipe = '1/60/40', out = path.resolve(__dirname, '../../out/places')] = process.argv; fs.mkdirSync(out, { recursive: true }); const to = (n) => path.join(out, `${id}_${n}.png`), hide = '.hud,#say{visibility:hidden!important}';
+  const problems = []; const note = (g) => problems.push(...g.log.filter((l) => !/ERR_FAILED|404/.test(l)));
+  let g = await open({ w: 360, h: 740, hash: `${id}/${recipe}` }); await g.wait(1200); if (!(await g.js(() => !!places.place))) { console.log(await g.js(() => document.getElementById('say').textContent), g.log.join('\n')); await g.close(); process.exit(1); }
+  await g.shot(to('1_tall')); console.log('looking:', await g.js(() => document.getElementById('read').textContent), 'opened in', await g.js(() => Math.round(places.buildTime)), 'ms');
+  await g.js(() => places.place.set({ rich: 0, hard: 0 })); await g.wait(500); await g.shot(to('2_simple')); await g.js(() => places.place.set({ rich: 1, hard: 1 })); await g.wait(900); await g.shot(to('3_rich')); console.log('rich:   ', await g.js(() => document.getElementById('read').textContent));
+  await g.js(() => { places.place.back(); places.place.back(); }); await g.tap('#walk'); await g.page.waitForFunction('places.walking', null, { timeout: 60000 }); await g.wait(1500); await g.shot(to('4_walk')); const [x, y] = await g.middle('#stick'); await g.down(1, x, y); await g.move(1, x, y - 30); await g.wait(7000); await g.shot(to('5_walk')); await g.up(1); await g.wait(600);
+  console.log('walking:', await g.js(() => document.getElementById('read').textContent), await g.js(() => places.walk.hero.mode + ' at ' + ['x', 'y', 'z'].map((k) => places.walk.hero.pelvis.p[k].toFixed(1)).join(', ') + ', falls back to start: ' + places.walk.falls)); note(g); await g.close();
+  g = await open({ w: 740, h: 360, hash: `${id}/${recipe}` }); await g.wait(1000); await g.shot(to('6_wide')); note(g); await g.close();
+  g = await open({ w: 480, h: 300, hash: `${id}/${recipe}` }); await g.page.addStyleTag({ content: hide }); await g.js(() => { document.getElementById('bar').style.display = 'none'; dispatchEvent(new Event('resize')); places.look.reset({ ...(places.place.world.camera ?? {}), ...(places.place.world.portrait ?? { dist: (places.place.world.camera?.dist ?? 34) * 0.72, pitch: 0.48 }) }); }); await g.wait(1200); await g.page.screenshot({ path: path.resolve(__dirname, `../shots/${id}.jpg`), type: 'jpeg', quality: 74 }); note(g); await g.close();
+  console.log(problems.length ? 'PROBLEMS\n' + [...new Set(problems)].slice(0, 8).join('\n').slice(0, 3000) : 'no errors', '\npictures:', out);
+})().catch((e) => { console.error(e); process.exit(1); });

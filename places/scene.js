@@ -1,0 +1,247 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// scene.js — draws one Place and keeps the picture up to date. It only READS the place.
+//
+//   show(place)   build the picture             close()   give every bit of memory back
+//   update(change)  redo only what changed      grow(t)   show it being built, stage by stage
+//
+// One ground mesh, and one InstancedMesh per kind and variant: a hundred pines are one draw call (two with their shadow).
+// It borrows the renderer, the sky and the sun of the game's View (src/view.js), which also draws the walker.
+// ─────────────────────────────────────────────────────────────────────────────
+import * as THREE from 'three';
+import { SIZE, HALF, clamp, ease, lerp, hash, hypot, step } from './kit.js';
+import { makeKind } from './model.js';
+
+export const STAGES = [['ground', 'The ground', 1.1], ['paths', 'Water and paths', 1.3], ['big', 'Big things', 2.2], ['small', 'Small things', 1.9], ['light', 'Light', 1.6]];
+export const GROWTH = STAGES.reduce((a, s) => a + s[2], 0);
+const RINGS = [1, 2.5, 5, 9, 15, 26, 50, 150];               // the land goes on outside the 30 m, coarser and coarser (m beyond the edge)
+const PLAIN = { sky: ['#fff3df', '#f6ecd9', '#ece7da', '#e2e2d8'], hemi: ['#ffffff', '#d8cbb8', 2.6], sun: ['#ffffff', 1.0, 40, 60], fog: ['#fff3df', 60, 200], stars: 0, glow: 0 };
+const v = new THREE.Vector3(), s3 = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), c = new THREE.Color(), c2 = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+const move = { x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 };
+
+export class Scene {
+  constructor(view) {
+    this.view = view; const S = this.scene = view.scene;
+    this.hemi = S.children.find((o) => o.isHemisphereLight); this.sun = view.sun; this.sky = view.sky;
+    view.movers = [];                                         // (the game fills this with the yard's own moving things)
+    this.root = new THREE.Group(); S.add(this.root);
+    this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    // the shared materials. Lambert is the cheap one: a phone has to fill its whole screen with it
+    this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }, 'CUT');
+    this.dirt = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
+    this.sunDir = new THREE.Vector3(0, 1, 0);
+    // everything passes through here just before it is drawn, also the pictures view.frame() makes while he walks
+    const draw = this.draw = R.render.bind(R); R.render = (scene, camera) => { this.before(camera); draw(scene, camera); };
+  }
+  #paint(o, flag) {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...o });
+    if (flag) mat.defines = { [flag]: 1 };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.u);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fx; uniform float uTime; varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
+        .replace('#include <color_vertex>', `vColor = vec4(color, 1.0); vGlow = fx.x; vCut = fx.w;
+          #ifdef USE_INSTANCING_COLOR
+          vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, fx.y);
+          #endif`)
+        .replace('#include <project_vertex>', `
+          #ifdef USE_INSTANCING
+          if (fx.z > 0.0) { float a = uTime * 1.6 + instanceMatrix[3].x * 0.5 + instanceMatrix[3].z * 0.3; transformed.x += fx.z * 0.10 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)); transformed.z += fx.z * 0.05 * cos(a * 1.3); }
+          vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          #else
+          vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          #endif
+          #include <project_vertex>
+          vFar = -mvPosition.z;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow, uKnee; uniform vec3 uFocus; uniform vec2 uLook; uniform vec4 uHole; varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
+        .replace('#include <clipping_planes_fragment>', `
+          #ifdef CUT
+          // walls between the eye and the middle of attention are cut down to knee height, as in a doll's house
+          if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(9.0, uKnee, smoothstep(-1.2, 0.5, near))) discard; }
+          #endif
+          #ifdef HOLE
+          // …and other things that hide him get a round hole
+          if (vFar < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
+          #endif`)
+        .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * vGlow * uGlow; totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;
+          #ifdef CUT
+          if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(0.086, 0.066, 0.055) * 2.2; }   // the inside of a cut wall: one plain dark colour
+          #endif`);
+    };
+    mat.customProgramCacheKey = () => 'places' + (flag ?? '') + (mat.defines?.HOLE ? 'h' : ''); return mat;
+  }
+
+  // ── opening and closing ────────────────────────────────────────────────────
+  show(place) {
+    this.close(); this.place = place; this.batches = new Map(); this.shapes = new Map(); this.signs = []; this.extra = []; this.t = 0;
+    place.onchange = (change) => this.update(change);
+    if (place.world.ground) this.#ground();
+    this.#sheets(); this.#fill(); this.#light(1);
+    this.dirty = true;
+  }
+  close() {
+    if (!this.place) return; this.place.onchange = () => {};
+    const R = this.root; for (const b of this.batches.values()) b.mesh.dispose();                 // (frees the instance buffers)
+    for (const list of this.shapes.values()) for (const k of list) k.geometry.dispose();
+    for (const o of [...this.signs, ...this.extra]) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }
+    this.land?.geometry.dispose(); this.land = this.place = this.growing = null; R.clear(); this.lamps = null;
+  }
+  update({ ground, moved, things, all }) {
+    const P = this.place;
+    if (all) { this.root.remove(...this.extra); for (const o of this.extra) { o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.lamps?.forEach((l) => this.root.remove(l)); if (this.land) this.#land([0, 0, P.n, P.n]); this.#sheets(); this.#fill(); this.#light(1); }
+    else { if (ground && this.land) this.#land(ground); if (things) this.#fill(); else if (moved && !this.growing) this.#shift(moved); }
+    this.dirty = true;
+  }
+
+  // ── ground ─────────────────────────────────────────────────────────────────
+  #ground() {
+    const { n, M } = this.place, rim = [], total = M * M + 4 * n * RINGS.length, idx = [];
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * M + k, b = a + 1, d = a + M; idx.push(a, b, d, b, d + 1, d); }       // the same fold as the physics
+    for (let i = 0; i < n; i++) rim.push(i * M); for (let i = 0; i < n; i++) rim.push(n * M + i); for (let i = n; i > 0; i--) rim.push(i * M + n); for (let i = n; i > 0; i--) rim.push(i);
+    const N = rim.length; this.rim = rim;
+    for (let r = 0; r < RINGS.length; r++) for (let i = 0; i < N; i++) { const a = r ? M * M + (r - 1) * N + i : rim[i], b = r ? M * M + (r - 1) * N + (i + 1) % N : rim[(i + 1) % N], x = M * M + r * N + i, y = M * M + r * N + (i + 1) % N; idx.push(a, b, x, b, y, x); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setIndex(idx);
+    this.land = new THREE.Mesh(g, this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; this.root.add(this.land);
+    this.#land([0, 0, n, n]);
+  }
+  // rewrite heights and colours in a box of corners. `reach`: paint only shows this far from the start yet (while growing)
+  #land([i0, k0, i1, k1], reach = 1e9) {
+    const { place: P } = this, { M, n, H, cell, world, paints, p } = P, pos = this.land.geometry.attributes.position, col = this.land.geometry.attributes.color, A = pos.array, B = col.array, seed = P.recipe.seed;
+    const tone = (paints.length ? paints : [{ colour: '#edc9a0' }]).map((k) => { const w = new THREE.Color(k.colour); return [w.r, w.g, w.b, k.vary ?? 0.07]; });
+    const dye = (j, k, a, b) => { const t = tone[k] ?? tone[0], f = b < 0 ? 1 : 1 + t[3] * (2 * hash(a, b, seed, 5) - 1); B[j * 3] = t[0] * f; B[j * 3 + 1] = t[1] * f; B[j * 3 + 2] = t[2] * f; };
+    i0 = Math.max(0, i0 - 1); k0 = Math.max(0, k0 - 1); i1 = Math.min(n, i1 + 1); k1 = Math.min(n, k1 + 1);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const j = i * M + k, x = i * cell - HALF, z = k * cell - HALF; A[j * 3] = x; A[j * 3 + 1] = H[j]; A[j * 3 + 2] = z; dye(j, reach > 90 || hypot(x - P.start.x, z - P.start.z) < reach ? P.P[j] : 0, i, k); }
+    const all = i1 - i0 >= n && k1 - k0 >= n, edge = i0 === 0 || k0 === 0 || i1 === n || k1 === n;
+    if (edge) { // the land outside follows the edge of what was sculpted
+      const N = this.rim.length, near = world.ground.paint, far = world.ground.far;
+      this.rim.forEach((j, a) => {
+        const i = Math.floor(j / M), k = j % M, x = i * cell - HALF, z = k * cell - HALF, lift = H[j] - P.G[j], l = hypot(x, z);
+        RINGS.forEach((r, w) => {
+          const f = 1 + r / HALF, o = step(0, 26, r), X = lerp(x * f, x / l * (HALF + r) * 1.15, o), Z = lerp(z * f, z / l * (HALF + r) * 1.15, o), y = P.outside(X, Z) + lift * (1 - step(0, 5, r)), t = M * M + w * N + a;
+          A[t * 3] = X; A[t * 3 + 1] = y; A[t * 3 + 2] = Z; if (all) dye(t, reach < 90 ? 0 : w === 0 && near ? P.number(near(X, Z, y, 0, p)) : far ? P.number(far(X, Z, y, p)) : 0, a, -1);
+        });
+      });
+    }
+    for (const at of [pos, col]) { at.clearUpdateRanges(); if (!all && !edge) at.addUpdateRange((i0 * M + k0) * 3, ((i1 - i0) * M + k1 - k0 + 1) * 3); at.needsUpdate = true; }
+  }
+
+  // ── water, weather, stars ──────────────────────────────────────────────────
+  #sheets() {
+    const { place: P } = this, add = (o, stage) => { o.userData.stage = stage; this.extra.push(o); this.root.add(o); return o; };
+    for (const w of P.water ? [P.water].flat() : []) {
+      const [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, Math.min(56, Math.ceil(a / 1.2)), Math.min(56, Math.ceil(b / 1.2))).rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshLambertMaterial({ color: w.colour ?? '#6fbcc4', transparent: true, opacity: 1 - (w.clear ?? 0.25), flatShading: true, emissive: w.colour ?? '#6fbcc4', emissiveIntensity: w.glow ?? 0.12 }), wave = (w.wave ?? 0.03).toFixed(4);
+      mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = this.u.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 wp = position.xz + vec2(${x.toFixed(2)}, ${z.toFixed(2)}); transformed.y += ${wave} * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9));`); };
+      mat.customProgramCacheKey = () => `water${wave},${x.toFixed(2)},${z.toFixed(2)}`;
+      const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.userData.see = mat.opacity;
+    }
+    for (const w of P.weather ? [P.weather].flat() : []) { // snow, rain, leaves, embers, fireflies: one draw call, moved by the graphics chip
+      const n = Math.min(900, Math.round(w.count ?? 300)), [a, b, d] = w.size ?? [0.05, 0.05, 0.05], g = new THREE.InstancedBufferGeometry(), shape = (w.flat ? new THREE.PlaneGeometry(a, b) : new THREE.OctahedronGeometry(1, 0).scale(a / 2, b / 2, d / 2)), src = shape.index ? shape.toNonIndexed() : shape, seeds = new Float32Array(n * 4);
+      for (let i = 0; i < n * 4; i++) seeds[i] = hash(i, 3, 1, 9); g.setAttribute('position', src.attributes.position); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 } },
+        vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink; uniform vec4 k; varying float vA;
+          void main() { vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
+            o.x += k.y * sin(uTime * (0.5 + seed.w) + seed.x * 40.0); o.z += k.y * cos(uTime * (0.4 + seed.y) + seed.z * 40.0);
+            float a = uTime * k.z * (0.5 + seed.x) + seed.w * 6.28, s = sin(a), c = cos(a); vec3 p = position; if (k.z != 0.0) { p.yz = mat2(c, s, -s, c) * p.yz; p.xz = mat2(c, s, -s, c) * p.xz; }
+            vA = blink > 0.0 ? smoothstep(0.2, 0.9, sin(uTime * blink + seed.w * 50.0)) : 1.0; vec4 mvPosition = viewMatrix * vec4(o + p, 1.0); gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }`,
+        fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nuniform vec3 tint; uniform float see; varying float vA; void main() { gl_FragColor = vec4(tint, see * vA);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
+      const o = add(new THREE.Mesh(g, mat), 'light'); o.frustumCulled = false; o.userData.see = 1;
+    }
+    if (P.light.stars) {
+      const n = Math.round(700 * P.light.stars), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const y = hash(i, 1, 1) ** 0.8, t = hash(i, 2, 1) * 6.283, r = Math.sqrt(1 - y * y); a.set([190 * r * Math.cos(t), 190 * y, 190 * r * Math.sin(t)], i * 3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const o = add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff3df', size: 1.7, sizeAttenuation: false, fog: false, transparent: true })), 'light'); o.frustumCulled = false; o.userData.see = 1;
+    }
+  }
+
+  // ── the things ─────────────────────────────────────────────────────────────
+  /** the shapes and colliders of a kind (made once per place) */
+  shape(name) { let s = this.shapes.get(name); if (!s) this.shapes.set(name, s = makeKind(this.place.kinds[name])); return s; }
+  matrix(o, out = m) { const s = o.s, k = o.size, [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x, o.top, o.z), q.setFromEuler(e.set(a, o.turn, b, 'YXZ')), s ? s3.set(s[0] * k, s[1] * k, s[2] * k) : s3.set(k, k, k)); }
+  #fill() {
+    const { place: P } = this, groups = new Map(); this.where = new Map(); this.movers = [];
+    for (const o of this.signs) { this.root.remove(o); o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); } this.signs = [];
+    for (const o of P.things) { if (P.kinds[o.kind].sign) { this.#sign(o); continue; } const key = o.kind + ':' + o.v; let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(o); }
+    for (const [key, b] of this.batches) if (!groups.has(key)) { this.root.remove(b.mesh); b.mesh.dispose(); this.batches.delete(key); }
+    for (const [key, list] of groups) {
+      const K = P.kinds[list[0].kind]; let b = this.batches.get(key);
+      if (!b || b.room < list.length) {
+        if (b) { this.root.remove(b.mesh); b.mesh.dispose(); }
+        const room = Math.ceil(list.length * 1.25) + 3, geometry = this.shape(list[0].kind)[list[0].v].geometry, cut = geometry.attributes.fx.array.some((x, i) => i % 4 === 3 && x > 0);
+        let mat = cut ? this.cutaway : this.solid; if (K.clear) { this.glass ??= {}; mat = this.glass[K.clear] ??= this.#paint({ transparent: true, depthWrite: false, opacity: 1 - K.clear }); }
+        const mesh = new THREE.InstancedMesh(geometry, mat, room); mesh.setColorAt(0, c.set('#fff')); mesh.castShadow = K.shadow ?? (K.stage === 'big'); mesh.receiveShadow = !K.clear; mesh.userData.stage = K.stage; if (K.clear) mesh.renderOrder = 2;
+        this.root.add(mesh); this.batches.set(key, b = { mesh, room, K });
+      }
+      b.list = list; b.mesh.count = list.length;
+      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice)); this.where.set(o.id, [b, i]); });
+      b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; b.mesh.computeBoundingSphere(); if (K.move) { this.movers.push(b); b.mesh.frustumCulled = false; }
+    }
+    if (this.growing) this.#delays();
+  }
+  // only these have new places: a brush stroke runs this many times a second
+  #shift(list) { for (const o of list) { const w = this.where.get(o.id); if (w) { w[0].mesh.setMatrixAt(w[1], this.matrix(o)); w[0].mesh.instanceMatrix.needsUpdate = true; } else { const s = this.signs.find((k) => k.userData.id === o.id); if (s) s.position.y = o.top + (o.s?.[1] ?? 0.5) / 2; } } }
+  #sign(o) { // painted with a canvas, so no picture files. Two or three per place are fine, twenty are not
+    const [w, h] = o.s ?? [1.6, 0.5], k = document.createElement('canvas'); k.width = 256; k.height = Math.max(16, Math.round(256 * h / w)); const g = k.getContext('2d');
+    g.fillStyle = o.colour ?? '#26232b'; g.fillRect(0, 0, k.width, k.height); g.fillStyle = o.ink ?? '#fff3df'; g.font = `800 ${Math.round(k.height * 0.72)}px "Barlow Condensed","Arial Narrow",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.text ?? '', k.width / 2, k.height * 0.54, k.width * 0.9);
+    const map = new THREE.CanvasTexture(k); map.colorSpace = THREE.SRGBColorSpace; const M = new THREE.Mesh(new THREE.PlaneGeometry(w, h), o.glow ? new THREE.MeshBasicMaterial({ map, side: 2 }) : new THREE.MeshLambertMaterial({ map, side: 2 }));
+    M.position.set(o.x, o.top + h / 2, o.z); M.rotation.set(o.lean?.[0] ?? 0, o.turn, o.lean?.[1] ?? 0, 'YXZ'); M.userData.stage = 'small'; M.userData.id = o.id; this.root.add(M); this.signs.push(M);
+  }
+  /** a loose or driven thing: put its picture where physics says it is */
+  follow(o, t, r) { const w = this.where.get(o.id); if (!w) return; const s = o.s ?? [1, 1, 1], k = o.size; w[0].mesh.setMatrixAt(w[1], m.compose(v.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), s3.set(s[0] * k, s[1] * k, s[2] * k))); w[0].mesh.instanceMatrix.needsUpdate = true; w[0].mesh.frustumCulled = false; }
+  /** where a thing with `move` is at time t → matrix */
+  moved(o, K, t, out = m) { Object.assign(move, { x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 }); K.move(t, o, move); const k = o.size * move.size, s = o.s ?? [1, 1, 1], [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x + move.x, o.top + move.y, o.z + move.z), q.setFromEuler(e.set(a + move.tip, o.turn + move.turn, b + move.roll, 'YXZ')), s3.set(s[0] * k, s[1] * k, s[2] * k)); }
+
+  // ── light ──────────────────────────────────────────────────────────────────
+  // k: 0 = plain drawing-board light … 1 = the place's own
+  #light(k) {
+    const L = { ...PLAIN, sky: ['#ffdfb3', '#cfe3d3', '#6fbcc4', '#3f9aa8'], hemi: ['#e9f3f4', '#e79a78', 2.3], sun: ['#fff0d2', 2.3, 306, 51], fog: ['#ffdfb3', 45, 170], glow: 1, ...this.place.light }, S = this.scene, mix = (a, b, to) => to.set(a).lerp(c2.set(b), k);
+    mix(PLAIN.hemi[0], L.hemi[0], this.hemi.color); mix(PLAIN.hemi[1], L.hemi[1], this.hemi.groundColor); this.hemi.intensity = lerp(PLAIN.hemi[2], L.hemi[2], k);
+    mix(PLAIN.sun[0], L.sun[0], this.sun.color); this.sun.intensity = lerp(PLAIN.sun[1], L.sun[1], k); const a = L.sun[2] * Math.PI / 180, b = L.sun[3] * Math.PI / 180; this.sunDir.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b));
+    mix(PLAIN.fog[0], L.fog[0], S.fog.color); this.fog = [lerp(PLAIN.fog[1], L.fog[1], k), lerp(PLAIN.fog[2], L.fog[2], k)]; this.u.uGlow.value = k * (L.glow ?? 1);
+    const g = this.sky.geometry, P = g.attributes.position, C = g.attributes.color, stops = [0, 1, 2, 3].map((i) => mix(PLAIN.sky[i], L.sky[i], new THREE.Color()));
+    for (let i = 0; i < P.count; i++) { const t = clamp(P.getY(i) / 150, 0, 0.999) * 3, n = Math.floor(t); c.copy(stops[n]).lerp(stops[Math.min(3, n + 1)], t - n); C.setXYZ(i, c.r, c.g, c.b); } C.needsUpdate = true;
+    if (!this.lamps || this.lamps.some((l) => !l.parent)) { this.lamps = (this.place.light.lamps ?? []).slice(0, 3).map((l) => { const o = new THREE.PointLight(l.colour ?? '#ffcf8a', 0, l.range ?? 9, 1.6); o.position.set(l.x, l.y, l.z); o.userData.power = l.power ?? 12; this.root.add(o); return o; }); }
+    for (const l of this.lamps) l.intensity = l.userData.power * k;
+  }
+
+  // ── "Watch it grow" ────────────────────────────────────────────────────────
+  startGrowing() { this.growing = { t: 0, painted: false }; this.#delays(); this.#grown(0); }
+  stopGrowing() { if (!this.growing) return; this.growing = null; this.root.children.forEach((o) => { o.visible = true; }); if (this.land) { this.land.scale.y = 1; this.#land([0, 0, this.place.n, this.place.n]); } for (const o of this.extra) this.#see(o, 1); this.#fill(); this.#light(1); this.dirty = true; }
+  // things pop up from the start outward, each with a little delay of its own
+  #delays() { const { start, things } = this.place; let far = 1; for (const o of things) far = Math.max(far, hypot(o.x - start.x, o.z - start.z)); for (const b of this.batches.values()) { b.base = b.mesh.instanceMatrix.array.slice(0, b.list.length * 16); b.wait = b.list.map((o) => 0.65 * hypot(o.x - start.x, o.z - start.z) / far + 0.15 * o.dice); b.mesh.frustumCulled = false; } }
+  #see(o, k) { const M = o.material; if (M.uniforms) M.uniforms.see.value = (o.userData.full ??= M.uniforms.see.value) * k; else M.opacity = o.userData.see * k; o.visible = k > 0; }
+  #grown(t) {
+    let from = 0; const part = {}; for (const [name, , long] of STAGES) { part[name] = clamp((t - from) / long); from += long; }
+    if (this.land) { this.land.scale.y = 0.001 + ease(part.ground); if (part.ground < 1 || part.paths <= 1 && !this.growing.painted) { this.#land([0, 0, this.place.n, this.place.n], part.paths * 26); this.growing.painted = part.paths >= 1; if (part.paths >= 1) this.#land([0, 0, this.place.n, this.place.n]); } }
+    for (const o of this.extra) this.#see(o, ease(part[o.userData.stage]));
+    for (const o of this.signs) o.visible = part.small > 0.5;
+    for (const b of this.batches.values()) {
+      const k = part[b.mesh.userData.stage] ?? part.big; b.mesh.visible = k > 0; if (!b.mesh.visible || b.done === k) continue; b.done = k; const A = b.mesh.instanceMatrix.array, B = b.base;
+      b.wait.forEach((w, i) => { const x = clamp((k - w) / 0.2), f = x >= 1 ? 1 : x <= 0 ? 0 : 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2; for (let j = 0; j < 12; j++) A[i * 16 + j] = B[i * 16 + j] * f; for (let j = 12; j < 16; j++) A[i * 16 + j] = B[i * 16 + j]; });
+      b.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.#light(ease(part.light)); this.dirty = true;
+    return STAGES.find(([name]) => part[name] < 1)?.[1];
+  }
+
+  // ── every picture ──────────────────────────────────────────────────────────
+  /** → while growing: the name of the stage on show */
+  tick(dt) {
+    if (!this.place) return; this.t += dt; this.u.uTime.value = this.t;
+    if (this.growing) { this.growing.t += dt; if (this.growing.t >= GROWTH) this.stopGrowing(); else return this.#grown(this.growing.t); }
+    else for (const b of this.movers) { b.list.forEach((o, i) => b.mesh.setMatrixAt(i, this.moved(o, b.K, this.t))); b.mesh.instanceMatrix.needsUpdate = true; if (b.mesh.castShadow && this.walking) this.dirty = true; }
+  }
+  // shadows: the whole place once and then only when something changes, or a small sharp patch that follows him
+  wide(on) { this.walking = !on; const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; for (const M of [this.solid]) { M.defines = on ? {} : { HOLE: 1 }; M.needsUpdate = true; } this.dirty = true; }
+  before(camera) {
+    const F = this.u.uFocus.value, at = this.walking ? this.view.focus : v.set(0, 0, 0); this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(this.sunDir, this.walking ? 28 : 52); this.sky.position.set(camera.position.x, 0, camera.position.z);
+    if (this.fog) { const back = this.walking ? 0 : 0.8 * camera.position.distanceTo(F); this.scene.fog.near = this.fog[0] + back; this.scene.fog.far = this.fog[1] + back; }      // seen from far off, the mist starts behind the place, not in front of it
+    this.u.uLook.value.set(camera.position.x - F.x, camera.position.z - F.z).normalize();
+    this.view.renderer.shadowMap.needsUpdate = this.dirty || this.walking; this.dirty = false;
+  }
+  /** where the walls are cut and where the hole is. floor: height he stands on */
+  attend(x, floor, z, camera = null) {
+    this.u.uFocus.value.set(x, floor, z); if (!camera) return;
+    const R = this.view.renderer, S = R.domElement, h = this.u.uHole.value; camera.updateMatrixWorld(); v.set(x, floor + 0.95, z); const far = v.distanceTo(camera.position); v.project(camera); h.set((v.x * 0.5 + 0.5) * S.width, (v.y * 0.5 + 0.5) * S.height, far - 0.8, S.height * 0.95 / (far * Math.tan(camera.fov * Math.PI / 360)) / 2 * 1.35);
+  }
+}
