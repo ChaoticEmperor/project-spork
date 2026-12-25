@@ -87,7 +87,7 @@ export default {
   ],
 
   pieces(p, put) {
-    const { isles, links, falls, gate } = p.plan, { hard } = p, wide = lerp(1.2, 0.74, hard);
+    const { isles, links, falls, gate } = p.plan, { hard } = p, wide = lerp(1.2, 0.9, hard);
     for (const o of isles) { put('isle/' + o.i, 'island', { x: o.x, z: o.z, y: o.y, size: o.r, need: o.need }); put('patch/' + o.i, 'path_patch', { x: o.x, z: o.z, y: o.y + 0.002, size: o.r * 0.32, need: o.need }); }
     for (const l of links) {
       const { a, b, turn, need } = l, fx = sin(turn), fz = cos(turn), at = (s) => ({ x: a.x + fx * s, z: a.z + fz * s }), w = l.a.i < 3 && l.b.i < 4 && l.b.i === l.a.i + 1 ? wide : lerp(1.1, 0.5, hard), main = need === 0;
