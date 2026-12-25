@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Physics next to baked</title>
+<meta name="claude:search" content="Two crash-test mannequins side by side on one painted court: the left one is moved by physics in real time, the right one plays baked animation clips. Buttons make both stand, walk, run, sprint, start, stop, turn, jump and crouch, at the same speed and seen by the same camera. The view turns by touch, with slow motion, pause and a switch that shows the bones of both. A comparison viewer for game character movement.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600&display=swap">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+} }
+</script>
+<style>
+:root{--ink:#26232b;--coral:#d9573f;--cream:#fff3df;--mustard:#f3b229;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ink);color:var(--cream);font:500 15px/1.35 Barlow,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);height:100dvh}
+#stage{position:relative;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#view:focus-visible{outline:3px solid var(--mustard);outline-offset:-3px}
+.who{position:absolute;top:max(8px,env(safe-area-inset-top));width:50%;padding:0 10px;color:var(--ink);pointer-events:none;text-align:center;text-shadow:0 0 6px #fff3df,0 0 6px #fff3df}
+.who h1,.who h2{margin:0;font:800 22px/1.05 "Barlow Condensed","Arial Narrow",sans-serif}
+.who p{margin:2px 0 0;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+#ours{left:0}#clip{right:0}
+#stage::after{content:"";position:absolute;inset:0 auto 0 calc(50% - 1px);width:2px;background:var(--ink);pointer-events:none}
+#wait{position:absolute;inset:0;z-index:3;display:grid;place-items:center;text-align:center;padding:24px;background:var(--coral);color:var(--cream);font-size:18px}
+#wait[hidden]{display:none}
+#key,#path{position:absolute;left:0;right:0;bottom:6px;z-index:1;margin:0;display:flex;justify-content:center;pointer-events:none;color:var(--ink);font-size:13px;font-weight:600;line-height:1.2}
+#key[hidden],#path[hidden]{display:none}
+#key p,#path p{margin:0 6px;width:calc(50% - 12px);padding:4px;border-radius:8px;text-align:center;background:#fff3dfd9}
+#key i{display:inline-block;width:18px;height:5px;margin-right:4px;border-radius:3px;vertical-align:middle;background:var(--ink)}#key i.f{background:#fff;outline:1px solid var(--ink)}
+#panel{padding:8px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:grid;gap:6px}
+#note{margin:0 2px;min-height:60px;font-size:14px}
+.row{display:grid;gap:5px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.six{grid-template-columns:repeat(7,minmax(0,1fr))}
+button{font:600 15px/1 Barlow,system-ui,sans-serif;min-height:44px;padding:0 2px;border:0;border-radius:9px;color:var(--ink);background:var(--cream);cursor:pointer;touch-action:manipulation}
+.six button{background:#4a4552;color:var(--cream);font-size:14px}
+button[aria-pressed=true]{background:var(--mustard);color:var(--ink)}
+button:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+small{display:block;font-size:13px;line-height:1.3;color:#cfc6bd;margin:0 2px}
+small a{color:inherit}
+@media (orientation:landscape) and (max-height:560px){
+  body{grid-template:minmax(0,1fr)/minmax(0,1fr) 244px}
+  #panel{display:flex;flex-direction:column;overflow-y:auto;padding-left:8px;padding-top:max(6px,env(safe-area-inset-top));gap:5px}
+  .row,.six{grid-template-columns:repeat(3,minmax(0,1fr))}button{min-height:40px}
+  #panel>*{flex:none}#note{min-height:38px;font-size:13px;line-height:1.25}
+}
+@media (min-width:900px) and (min-height:561px){#panel{grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding-inline:20px}.row{grid-template-columns:repeat(9,minmax(0,1fr))}.six{grid-template-columns:repeat(7,minmax(0,1fr))}#note{min-height:0}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" tabindex="0" aria-label="Two mannequins. Drag to turn the view, pinch to zoom"></canvas>
+  <div class="who" id="ours"><h1>Physics (ours)</h1><p></p></div>
+  <div class="who" id="clip"><h2>Baked</h2><p></p></div>
+  <div id="key" hidden><p><i></i>14 parts with muscles<br><i class="f"></i>bones that only follow</p><p><i></i>66 bones, all set<br>by the animator</p></div>
+  <div id="path" class="key" hidden><p></p><p></p></div>
+  <div id="wait" role="status">Fetching the physics engine (a few MB)</div>
+</div>
+<div id="panel">
+  <div class="row" id="acts" role="group" aria-label="What both do"></div>
+  <div class="row six" role="group" aria-label="How you look at it">
+    <button data-view="side" aria-pressed="true">Side</button><button data-view="front" aria-pressed="false">Front</button><button data-view="back" aria-pressed="false">Back</button>
+    <button id="slow" aria-pressed="false">Slow</button><button id="pause" aria-pressed="false">Pause</button><button id="bones" aria-pressed="false">Bones</button><button id="trace" aria-pressed="false">Trace</button>
+  </div>
+  <p id="note"></p>
+  <small>Baked clips and mannequin: Mesh2Motion, CC0. The game uses no clips.</small>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
