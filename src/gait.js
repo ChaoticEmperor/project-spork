@@ -248,7 +248,7 @@ export class Gait {
   // Drop back into the running cycle while airborne (after a vault): the foremost foot will land first.
   resumeInAir() {
     const { legs, b } = this;
-    this.running = true; this.leap = null; b.mode = 'walk'; this.pick();
+    this.running = true; this.leap = null; this.landIn = 9; b.mode = 'walk'; this.pick();
     const A = legs[0].ankle.dot(b.fwd) > legs[1].ankle.dot(b.fwd) ? legs[0] : legs[1], d = this.now.duty;
     this.phase = frac(d + 0.8 * (1 - d) + (A.i ? 0.5 : 0));
     for (const L of legs) {
@@ -281,7 +281,7 @@ export class Gait {
       const A = legs[0].s > legs[1].s ? legs[0] : legs[1];
       const drop = b.pelvis.p.y - (A.aimed ? A.target.y - A.landY : b.groundY) - now.h + this.short * min(1, this.boost), vy = b.pelvis.v.y;
       const land = (vy + sqrt(max(0, vy * vy + 2 * g * drop))) / g;
-      this.landIn = max(0.015, this.halt > 0 || this.brisk > 0.5 ? min(land, this.landIn - dt) : land);        // (braking or turning, the hips are wanted lower and lower. The foot must not wait for that in the air)
+      this.landIn = max(0.015, this.halt > 0 || this.brisk > 0.5 && !this.flying && !this.leap ? min(land, this.landIn - dt) : land);        // (braking or turning, the hips are wanted lower and lower. The foot must not wait for that in the air)
       this.phase = frac(this.phase + clamp((1 - A.phase) / this.landIn, 0.3 / T, 2.5 / T) * dt);
     } else { this.rate += (this.#pace() - this.rate) * 0.2; this.phase = frac(this.phase + this.rate * dt / T); }
 
