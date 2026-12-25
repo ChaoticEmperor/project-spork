@@ -17,7 +17,7 @@ import { Glow } from './glow.js';
 import * as shade from './shade.js';
 
 // side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [84, 5, 0], glow: false, mirror: 0.3 } };
+export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [88, 6, 0], glow: false, mirror: 0.3 } };
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple' };
 const FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
@@ -90,7 +90,7 @@ export class Real {
   // ── the things ──
   meshes(K, made, far, room) {
     const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', out = []; let first = null;
-    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 2 === 0 && x === r), key = `thing ${cut} ${rooms} ${K.clear ?? 0}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear: K.clear }), room)); }
+    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), key = `thing ${cut} ${rooms} ${K.clear ?? 0}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear: K.clear }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !K.clear; if (K.clear) M.renderOrder = 2; const leafy = M.geometry === g.leaves; if (!K.clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !K.clear && K.stage !== 'paths' && K.stage !== 'small') M.layers.enable(MIRROR); }); return out;
   }
@@ -122,7 +122,7 @@ export class Real {
     a.dome.position.set(camera.position.x, 0, camera.position.z); a.mat.uniforms.uTime.value = H.t; u.uLook.value.set(camera.position.x - F.x, camera.position.z - F.z).normalize(); u.uHazeBack.value = walking ? 0 : 0.8 * camera.position.distanceTo(F);
     const hole = walking ? 1 : 0; for (const k in this.mats) { const m = this.mats[k]; if (!/^(thing false|leaf)/.test(k)) continue; if (!!m.defines.HOLE !== !!hole) { if (hole) m.defines.HOLE = 1; else delete m.defines.HOLE; m.needsUpdate = true; } }
     const P = walking ? this.view.people[0] : null, B = u.uBody.value; if (P) { let i = 0; for (const [part, g] of P.limbs) if (/^foot|^pelvis/.test(part.name)) { v.copy(g.position); if (part.name === 'pelvis') B[2].set(v.x, v.y - 0.1, v.z, 0.26); else B[i++].set(v.x, v.y, v.z, 0.12); } if (!P.sunny) { P.sunny = true; for (const p of this.view.people) for (const o of [...p.limbs.values(), ...p.smooth]) o.traverse((m) => { for (const t of [m.material].flat()) if (t?.isMeshStandardMaterial) shade.person(t); }); } } else for (const b of B) b.y = -99;
-    if (this.grass) { const U = this.uniforms(this.grass.material), over = !walking && H.view.camera.position.distanceTo(F) > 14, s = over ? SIZE * 1.05 / this.side : 0.19; if (U) { U.uStep.value = s; U.uSide.value = this.side; U.uTall.value = this.tall * (over ? 1.25 : 1); U.uGrow.value = H.growing ? this.growth ?? 0 : 1; if (over) U.uMid.value.set(0, 0); else { v.set(F.x - camera.position.x, 0, F.z - camera.position.z).normalize(); U.uMid.value.set(F.x + v.x * 3.5, F.z + v.z * 3.5); } } }
+    if (this.grass) { const U = this.uniforms(this.grass.material), over = !walking && H.view.camera.position.distanceTo(F) > 14, s = over ? SIZE * 1.05 / this.side : 0.15; if (U) { U.uStep.value = s; U.uSide.value = this.side; U.uTall.value = this.tall * (over ? 1.25 : 1); U.uGrow.value = H.growing ? this.growth ?? 0 : 1; if (over) U.uMid.value.set(0, 0); else { v.set(F.x - camera.position.x, 0, F.z - camera.position.z).normalize(); U.uMid.value.set(F.x + v.x * 2.6, F.z + v.z * 2.6); } } }
     if (this.stale) { this.stale = false; this.quiet(() => this.corners.make(H.scene, !this.place.world.ground, R.plain)); }
     if (this.mirror) this.#mirror(camera);
   }

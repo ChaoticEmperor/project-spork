@@ -53,13 +53,13 @@ export function leaves() {
 /** a spruce, h metres high, r wide at the foot. leaf: 'needles' or 'snowy' */
 export function spruce(b, d, { h = 5, r = 1.3, trunk = 0.17, bark = '#6b5443', leaf = 'needles', colour = 'tint', far = false } = {}) {
   const bend = 0.12 * (d(90) - 0.5); b.limb([[0, -0.1, 0], [0, 0.25, 0], [bend, h * 0.5, 0], [0, h * 0.98, 0]], trunk * 1.25, 0.015, bark, { stuff: 'bark', sides: far ? 5 : 9, foot: 1.35 });
-  const rows = far ? 8 : 17, turn = d(91) * 6; let k = 0;
+  const rows = far ? 12 : 17, turn = d(91) * 6; let k = 0;
   if (!far) for (let i = 0; i < 6; i++) { const a = TAU * d(i + 70), y = 0.5 + 0.16 * i * h / 5; b.limb([[0, y, 0], [0.4 * sin(a), y + 0.03, 0.4 * cos(a)]], 0.02, 0.006, bark, { stuff: 'bark', sides: 3 }); }                     // dry stubs below the crown
   for (let i = 0; i < rows; i++) {
-    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.86 + 0.28 * d(100 + i)), n = Math.round((far ? 4 : 8) - 4 * t), lean = lerp(1.72, 0.75, t ** 1.6);
+    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.86 + 0.28 * d(100 + i)), n = Math.round((far ? 5 : 8) - (far ? 2 : 4) * t), lean = lerp(1.72, 0.75, t ** 1.6);
     for (let j = 0; j < n; j++) { const e = d.range(200 + ++k, -0.22, 0.22), a = turn + i * 2.4 + j / n * TAU + e, L = l * (0.82 + 0.36 * d(300 + k)), o = { round: [0, y - 0.35 * l, 0], bend: -0.42 * (1 - t), sway: 0.35 * (0.4 + t), shade: 0.72 + 0.28 * t };
       b.card(leaf, L * 0.92, L * 1.12, colour, { ...o, at: [0.03 * sin(a), y, 0.03 * cos(a)], turn: a, lean: [lean, 0.55 * (d(400 + k) - 0.5)], cup: 0.16 * L });
-      if (!far && t < 0.85 || far) b.card(leaf, L * 0.66, L * (far ? 1.1 : 0.66), colour, { ...o, bend: 0, at: [L * 0.42 * sin(a + 0.3), y + 0.16 * L, L * 0.42 * cos(a + 0.3)], turn: a + 0.3 + (j % 2 ? 0.7 : -0.7), lean: [2.62, 0], shade: o.shade * 0.78 }); }      // twigs that hang down and close the crown from the side
+      if (t < 0.85 && (!far || j % 2)) b.card(leaf, L * 0.66, L * 0.66, colour, { ...o, bend: 0, at: [L * 0.42 * sin(a + 0.3), y + 0.16 * L, L * 0.42 * cos(a + 0.3)], turn: a + 0.3 + (j % 2 ? 0.7 : -0.7), lean: [2.62, 0], shade: o.shade * 0.78 }); }      // twigs that hang down and close the crown from the side
   }
   b.card(leaf, 0.42, 0.62, colour, { at: [0, h * 0.9, 0], turn: turn, round: [0, h * 0.8, 0] }); b.card(leaf, 0.42, 0.62, colour, { at: [0, h * 0.9, 0], turn: turn + 1.57, round: [0, h * 0.8, 0] });
 }

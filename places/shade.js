@@ -66,6 +66,8 @@ const SHARED = /* glsl */`
   float noise3(vec2 p) { return texture(uColour, vec3(p, 18.0)).r * 2.5 - 1.0; }
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
+// the colour of what settles on things, and how eagerly it does
+const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], snow: [0.72, 0.76, 0.8, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
 const HOLE = /* glsl */`
   #ifdef HOLE
   if (-vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
@@ -87,9 +89,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
-      attribute vec4 fx, tex, col; attribute vec2 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff; flat varying float vDie;`],
+      attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie;`],
     ['#include <begin_vertex>', `#include <begin_vertex>
-      float sway = fx.z; vStuff = int(kind.x + 0.5); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
+      float sway = fx.z; vStuff = int(kind.x + 0.5); vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
       vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
       #endif
@@ -106,7 +108,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       ${WIND}`],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}
-      varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet;
+      varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
       ${rooms ? ROOM : ''}`],
     ['#include <clipping_planes_fragment>', `
       #ifdef CUT
@@ -118,6 +120,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain);
       float rub = B.w * smoothstep(0.014 * (0.7 + 1.3 * stain + rel.b), 0.0, rim) * step(0.02, small); paint = mix(paint, paint * 1.35 + 0.03, 0.55 * rub);                                    // edges are rubbed lighter
       float dirt = B.w * smoothstep(0.42 + 0.4 * stain, 0.0, vBase) * (1.0 - 0.4 * rel.b); paint = mix(paint, paint * vec3(0.52, 0.47, 0.4), 0.75 * dirt);                                      // the foot of things is dirty
+      float lid = 0.0; vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); if (vLid >= 0) { // moss or snow on what looks upward, thicker in the hollows
+        vec4 L = uA[vLid]; vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); vec2 q = vW.xz * L.y; vec4 a = textureGrad(uColour, vec3(q, L.x), dx * L.y, dy * L.y), r = textureGrad(uRelief, vec3(q, L.x), dx * L.y, dy * L.y);
+        lid = smoothstep(-0.1, 0.12, (up.y - 0.62) * 1.3 + 0.5 * stain + 0.45 * (a.a - 0.5) - 0.3 * (rel.b - 0.5) + LIDS[vLid].a); paint = mix(paint, LIDS[vLid].rgb * mix(vec3(1.0), a.rgb * uC[vLid].rgb, uC[vLid].w), lid); rel = mix(rel, r, lid); }
       diffuseColor.rgb = paint; float glowing = vGlow * uGlow;`],
     ['#include <color_fragment>', ''],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5);'],
@@ -157,7 +162,7 @@ const ROOM = /* glsl */`
 export function leaf(u) {
   // (soft edges come from the four samples of each dot. The picture's own alpha must stay 1, or the page behind it shines through: that is what the odd blending says)
   return patch(std({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 'leaf', u, [
-    ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec2 kind; uniform float uTime; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;'],
+    ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;'],
     ['#include <begin_vertex>', `#include <begin_vertex>
       float sway = fx.z; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vUv3 = vec3(tex.xy, kind.x);
       #ifdef USE_INSTANCING_COLOR
@@ -181,7 +186,7 @@ export function leaf(u) {
 }
 /** the shadow of leaves has their holes too */
 export function leafShadow(u) {
-  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { sh.uniforms.uLeaves = u.uLeaves; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tex; attribute vec2 kind; varying vec3 vUv3;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vUv3 = vec3(tex.xy, kind.x);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vUv3;').replace('#include <clipping_planes_fragment>', 'if (texture(uLeaves, vUv3).a < 0.45) discard;'); }; m.customProgramCacheKey = () => 'real leaf shadow'; return m;
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { sh.uniforms.uLeaves = u.uLeaves; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tex; attribute vec3 kind; varying vec3 vUv3;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vUv3 = vec3(tex.xy, kind.x);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vUv3;').replace('#include <clipping_planes_fragment>', 'if (texture(uLeaves, vUv3).a < 0.45) discard;'); }; m.customProgramCacheKey = () => 'real leaf shadow'; return m;
 }
 
 // ── the ground ───────────────────────────────────────────────────────────────
@@ -298,7 +303,7 @@ export function grassPatch(side, blades, fine) {
 
 /** the street seen in a wet road: only colour and light, everything upside down */
 export function mirrored(u) {
-  return new THREE.ShaderMaterial({ uniforms: { uGlow: u.uGlow, uLamp: u.uLamp, uLampRoom: u.uLampRoom, uSoft: u.uSoft }, vertexShader: `attribute vec4 fx, col; attribute vec2 kind; varying vec3 vC; uniform float uGlow, uLamp, uLampRoom; uniform vec3 uSoft; void main() { vec3 c = pow(col.rgb, vec3(2.2)); vec4 p = vec4(position, 1.0);
+  return new THREE.ShaderMaterial({ uniforms: { uGlow: u.uGlow, uLamp: u.uLamp, uLampRoom: u.uLampRoom, uSoft: u.uSoft }, vertexShader: `attribute vec4 fx, col; attribute vec3 kind; varying vec3 vC; uniform float uGlow, uLamp, uLampRoom; uniform vec3 uSoft; void main() { vec3 c = pow(col.rgb, vec3(2.2)); vec4 p = vec4(position, 1.0);
       #ifdef USE_INSTANCING_COLOR
       c *= mix(vec3(1.0), instanceColor.rgb, fx.y);
       #endif

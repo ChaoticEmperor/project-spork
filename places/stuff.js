@@ -21,7 +21,7 @@ export const STUFF = {
   bark: S(6, 0.9, 1, [0.8, 1], { grain: true, wear: 0.2 }), wood: S(7, 1.1, 0.7, [0.55, 0.85], { grain: true, wear: 0.7 }), lacquer: S(7, 1.1, 0.25, [0.22, 0.4], { grain: true, wear: 0.35, vary: 0.8 }), painted: S(7, 1.1, 0.5, [0.45, 0.7], { grain: true, wear: 0.9, vary: 0.45 }),
   boards: S(20, 1.2, 1, [0.6, 0.9], { grain: true, wear: 0.5 }), brick: S(8, 0.96, 1, [0.75, 0.95]), plaster: S(9, 2.2, 0.8, [0.75, 0.95], { wear: 0.6 }), concrete: S(10, 2.4, 0.8, [0.65, 0.95], { wear: 0.6 }),
   metal: S(11, 1.2, 0.6, [0.3, 0.55], { wear: 0.8 }), steel: S(11, 1.2, 0.5, [0.25, 0.5], { metal: 1, wear: 0 }), plastic: S(11, 1, 0.15, [0.28, 0.42], { vary: 0.3, wear: 0 }), rust: S(12, 1.1, 1, [0.65, 1]),
-  cloth: S(13, 0.42, 0.8, [0.8, 1], { wear: 0 }), tiles: S(14, 1.2, 1, [0.35, 0.75]), asphalt: S(15, 1.4, 1, [0.7, 0.95]), litter: S(16, 1.5, 1, [0.7, 1]), moss: S(19, 0.9, 1, [0.85, 1]), straw: S(21, 0.8, 1, [0.75, 1], { grain: true }), roof: S(22, 1.2, 1, [0.6, 0.9]), ice: S(23, 3, 0.5, [0.06, 0.3]),
+  cloth: S(13, 0.42, 0.8, [0.8, 1], { wear: 0 }), tiles: S(14, 1.2, 1, [0.35, 0.75]), asphalt: S(15, 1.4, 1, [0.7, 0.95]), litter: S(16, 1.15, 1, [0.7, 1]), moss: S(19, 0.55, 1, [0.85, 1]), straw: S(21, 0.8, 1, [0.75, 1], { grain: true }), roof: S(22, 1.2, 1, [0.6, 0.9]), ice: S(23, 3, 0.5, [0.06, 0.3]),
   skin: S(5, 0.5, 0.3, [0.4, 0.6], { vary: 0.4, wear: 0 }),       // fruit, shells, wax: smooth and a bit glossy
   room: S(9, 1, 0, [0.08, 0.08], { vary: 0, wear: 0 }),            // a window with a room behind it (scene draws the room, there is no picture)
   waves: S(17, 3, 1, [0.05, 0.1]), noise: S(18, 8, 0, [1, 1]),
@@ -54,12 +54,15 @@ const PICTURE = /* glsl */`
   vec4 picture(int id, vec2 uv) { // colour factor, height 0..1
     vec3 c = vec3(1.0); float h = 0.5;
     if (id == 0) { // grass seen from above: strokes over each other, dark soil between them
-      h = 0.12 + 0.1 * fbm(uv, ivec2(12), 3, 5); c = vec3(0.42, 0.36, 0.24); float big = fbm(uv, ivec2(3), 3, 9);
-      for (int i = 0; i < 9; i++) { int l = (i % 5) - 2; vec2 q = i % 3 == 2 ? uv.yx : uv; vec2 b = strokes(q, ivec2(26 + 5 * i, 9 + i), l, 20 + i * 9, 0.62); float y = b.x * (0.45 + 0.065 * float(i)); if (y > h) { h = y; c = mix(vec3(0.72, 0.86, 0.52), vec3(1.3, 1.28, 1.02), b.y) * (0.5 + 0.7 * y) * (1.0 + 0.35 * big); if (b.y > 0.9) c = vec3(1.55, 1.25, 0.8) * (0.5 + 0.6 * y); } }
+      h = 0.1 + 0.12 * fbm(uv, ivec2(12), 3, 5); c = vec3(0.42, 0.36, 0.24); float big = fbm(uv, ivec2(3), 4, 9);
+      for (int i = 0; i < 9; i++) { int n = 13 + 2 * i; vec2 p = uv * float(n) + vec2(0.37, 0.71) * float(i); ivec2 k = ivec2(floor(p));
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 q = k + ivec2(x, y), w = wrap(q, ivec2(n)); float t = 6.2832 * rnd(w, 90 + i), z = rnd(w, 60 + i); vec2 f = p - vec2(q) - 0.5 - 0.9 * (vec2(rnd(w, 40 + i), rnd(w, 50 + i)) - 0.5); f = mat2(cos(t), sin(t), -sin(t), cos(t)) * f;
+          float l = f.x / (0.6 + 0.35 * z); f.y += 0.22 * l * l * (z - 0.5); float wd = 0.055 * (1.0 - l * l) * (0.7 + 0.6 * z) * (1.0 + 0.4 * l), v = 1.0 - abs(f.y) / max(wd, 0.0005); if (abs(l) >= 1.0 || v <= 0.0) continue; float hh = 0.2 + 0.06 * float(i) + 0.22 * z * (0.5 + 0.5 * l) + 0.06 * v; if (hh <= h) continue;
+          h = hh; c = mix(vec3(0.66, 0.8, 0.46), vec3(1.25, 1.24, 0.98), fract(z * 11.0)) * (0.35 + 0.9 * hh) * (1.0 + 0.4 * big); if (fract(z * 7.0) > 0.88) c = vec3(1.5, 1.22, 0.78) * (0.4 + 0.7 * hh); } }
     } else if (id == 1) { // soil: crumbs of many sizes, a few stones
       float a = fbm(uv, ivec2(4), 6, 3); vec4 k = cells(uv * 26.0, ivec2(26), 4, 0.9), m = cells(uv * 60.0, ivec2(60), 8, 1.0), st = cells(uv * 9.0, ivec2(9), 12, 0.9);
       h = 0.4 + 0.35 * a + 0.16 * (0.6 - k.x) + 0.1 * (0.6 - m.x); c = vec3(1.0) * (0.75 + 0.5 * h + 0.18 * (k.z - 0.5)) * (1.0 + 0.3 * a);
-      if (st.z > 0.72) { float r = (0.13 + 0.14 * fract(st.z * 37.0)) * (1.0 + 0.3 * sin(st.w * 3.0 + st.z * 40.0) + 0.15 * sin(st.w * 5.0)), y = 1.0 - st.x / r; if (y > 0.0) { h = max(h, 0.5 + 0.35 * sqrt(y)); c = mix(c, vec3(1.35, 1.38, 1.4) * (0.8 + 0.4 * fract(st.z * 91.0)), smoothstep(0.0, 0.2, y)); } }
+      if (st.z > 0.72) { float r = (0.07 + 0.13 * fract(st.z * 37.0)) * (1.0 + 0.2 * sin(st.w * 2.0 + st.z * 40.0) + 0.06 * sin(st.w * 5.0 + st.z * 9.0)), y = 1.0 - st.x / r; if (y > 0.0) { h = max(h, 0.5 + 0.35 * sqrt(y)); c = mix(c, vec3(1.15, 1.18, 1.2) * (0.7 + 0.5 * fract(st.z * 91.0)), smoothstep(0.0, 0.2, y)); } }
     } else if (id == 2) { // sand: soft ripples, grains
       float w = fbm(uv, ivec2(3), 3, 2), r = sin(6.2832 * (uv.y * 11.0 + uv.x * 2.0 + 1.6 * w)), g = rnd(ivec2(uv * 1024.0), 5), g2 = bumps(uv * 170.0, ivec2(170), 6), e = fbm(uv, ivec2(9), 4, 12);
       h = 0.5 + 0.13 * (r * 0.5 + 0.5 * r * abs(r)) * (0.6 + 0.8 * w) + 0.14 * w + 0.1 * e + 0.05 * g2; c = vec3(1.0) * (0.96 + 0.1 * r * 0.4 + 0.12 * e + 0.09 * g2) * (0.93 + 0.14 * g); if (g > 0.985) c *= 0.62; if (g < 0.012) c *= 1.3; c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.94), w + 0.5);

@@ -161,15 +161,15 @@ export class Scene {
     for (const w of P.weather ? [P.weather].flat() : []) { // snow, rain, leaves, embers, fireflies: one draw call, moved by the graphics chip
       const n = Math.min(900, Math.round(w.count ?? 300)), [a, b, d] = w.size ?? [0.05, 0.05, 0.05], g = new THREE.InstancedBufferGeometry(), shape = (w.flat ? new THREE.PlaneGeometry(a, b) : new THREE.OctahedronGeometry(1, 0).scale(a / 2, b / 2, d / 2)), src = shape.index ? shape.toNonIndexed() : shape, seeds = new Float32Array(n * 4);
       for (let i = 0; i < n * 4; i++) seeds[i] = hash(i, 3, 1, 9); g.setAttribute('position', src.attributes.position); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
-      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 } },
-        vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink; uniform vec4 k; varying float vA;
-          void main() { vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 }, round: { value: new THREE.Vector2(w.flat && this.real ? 2 / a : 0, w.flat && this.real ? 1.7 / b : 0) } },
+        vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink; uniform vec4 k; varying float vA; varying vec2 vC; uniform vec2 round;
+          void main() { vC = position.xy * round; vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
             o.x += k.y * sin(uTime * (0.5 + seed.w) + seed.x * 40.0); o.z += k.y * cos(uTime * (0.4 + seed.y) + seed.z * 40.0);
             float a = uTime * k.z * (0.5 + seed.x) + seed.w * 6.28, s = sin(a), c = cos(a); vec3 p = position; if (k.z != 0.0) { p.yz = mat2(c, s, -s, c) * p.yz; p.xz = mat2(c, s, -s, c) * p.xz; }
             vA = blink > 0.0 ? smoothstep(0.2, 0.9, sin(uTime * blink + seed.w * 50.0)) : 1.0; vec4 mvPosition = viewMatrix * vec4(o + p, 1.0); gl_Position = projectionMatrix * mvPosition;
             #include <fog_vertex>
           }`,
-        fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nuniform vec3 tint; uniform float see; varying float vA; void main() { gl_FragColor = vec4(tint, see * vA);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
+        fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nuniform vec3 tint; uniform float see; varying float vA; varying vec2 vC; void main() { if (dot(vC, vC) > 1.0) discard; gl_FragColor = vec4(tint, see * vA);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
       const o = add(new THREE.Mesh(g, mat), 'light'); o.frustumCulled = false; o.userData.see = 1;
     }
     if (P.light.stars) {

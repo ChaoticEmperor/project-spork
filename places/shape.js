@@ -8,6 +8,7 @@
 //   limb(points, r0, r1, colour, o)      a bent, tapering branch or trunk through [[x, y, z], …]
 //   card(leaf, w, h, colour, o)          a picture of leaves (leaves.js) on a sheet that starts at `at` and goes up; bend: rad it curls over; round: [x, y, z] = middle of the crown, the light falls on it as on a ball
 //   stone(r, colour, o)                  a rock with a flat foot; squash, seed
+// `top: 'moss'` (or snow, sand, litter, soil) on a shape or on `real` of a kind: that settles on whatever looks upward.
 // Colour 'tint' as always. A tree's far version is the same function called with far = true: make fewer and larger cards.
 // ─────────────────────────────────────────────────────────────────────────────
 import { BufferGeometry, BufferAttribute, Float32BufferAttribute, BoxGeometry, CylinderGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3, Euler, Color } from 'three';
@@ -37,11 +38,11 @@ export class Shape {
   #add(S, colour, o, P, N, T, K = null, lift = 0) {
     const { at = [0, 0, 0], turn = 0, lean = [0, 0], glow = 0, sway = 0, cut = false, shade = 1 } = o, tint = colour === 'tint', { stuff: made, colours } = this.o, num = ++this.count % 97;
     q.setFromEuler(e.set(lean[0], turn, lean[1], 'YXZ')); m.compose(v.set(...at), q, one); if (tint) c.set('#fff'); else if (glow >= 0.5) c.set(colour); else tone(colour, colours); c.convertLinearToSRGB(); const r = c.r, g = c.g, b = c.b;
-    const own = o.stuff ?? (typeof made === 'string' ? made : made?.[colour]) ?? (tint ? undefined : MADE[colour]) ?? made?.all ?? 'plain', st = S === this.green ? o.leaf : number(own); let top = 0; if (sway) for (let i = 1; i < P.length; i += 3) top = max(top, P[i] + lift);
+    const own = o.stuff ?? (typeof made === 'string' ? made : made?.[colour]) ?? (tint ? undefined : MADE[colour]) ?? made?.all ?? 'plain', st = S === this.green ? o.leaf : number(own), cover = o.top?.length === 2 ? this.o.top : o.top ?? this.o.top, lid = cover && !glow ? number(cover) : -1; let top = 0; if (sway) for (let i = 1; i < P.length; i += 3) top = max(top, P[i] + lift);
     for (let i = 0, j = 0; i < P.length; i += 3, j += 4) {
       v.set(P[i], P[i + 1] + lift, P[i + 2]); const h = v.y; v.applyMatrix4(m); n.set(N[i], N[i + 1], N[i + 2]).applyQuaternion(q); S.p.push(v.x, v.y, v.z);
       if (o.round) { n.multiplyScalar(0.35); const x = v.x - o.round[0], y = v.y - o.round[1], z = v.z - o.round[2], l = hypot(x, y, z) || 1; n.x += x / l; n.y += y / l + 0.25; n.z += z / l; n.normalize(); }
-      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, shade); S.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3]);
+      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, shade); S.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3], lid);
     }
     return this;
   }
@@ -77,6 +78,12 @@ export class Shape {
     const P = new Float32Array(G.p.length), N = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const R = r * far(G.p[i], G.p[i + 1], G.p[i + 2]); P[i] = G.p[i] * R * s[0]; P[i + 1] = G.p[i + 1] * R * s[1]; P[i + 2] = G.p[i + 2] * R * s[2]; } N.set(this.#smooth(P, 0.75));
     return this.#add(this.body, colour, { stuff: this.#named(colour) ? undefined : 'rock', ...o }, P, N, this.#lay(P, N));
   }
+  /** a flat stone to step on: r wide, h high, its top level, its rim uneven and worn round */
+  slab(r, h, colour, o = {}) {
+    const n = 22, d = this.dice, k = this.count * 31, w = Array.from({ length: n }, (_, i) => { const a = i / n * 2 * PI; return r * (0.95 + 0.07 * sin(a * 2 + 6 * d(k)) + 0.05 * sin(a * 3 + 6 * d(k + 1)) + 0.035 * sin(a * 7 + 6 * d(k + 2))); }), at = (i, f, y) => { const a = i % n / n * 2 * PI, q = w[i % n] * f; return [q * sin(a), y, q * cos(a)]; }, P = [];
+    const rows = [[0.45, h - 0.002], [0.84, h - 0.006], [0.94, h - 0.018], [0.995, h - 0.055], [1.02, h * 0.6], [0.97, 0]]; for (let i = 0; i < n; i++) { P.push(...[0, h, 0], ...at(i, ...rows[0]), ...at(i + 1, ...rows[0])); for (let j = 1; j < rows.length; j++) P.push(...at(i, ...rows[j - 1]), ...at(i, ...rows[j]), ...at(i + 1, ...rows[j]), ...at(i, ...rows[j - 1]), ...at(i + 1, ...rows[j]), ...at(i + 1, ...rows[j - 1])); }
+    return this.tris(P, colour, { stuff: 'rock', angle: 0.9, ...o });
+  }
   #named(colour) { const s = this.o.stuff; return typeof s === 'string' || s?.[colour] || MADE[colour] && colour !== 'tint'; }
   ramp(w, h, d, colour, o = {}) { const x = w / 2, z = d / 2, A = [-x, 0, -z], B = [x, 0, -z], D = [-x, 0, z], E = [x, 0, z], F = [-x, h, z], G = [x, h, z]; return this.tris([A, G, B, A, F, G, D, E, G, D, G, F, A, D, F, B, G, E, A, B, E, A, E, D].flat(), colour, o); }
   roof(w, h, d, colour, o = {}) { const x = w / 2, z = d / 2, A = [-x, 0, -z], B = [x, 0, -z], D = [-x, 0, z], E = [x, 0, z], R = [0, h, -z], S = [0, h, z]; return this.tris([A, D, S, A, S, R, B, R, S, B, S, E, D, E, S, A, R, B, A, B, E, A, E, D].flat(), colour, o); }
@@ -101,13 +108,13 @@ export class Shape {
   }
   #geometry(S) {
     if (!S.p.length) return null; const g = new BufferGeometry(), byte = (a, size) => new BufferAttribute(Uint8Array.from(a, (x) => round(clamp(x) * 255)), size, true), I = new Int8Array(S.n.length / 3 * 4); for (let i = 0, j = 0; i < S.n.length; i += 3, j += 4) { I[j] = round(S.n[i] * 127); I[j + 1] = round(S.n[i + 1] * 127); I[j + 2] = round(S.n[i + 2] * 127); }
-    g.setAttribute('position', new Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new BufferAttribute(I, 4, true)); g.setAttribute('col', byte(S.c, 4)); g.setAttribute('fx', new Float32BufferAttribute(S.f, 4)); g.setAttribute('tex', new Float32BufferAttribute(S.t, 4)); g.setAttribute('kind', new Float32BufferAttribute(S.k, 2)); return g;
+    g.setAttribute('position', new Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new BufferAttribute(I, 4, true)); g.setAttribute('col', byte(S.c, 4)); g.setAttribute('fx', new Float32BufferAttribute(S.f, 4)); g.setAttribute('tex', new Float32BufferAttribute(S.t, 4)); g.setAttribute('kind', new Float32BufferAttribute(S.k, 3)); return g;
   }
   geometry() { return { body: this.#geometry(this.body), leaves: this.#geometry(this.green) }; }
 }
 /** the seen shapes of one kind → [{ body, leaves, far: { body, leaves } | null }], one per variant. look: the place's `real` */
 export function makeReal(K, look = {}) {
-  const R = K.real ?? {}, make = R.make ?? K.make, o = { unit: K.unit, colours: { ...look.colours, ...R.colours }, stuff: typeof R.stuff === 'string' ? R.stuff : { ...look.stuff, ...R.stuff } };
+  const R = K.real ?? {}, make = R.make ?? K.make, o = { unit: K.unit, top: R.top, colours: { ...look.colours, ...R.colours }, stuff: typeof R.stuff === 'string' ? R.stuff : { ...look.stuff, ...R.stuff } };
   const one = (i, far) => { const d = dice(1, K.name, i), b = new Shape(d, o); make(b, d, i, far); return b.geometry(); };
   return Array.from({ length: K.variants ?? 1 }, (_, i) => ({ ...one(i, false), far: R.far ? one(i, true) : null }));
 }

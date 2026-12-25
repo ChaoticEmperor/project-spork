@@ -44,7 +44,7 @@ export default {
   // the new look (README): late morning after rain, sun through the trees
   real: {
     air: { sun: [235, 38], haze: 2.2, clouds: 0.45, fog: [6, 70, 9], ground: '#5a5a38' }, grass: { tall: 0.13 },
-    water: { deep: '#16302b', shallow: '#4f6a4d', murk: 1.6, dark: 2.2, waves: 0.8, flow: [0.12, 0.02] },
+    water: { deep: '#132a24', shallow: '#4a5f45', murk: 2.2, dark: 2.5, waves: 1.5, flow: [0.12, 0.02] },
   },
   weather: (p) => ({ count: Math.round(14 + 60 * p.rich), colour: '#e0a24f', size: [0.09, 0.07], flat: true, fall: 0.45, drift: 0.7, spin: 1.6, top: 7 }),
 
@@ -52,7 +52,7 @@ export default {
     pine: { r: 0.8, variants: 3, tints: ['#2c7f6f', '#2f7a5e', '#3b8a68', '#256b62'], make(b, d) {
       const h = d.range(0, 4.2, 6), n = 3 + (d(1) > 0.5); b.post(0.17, 0.09, h * 0.8, C.bark, { sides: 5, solid: true });
       for (let i = 0; i < n; i++) b.cone(lerp(1.35, 0.55, i / (n - 1)), h * 0.42, 'tint', { at: [0, h * (0.2 + 0.56 * i / (n - 1)), 0], turn: i, sides: 7, sway: 0.5 });
-    }, real: { far: true, tints: ['#3d5230', '#465a33', '#4d5f38', '#364a2e'], make: (b, d, i, far) => spruce(b, d, { h: d.range(0, 4.2, 6) * 1.04, r: 1.4, far }) } },
+    }, real: { far: true, tints: ['#4a5e34', '#53663a', '#5b6b3d', '#445733'], make: (b, d, i, far) => spruce(b, d, { h: d.range(0, 4.2, 6) * 1.04, r: 1.4, far }) } },
     oak: { r: 1.1, variants: 2, tints: ['#8fae5d', '#c9a04a', '#a9b45a', '#d9824a'], make(b, d) {
       b.post(0.2, 0.13, 2, C.bark, { sides: 6, solid: true }); b.post(0.09, 0.05, 1.1, C.bark, { at: [0.05, 1.7, 0], lean: [0, -0.7], sides: 4 }); b.post(0.09, 0.05, 1.1, C.bark, { at: [-0.05, 1.6, 0], lean: [0.4, 0.6], sides: 4 });
       for (let i = 0; i < 4; i++) { const a = i * 1.7 + d(i); b.ball(d.range(9 + i, 0.75, 1.05), 'tint', { at: [i ? 0.75 * Math.sin(a) : 0, i ? 2.7 + 0.35 * d(20 + i) : 3.4, i ? 0.75 * Math.cos(a) : 0], squash: [1.1, 0.82, 1.1], rough: 0.14, sway: 0.35 }); }
@@ -61,10 +61,14 @@ export default {
       b.post(0.31, 0.25, 6.5, C.bark, { at: [-3.25, 0.26, 0], lean: [0, -Math.PI / 2], sides: 8, solid: true }); b.post(0.26, 0.26, 0.02, C.earth, { at: [-3.27, 0.26, 0], lean: [0, Math.PI / 2], sides: 8 });
       for (const [x, a] of [[-1.4, 0.7], [0.6, -0.6], [1.9, 0.5]]) b.post(0.07, 0.03, 0.8, C.bark, { at: [x, 0.42, 0], lean: [a, a * 0.5], sides: 4 });
       for (const [x, z] of [[-0.6, 0.1], [0.2, -0.05], [1.2, 0.08]]) b.ball(0.2, C.moss, { at: [x, 0.5, z], squash: [1.6, 0.35, 0.8] });
-    } },
+    }, real: { top: 'moss', make(b) {
+      b.limb([[-3.27, 0.27, 0], [-1.6, 0.26, 0.03], [0.4, 0.25, -0.02], [2.2, 0.26, 0.02], [3.25, 0.28, 0]], 0.31, 0.24, '#6a5443', { stuff: 'bark', sides: 14, knob: 0.03 }).post(0.3, 0.3, 0.02, '#a98c66', { at: [-3.26, 0.27, 0], lean: [0, Math.PI / 2], sides: 12, stuff: 'wood', top: '' }).post(0.235, 0.235, 0.02, '#a98c66', { at: [3.26, 0.28, 0], lean: [0, Math.PI / 2], sides: 12, stuff: 'wood', top: '' });
+      for (const [x, a] of [[-1.4, 0.7], [0.6, -0.6], [1.9, 0.5]]) b.limb([[x, 0.4, 0], [x - 0.1 * a, 0.75, 0.3 * a], [x - 0.5 * a, 1.05, 0.5 * a]], 0.075, 0.025, '#6a5443', { stuff: 'bark', sides: 6, top: '' });
+    } } },
     stump: { r: 0.5, make: (b) => b.post(0.34, 0.27, 0.42, C.bark, { sides: 7, solid: true }).post(0.25, 0.25, 0.02, C.earth, { at: [0, 0.42, 0], sides: 7 }) },
-    rock: { r: 0.6, variants: 3, tints: [C.stone, '#b5aa9c', '#8f8a88'], make: (b, d) => b.ball(0.55, 'tint', { at: [0, 0.16, 0], squash: [1.1, d.range(1, 0.6, 0.85), 0.9], rough: 0.22, solid: true }).ball(0.26, '#5f8650', { at: [0.16, 0.4, 0.1], squash: [1, 0.35, 1] }) },
-    slab: { r: 0.6, tints: [C.stone, '#b5aa9c'], make: (b) => b.post(0.62, 0.56, 0.5, 'tint', { sides: 7, solid: true }) },
+    rock: { r: 0.6, variants: 3, tints: [C.stone, '#b5aa9c', '#8f8a88'], make: (b, d) => b.ball(0.55, 'tint', { at: [0, 0.16, 0], squash: [1.1, d.range(1, 0.6, 0.85), 0.9], rough: 0.22, solid: true }).ball(0.26, '#5f8650', { at: [0.16, 0.4, 0.1], squash: [1, 0.35, 1] }),
+      real: { top: 'moss', tints: ['#77736b', '#857d70', '#6c6a68'], make: (b, d) => b.stone(0.55, 'tint', { at: [0, 0.16, 0], squash: [1.1, d.range(1, 0.6, 0.85), 0.9], rough: 0.22 }) } },
+    slab: { r: 0.6, tints: [C.stone, '#b5aa9c'], real: { tints: ['#7a766e', '#85807a'], make: (b) => b.slab(0.6, 0.5, 'tint') }, make: (b) => b.post(0.62, 0.56, 0.5, 'tint', { sides: 7, solid: true }) },
     root: { r: 0.5, stage: 'small', shadow: true, make: (b) => b.post(0.07, 0.04, 1.7, C.bark, { at: [-0.85, 0.02, 0], lean: [0, -Math.PI / 2], sides: 5, solid: true }).post(0.05, 0.03, 0.8, C.bark, { at: [0, 0.02, 0], lean: [1.4, 0.6], sides: 4 }) },
     fern: { r: 0, stage: 'small', variants: 2, tints: ['#4f8a55', '#6f9f4f', '#3b7f63'], make(b, d) { for (let i = 0; i < 6; i++) b.sheet(0.2, d.range(i, 0.4, 0.62), 'tint', { turn: i * 1.05 + d(i + 9), lean: [0.85, 0], tip: 0, sway: 0.5 }); }, real: { tints: ['#54692f', '#637336', '#4b602c'], make: (b, d) => rosette(b, d, { leaf: 'fern', n: 9, long: 0.72 }) } },
     grass: { r: 0, stage: 'small', tints: ['#8fae5d', '#a5b860', '#7f9f58'], make(b, d) { for (let i = 0; i < 4; i++) b.sheet(0.06, d.range(i, 0.16, 0.3), 'tint', { at: [0.1 * (d(i + 5) - 0.5), 0, 0.1 * (d(i + 9) - 0.5)], turn: i * 1.6, lean: [0.3, 0], tip: 0, sway: 0.6 }); }, real: { tints: ['#66742f', '#7b7d3c', '#58682c'], make: (b, d) => tuft(b, d, { h: 0.34, w: 0.36 }) } },
