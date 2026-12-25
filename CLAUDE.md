@@ -11,6 +11,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/trace.mjs run 4 901 2.8 3.4` the numbers behind it
 - `node test/tune.mjs run 40 14` optimiser, uses every core for a while, writes `out/tuned_run.json`; `node test/apply.mjs out/tuned_run.json RUN` puts the result into `src/config.js`
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
+- `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -37,6 +38,13 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Shoved over the standing foot: cross over at once. A short step beside it first is what made him fall at the bags.
 - A number that divides by zero (NaN) freezes him for good and looks like "did not fall". `fallen()` in `test/harness.mjs` counts it as a fall. Settings that only WALK or only RUN has must be read from that table, not from `G`.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
+
+- Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
+- `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
+- Turning back at a run he must stay a runner while he passes zero speed. As a walker he falls.
+- Braking inside a sprint bend throws him down. Let him coast.
+- A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
+- The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
 
 ## State (25 December 2026)
 Measured on seeds nobody tuned on. Look score 3.7 (`FROM=1201 node test/look.mjs all 12`), it was about 12 a day earlier. `npm test` 29 of 29. `FROM=1101 node test/compare.mjs run|walk all 24`: 243 of 246 runs without a fall for running, 217 of 222 for walking. Long sprints 24 of 24. Standing to running speed takes 1.8 s. He runs 3.2 m/s and sprints 4.8 m/s. A light steady hand on flat ground (`support.amount` 0.1 to 0.25) hardly changes looks or falls.
