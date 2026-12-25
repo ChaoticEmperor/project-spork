@@ -287,6 +287,8 @@ export const STAND = {
   out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
   near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
   after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
+  most: [0.62, 0.62],                          // feet further apart than this (m, front to back and sideways)? Then he has to step at once. After a crouch he stands up first and takes an easy step when he is up
+  long: 0.08, up: 0.86,                        // …if his feet are this much further apart than `ahead` or `wide` (m), once his hips are this high again (m)
   easy: 0.23,                                  // …this far back (m)
   lift: 0.045, stepTime: 0.50, clear: 0.07,    // …he lifts the foot once his weight is this close to the other one (m), swings it for so long (s) and this high (m)
   h: 0.952, hip: 0.085,                        // hip height (m): soft knees. The hip over the loaded leg is higher by this angle (rad), so the other knee bends more
@@ -330,20 +332,27 @@ export const LEAP = {
 
 // Jumping from standing: drop into the knees, throw the arms back, and let the push grow out of the drop. One leg leads in the air and lands in front.
 export const JUMP = {
-  drop: 8, dropRate: 160,                        // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely, but then a foot with no weight on it can slide under him), and how suddenly (m/s³)
-  turn: 0.78, high: 1.0,                       // lowest hip height of the dip, and the height at which he leaves the floor (m)
-  dipLean: 0.85, dipHips: 0.55, pushLean: 0.0, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
+  drop: 9, dropRate: 300,                        // how hard the hips drop at the start (m/s²; 9.8 = he lets go completely, but then a foot with no weight on it can slide under him), and how suddenly (m/s³)
+  turn: 0.66, high: 1.0, catch: 24,            // lowest hip height of the dip, the height at which he leaves the floor (m), and how hard the legs catch the drop (m/s²)
+  keep: 10,                                    // how firmly he keeps to the planned speed on the way up (1/s)
+  shift: 0.04, toes: 0.16, centre: 40,         // his weight in front of the middle between the ankles (m): in the dip, and at take-off, when it has to be over the toes of BOTH feet. centre: how firmly it is kept in the middle sideways (1/s²)
+  heel: 0.7, heelFrom: 0.6,                    // the heels rise this far (rad), from this share of the push on
+  unroll: 0.7, spinFrom: 0.6,                  // the back is straight again after this share of the push; from this share on the spin he takes along counts most
+  dipLean: 0.85, dipHips: 0.55, pushLean: 0.25, // chest lean at the bottom (rad), the share the hips take, and the lean while the legs are pushing
   airLean: 0.42, airHips: -0.5,                // in the air the chest curls forward and the hips tuck under it
   landLean: 0.45, softLean: 1.05, softHips: 0.35,  // lean at touch-down and at the lowest point of the landing
   twist: 0.28,                                 // the chest turns away from the leading knee by this much (rad)
-  fold: 8,                                     // spin he leaves the floor with, so that lifting the legs does not tip the chest back (kg·m²/s, + = forward)
+  fold: 15,                                    // spin he leaves the floor with, so that lifting the legs does not tip the chest back (kg·m²/s, + = forward). Too little and he lands on his heels, too much (21) and he dives
   split: 0.32, foldSplit: 40,                  // …and this much more per metre that his feet are further apart than `split`, front to back (m)
   back: 0.95, up: -2.6, held: -2.1, wide: 0.95,    // arms: thrown back, swung up, held in the air (rad, − = forward and up), and how far out they balance in the air
   lead: { out: 0.24, down: 0.44, knee: 0.5 },  // the leading foot in the air, seen from the hip (m), and how far its toes hang (rad)
   rear: { out: -0.13, down: 0.70, knee: 0.75 },
-  apart: 0.32,                                 // the feet land this far apart, front to back (m)
+  apart: 0.32,                                 // the feet land this far apart, front to back (m)…
+  under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
-  soft: 0.58, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  soft: 0.48, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
+  nod: 0.12,                                   // on the way down the chest leans at most this much further than it is already (rad). Hurried, it pushes him back over his heels
   softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)
   wobble: 0.02,                                // off balance by this much (m) he gives up the pose and takes a step
   rise: 0.55,                                  // …and comes up again this fast (m/s)
@@ -352,7 +361,7 @@ export const JUMP = {
 // Crouching: low, one foot ahead, the rear heel up, the chest forward and turned a little: ready to go
 export const CROUCH = {
   h: 0.56, walkH: 0.64, fastH: 0.72,          // hip height at rest, sneaking slowly, and at top sneaking speed (m)
-  lean: 0.85, hips: 0.38, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
+  lean: 1.25, hips: 0.38, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
   apart: 0.42, wide: 0.26, heel: 0.75,         // one foot this far ahead of the other and this far to the side (m), the rear heel this high (rad)
   twist: 0.22, swing: 0.15,                    // the chest turns towards the rear leg (rad), and swings this far with each step when sneaking
   ankle: 0.8, walkTilt: 5,                     // an ankle bends this far with the foot flat (rad), beyond that the heel comes up; how much a steady trunk matters when sneaking
@@ -360,6 +369,16 @@ export const CROUCH = {
   over: 0.5, steady: 0.06, heelRate: 3, tilt: 3,     // share of the weight on the front foot; the rear heel comes up when his weight is this close to that spot (m), and this fast (rad/s); how much a steady trunk matters down there
   heelFrom: 0.86,                              // the rear heel starts to rise when the hips are this low (m)
   wait: 0.16,                                  // he stays this much higher until the rear heel is up (m)
+  // The step back while he drops. Hardly any weight is on his feet then, so nothing can be shifted: the rear foot has to go where his weight will be in the middle
+  even: 2, room: 0.1, widest: 0.46,            // …sideways: `even` times as far as his weight is from the front foot, plus `room`, at most `widest` (m)
+  further: 0.36, least: 0.3,                   // …and back: `further`, less if his weight is far forward, but at least `least` (m)
+  still: 0.18, tipping: 0.05,                  // he only lets himself drop when he is this still, and does not sway towards the foot that leaves (m/s)…
+  behind: 0.04, patience: 0.4,                 // …with his weight no further than this ahead of the front ankle (m). He tries that for at most so long (s)
+  leanBack: 0.03, onFront: 0.1,                // …and meanwhile leans back this much (m) and moves this share of his weight onto the front foot
+  settle: 1.1, swayDrop: 0.08, arrive: 0.7,    // for so long after the drop (s) he may be this far off balance without taking a step (m); and told to come up at once, he still goes down first for this long (s)
+  duck: 0.55,                                  // on the way out of a walk or a run he only goes down by this share, the rest once he stands
+  line: 0.3, beside: 0.1,                      // feet further apart than this (m): falling past the line between them, the foot he falls towards stays and the other one steps. The rear foot may only come along if his weight is this close to the front one (m)
+  heelApart: 0.2,                              // the rear heel comes up only if that foot is at least this far behind (m)
   ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
   walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
   step: 0.47, lift: 0.09, arm: 0.5,            // sneaking: seconds per step, foot clearance (m), arm swing
@@ -371,18 +390,21 @@ export const CROUCH = {
   near: 0.3,                                   // getting down, this far off `apart` is good enough (m), so that he goes straight down out of his relaxed stance. Asking for more made him step out twice and lose his balance
   over1: 0.03,                                 // the first foot steps out only once his weight is this far in front of the other ankle (m)
   stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
-  goOver: 0.03,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
+  goOver: 0.07,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
   goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
   calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)
   fastest: 0.95,                               // top sneaking speed (m/s)
-  drop: 6,                                     // how hard the hips may drop on the way down (m/s²)
+  drop: 8, catch: 9,                           // how hard the hips drop on the way down, and how hard the legs catch them (m/s²)
+  short: 0.1, dropFrom: 0.8,                   // feet this much closer together than `apart` (m)? Then the rear foot slips back while he drops, if his hips are still higher than this (m)
+  stepTime: 0.26, farTime: 0.4, clear: 0.03, land: 0.8,      // …within this time (s), this high (m), and it lands with the heel this far up already (share of `heel`)
+  passes: 16,                                  // extra solver passes down there, as in STAND. With 8 his feet creep together by 1 cm a second, until he has to step
   slow: 1.5, rushLean: 0.55, rushStep: 0.44,   // moving faster than this (m/s) he first brakes, with this lean (rad) and this many seconds per step
 };
 
 // Falling and getting up
 export const FALL = {
-  tilt: 1.137, leaning: 0.5,                   // tipped over further than this (rad) he gives up and goes limp. Leaning forward on purpose (more than 0.3 rad) adds this share of the lean, or a deep crouch counts as half a fall
+  tilt: 1.137, leaning: 0.75, upAgain: 1.5,                   // tipped over further than this (rad) he gives up and goes limp. Leaning forward on purpose (more than 0.3 rad) adds this share of the lean, or a deep crouch counts as half a fall
   rest: 0.45, keen: 0.15,                      // how long he lies still before he gets up (s): normally, and while the player pushes the stick
   one: 0.9, upright: 0.7, high: 0.5,           // from this time on (s) one foot on the floor is enough, if the chest is this upright and the hips this high (m): the other foot takes a step
 };
