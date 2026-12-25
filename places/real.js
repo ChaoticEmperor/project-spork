@@ -17,12 +17,17 @@ import { Glow } from './glow.js';
 import * as shade from './shade.js';
 
 // side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [88, 6, 0], glow: false, mirror: 0.3 } };
+export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [84, 5, 0], glow: false, mirror: 0.3 } };
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple' };
 const FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
 const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litter/, 'litter'], [/snow/, 'snow'], [/ice/, 'ice'], [/lava/, 'rock'], [/sand|beach|dune|bed/, 'sand'], [/pebble|gravel/, 'gravel'], [/rock|stone/, 'rock'], [/soil|earth|path|bank|mud|field/, 'soil'], [/street|road|asphalt/, 'asphalt'], [/floor|slab|tile|pav/, 'tiles'], [/concrete|yard/, 'concrete'], [/wood|plank|board/, 'boards']];
 
+/** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
+export function weave(H, n) {
+  const M = n + 1, out = [], even = (i, k, s) => { const a = H[i * M + k], b = H[i * M + k + s], c = H[(i + s) * M + k], d = H[(i + s) * M + k + s]; for (let x = 0; x <= s; x++) for (let z = 0; z <= s; z++) { const u = x / s, w = z / s, y = u + w <= 1 ? a + u * (c - a) + w * (b - a) : d + (1 - u) * (b - d) + (1 - w) * (c - d); if (Math.abs(y - H[(i + x) * M + k + z]) > 0.002) return false; } return true; };
+  const lay = (i, k, s) => { if (i >= n || k >= n) return; if (i + s <= n && k + s <= n && (s === 1 || even(i, k, s))) { const a = i * M + k, b = a + s, d = a + s * M; out.push(a, b, d, b, d + s, d); } else { s /= 2; lay(i, k, s); lay(i + s, k, s); lay(i, k + s, s); lay(i + s, k + s, s); } }; for (let i = 0; i < n; i += 8) for (let k = 0; k < n; k += 8) lay(i, k, 8); return out;
+}
 export class Real {
   constructor(scene) {
     this.host = scene; this.view = scene.view; const R = this.renderer = this.view.renderer, S = scene.scene; const dot = () => { const t = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; };
@@ -74,8 +79,9 @@ export class Real {
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const j = i * M + k, o = (k * M + i) * 4, x = i * cell - HALF, z = k * cell - HALF, y = P.H[j]; D[o] = half(reach > 90 || hypot(x - P.start.x, z - P.start.z) < reach ? P.P[j] : 0); D[o + 1] = half(y); D[o + 2] = half(P.W[j] / 255); set(j, (i > 0 ? P.H[j - M] : P.outside(x - cell, z)) - (i < n ? P.H[j + M] : P.outside(x + cell, z)), 2 * cell, (k > 0 ? P.H[j - 1] : P.outside(x, z - cell)) - (k < n ? P.H[j + 1] : P.outside(x, z + cell))); }
     u.uLand.value.needsUpdate = true; u.uMarks.value = H.marks ? 1 : 0;
     if (edge) for (let j = M * M; j < A.length / 3; j++) { const x = A[j * 3], z = A[j * 3 + 2], e = 0.6; set(j, P.outside(x - e, z) - P.outside(x + e, z), 2 * e, P.outside(x, z - e) - P.outside(x, z + e)); }
-    if (all) this.#around(); N.needsUpdate = true; this.stale = true;
+    if (all) this.#around(); if (!this.host.growing) this.#weave(); N.needsUpdate = true; this.stale = true;
   }
+  #weave() { const { H, M, n } = this.place, g = this.host.land.geometry; this.rings ??= new Map(); if (!this.rings.has(M)) this.rings.set(M, g.index.array.slice(n * n * 6)); g.setIndex(new THREE.BufferAttribute(Uint32Array.from([...weave(H, n), ...this.rings.get(M)]), 1)); }
   // the land outside, 150 m wide, one dot every 1.6 m
   #around() {
     const { place: P, u } = this, { world, p } = P, key = JSON.stringify([world.id, P.recipe, this.reach > 90]); if (key === this.known) return; this.known = key; const near = world.ground.paint, far = world.ground.far, D = new Uint16Array(FAR * FAR * 4);
@@ -122,12 +128,13 @@ export class Real {
 
   // ── every picture ──
   before(camera) {
+    this.renderer.info.autoReset = false; this.renderer.info.reset();       // (the counter in the corner shall count everything, also the mirror and the passes of the glow)
     const H = this.host, F = H.u.uFocus.value, walking = H.walking, R = this.renderer, a = this.air, u = this.u; H.sun.target.position.set(0, 0, 0); H.sun.position.copy(a.sunDir).multiplyScalar(60);
     if (walking) { const p = this.view.focus; this.him.target.position.copy(p).y -= 0.4; this.him.position.copy(this.him.target.position).addScaledVector(a.sunDir, 7); }
     this.him.shadow.autoUpdate = walking || H.dirty; this.him.shadow.intensity = walking ? 1 : 0; H.sun.shadow.needsUpdate = H.dirty && !(walking && (this.beat = (this.beat ?? 0) + 1) % 2); R.shadowMap.needsUpdate = H.dirty || walking; if (H.sun.shadow.needsUpdate || !walking) H.dirty = false;
     a.dome.position.set(camera.position.x, 0, camera.position.z); a.mat.uniforms.uTime.value = H.t; u.uLook.value.set(camera.position.x - F.x, camera.position.z - F.z).normalize(); u.uHazeBack.value = walking ? 0 : 0.8 * camera.position.distanceTo(F);
     const hole = walking ? 1 : 0; for (const k in this.mats) { const m = this.mats[k]; if (!/^(thing false|leaf)/.test(k)) continue; if (!!m.defines.HOLE !== !!hole) { if (hole) m.defines.HOLE = 1; else delete m.defines.HOLE; m.needsUpdate = true; } }
-    const P = walking ? this.view.people[0] : null, B = u.uBody.value; if (P) { let i = 0; for (const [part, g] of P.limbs) if (/^foot|^pelvis/.test(part.name)) { v.copy(g.position); if (part.name === 'pelvis') B[2].set(v.x, v.y - 0.1, v.z, 0.26); else B[i++].set(v.x, v.y, v.z, 0.12); } if (!P.sunny) { P.sunny = true; for (const p of this.view.people) for (const o of [...p.limbs.values(), ...p.smooth]) o.traverse((m) => { for (const t of [m.material].flat()) if (t?.isMeshStandardMaterial) shade.person(t); }); } } else for (const b of B) b.y = -99;
+    const P = walking ? this.view.people[0] : null, B = u.uBody.value; if (P) { let i = 0; for (const [part, g] of P.limbs) if (/^foot|^pelvis/.test(part.name)) { v.copy(g.position); if (part.name === 'pelvis') B[2].set(v.x, v.y - 0.1, v.z, 0.26); else B[i++].set(v.x, v.y, v.z, 0.12); } if (!P.sunny) { P.sunny = true; for (const p of this.view.people) for (const o of [...p.limbs.values(), ...p.smooth]) o.traverse((m) => { for (const t of [m.material].flat()) if (t?.isMeshStandardMaterial) shade.person(t, u); }); } } else for (const b of B) b.y = -99;
     if (this.grass) { const U = this.uniforms(this.grass.material), over = !walking && H.view.camera.position.distanceTo(F) > 14, s = over ? SIZE * 1.05 / this.side : 0.15; if (U) { U.uStep.value = s; U.uSide.value = this.side; U.uTall.value = this.tall * (over ? 1.25 : 1); U.uGrow.value = H.growing ? this.growth ?? 0 : 1; if (over) U.uMid.value.set(0, 0); else { v.set(F.x - camera.position.x, 0, F.z - camera.position.z).normalize(); U.uMid.value.set(F.x + v.x * 2.6, F.z + v.z * 2.6); } } }
     if (this.stale) { this.stale = false; this.quiet(() => this.corners.make(H.scene, !this.place.world.ground, R.plain)); }
     if (this.dark && !H.growing) { this.dark = false; this.#spill(); }
@@ -148,6 +155,6 @@ export class Real {
     const mask = camera.layers.mask, need = R.shadowMap.needsUpdate, old = R.getRenderTarget(), clear = R.getClearColor(c).getHex(), alpha = R.getClearAlpha(); R.shadowMap.needsUpdate = false; H.root.scale.y = -1; H.root.updateMatrixWorld(true); camera.layers.set(MIRROR); H.scene.overrideMaterial = this.mirrorMat; R.setClearColor(0, 0); R.setRenderTarget(T); R.clear(); R.plain(H.scene, camera);
     R.setRenderTarget(old); R.setClearColor(clear, alpha); H.scene.overrideMaterial = null; camera.layers.mask = mask; H.root.scale.y = 1; H.root.updateMatrixWorld(true); R.shadowMap.needsUpdate = need;
   }
-  render(scene, camera) { if (this.glow) this.glow.render(this.renderer.plain, scene, camera, this.host.t); else this.renderer.plain(scene, camera); }
+  render(scene, camera) { if (this.glow) this.glow.render(this.renderer.plain, scene, camera, this.host.t); else this.renderer.plain(scene, camera); this.renderer.info.autoReset = true; }
 }
 export { STUFF };

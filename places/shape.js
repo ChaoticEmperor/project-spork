@@ -7,6 +7,7 @@
 // More shapes, for a kind's own `real.make(b, d, variant, far)`:
 //   limb(points, r0, r1, colour, o)      a bent, tapering branch or trunk through [[x, y, z], …]
 //   card(leaf, w, h, colour, o)          a picture of leaves (leaves.js) on a sheet that starts at `at` and goes up; bend: rad it curls over; round: [x, y, z] = middle of the crown, the light falls on it as on a ball
+//   lathe([[r, y], …], colour, o)       a turned thing: pot, bottle, lantern, dome
 //   stone(r, colour, o)                  a rock with a flat foot; squash, seed
 // `top: 'moss'` (or snow, sand, litter, soil) on a shape or on `real` of a kind: that settles on whatever looks upward.
 // Colour 'tint' as always. A tree's far version is the same function called with far = true: make fewer and larger cards.
@@ -75,7 +76,7 @@ export class Shape {
   }
   /** a stone: the dents of model.js (so that it fills the same collider), with flats, edges and small bumps between them */
   stone(r, colour, o = {}) {
-    const k = r < 0.12 ? 1 : r < 0.3 ? 2 : o.fine ?? 4, G = balls[k] ??= flat(new IcosahedronGeometry(1, k)), B = balls[0] ??= flat(new IcosahedronGeometry(1, 0)), s = o.squash ?? [1, 1, 1], d = this.dice, base = this.count * 61, dent = [], cuts = [], rough = o.rough ?? 0.18;
+    const k = r < 0.12 ? 1 : r < 0.35 ? 2 : o.fine ?? 3, G = balls[k] ??= flat(new IcosahedronGeometry(1, k)), B = balls[0] ??= flat(new IcosahedronGeometry(1, 0)), s = o.squash ?? [1, 1, 1], d = this.dice, base = this.count * 61, dent = [], cuts = [], rough = o.rough ?? 0.18;
     for (let i = 0; i < B.p.length; i += 3) if (!dent.some((t) => abs(t[0] - B.p[i]) + abs(t[1] - B.p[i + 1]) + abs(t[2] - B.p[i + 2]) < 0.01)) dent.push([B.p[i], B.p[i + 1], B.p[i + 2], 2 * d(round(B.p[i] * 50) * 7919 + round(B.p[i + 1] * 50) * 104729 + round(B.p[i + 2] * 50) * 13 + base) - 1]);
     for (let i = 0; i < 7; i++) { const a = d.range(base + 200 + i, 0, 2 * PI), y = d.range(base + 220 + i, -0.4, 0.95), f = sqrt(1 - y * y); cuts.push([f * cos(a), y, f * sin(a), d.range(base + 240 + i, 0.8, 0.98)]); }
     const far = (x, y, z) => { let a = 0, w = 0; for (const t of dent) { const g = max(0, x * t[0] + y * t[1] + z * t[2]) ** 6; a += g * t[3]; w += g; } let R = 1 + rough * a / w; for (const t of cuts) { const g = x * t[0] + y * t[1] + z * t[2]; if (g > 0.1) R = min(R, t[3] * (1 + rough * 0.3) / g); } return R + 0.025 * sin(x * 9 + base) * sin(y * 11 + 2) * sin(z * 10 + base * 0.7) + 0.012 * sin(x * 23 + z * 19 + base); };
@@ -103,6 +104,11 @@ export class Shape {
     }
     for (let i = 0; i < L - 1; i++) for (let j = 0; j < k; j++) for (const s of [R[i][j], R[i + 1][j], R[i + 1][j + 1], R[i][j], R[i + 1][j + 1], R[i][j + 1]]) { P.push(...s.p); N.push(...s.n); T.push(...s.t); }
     return this.#add(this.body, colour, o, P, N, T);
+  }
+  /** turned on a lathe: profile = [[radius, height], …] from below. Pots, lanterns, bottles, domes */
+  lathe(profile, colour, o = {}) {
+    const k = o.sides ?? 12, P = [], N = [], T = [], L = profile.length, slope = profile.map((p, i) => { const a = profile[max(0, i - 1)], b = profile[min(L - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }), put = (i, j) => { const a = j / k * 2 * PI, [r, y] = profile[i], [u, w] = slope[i]; P.push(r * sin(a), y, r * cos(a)); N.push(u * sin(a), w, u * cos(a)); T.push(a * max(r, 0.05), y, 0, 0.0001); };
+    for (let i = 0; i < L - 1; i++) for (let j = 0; j < k; j++) { if (profile[i][0] > 1e-4) { put(i, j); put(i, j + 1); put(i + 1, j + 1); } if (profile[i + 1][0] > 1e-4) { put(i, j); put(i + 1, j + 1); put(i + 1, j); } } return this.#add(this.body, colour, o, P, N, T);
   }
   card(leaf, w, h, colour, o = {}) {
     const id = LEAF[leaf]; if (id === undefined) throw new Error(`there are no leaves called "${leaf}"`); const parts = o.parts ?? (o.bend ? 2 : 1), row = []; let y = 0, z = 0, a = 0;

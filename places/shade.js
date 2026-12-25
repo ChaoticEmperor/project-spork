@@ -50,6 +50,10 @@ const WIND = /* glsl */`
   #endif
   vW = spot.xyz;`;
 
+const SPILL = /* glsl */`
+  // light that all the lamps, windows and lanterns throw around, gathered once on a map of the place (real.js). It fades with height
+  vec3 spill(vec3 w, vec3 n) { return texture2D(uSpill, w.xz / 34.0 + 0.5).rgb * smoothstep(17.0, 13.5, max(abs(w.x), abs(w.z))) * (0.72 + 0.28 * n.y) / (1.0 + 0.045 * w.y * w.y); }
+`;
 // what every fragment shader of the new look knows
 const SHARED = /* glsl */`
   precision highp sampler2DArray;
@@ -63,8 +67,7 @@ const SHARED = /* glsl */`
   }
   // which way the picture runs on this surface, from how it moves across the screen
   mat2x3 along(vec3 n, vec2 uv) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 a = dFdx(uv), b = dFdy(uv); vec3 x = cross(q1, n), y = cross(n, q0), T = x * a.x + y * b.x, B = x * a.y + y * b.y; float k = max(dot(T, T), dot(B, B)); k = k > 0.0 ? inversesqrt(k) : 0.0; return mat2x3(T * k, B * k); }
-  // light that all the lamps, windows and lanterns throw around, gathered once on a map of the place (real.js). It fades with height
-  vec3 spill(vec3 w, vec3 n) { vec4 s = texture2D(uSpill, w.xz / 34.0 + 0.5); if (max(abs(w.x), abs(w.z)) > 17.0) s = vec4(0.0); return s.rgb * (0.72 + 0.28 * n.y) / (1.0 + 0.045 * w.y * w.y); }
+  ${SPILL}
   float noise3(vec2 p) { return texture(uColour, vec3(p, 18.0)).r * 2.5 - 1.0; }
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
@@ -269,8 +272,9 @@ export function water(u, w, own) {
 }
 
 /** he is lit by the same sun: his own shadow map and the place's. Only the pictures of this page change, not the game */
-export function person(mat) {
-  if (mat.userData.real) return; mat.userData.real = true; const old = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { old?.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', () => LIGHTS); }; mat.customProgramCacheKey = () => 'real person'; mat.needsUpdate = true;
+export function person(mat, u) {
+  if (mat.userData.real) return; mat.userData.real = true; const old = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { old?.call(mat, sh, r); sh.uniforms.uSpill = u.uSpill;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', () => `#include <common>\nuniform sampler2D uSpill; ${SPILL}`).replace('#include <lights_fragment_begin>', () => LIGHTS + '\n irradiance += spill(cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz, (vec4(normal, 0.0) * viewMatrix).xyz);'); }; mat.customProgramCacheKey = () => 'real person'; mat.needsUpdate = true;
 }
 
 /** short grass round the middle of attention. side: tufts along one edge of the patch, blades per tuft, fine: 1 or 3 triangles per blade */
