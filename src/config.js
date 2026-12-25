@@ -210,6 +210,7 @@ export const RUN = {
   foldFrom: 2.4, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
   foldTurn: 0.6,                                // …and not while he still has to turn further than this (rad)
   foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
+  foldSway: 0.45,                               // …running straight on he may sway this fast (m/s). Refusing the big swing for a little sway made him limp: one leg high, the other low
   foldAcc: 180, legAcc: 120, sideLeg: 85,       // how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
   landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
   foldTo: 0.5,                                  // share of the swing after which the foot takes over

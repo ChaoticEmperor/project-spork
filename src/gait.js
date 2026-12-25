@@ -776,7 +776,7 @@ export class Gait {
       const lead = v4.copy(P.p).sub(L.ankle).setY(0), far = lead.length();
       if (far > G.leash) { P.p.addScaledVector(lead, G.leash / far - 1); lead.multiplyScalar(1 / far); const go = P.v.dot(lead); if (go > 1) P.v.addScaledVector(lead, 1 - go); }
     }
-    if (L.s < L.was) { L.did = L.folds = this.even && -L.side * b.balance.vel.dot(b.left) < G.foldCross; L.leg = null; } L.was = L.s;      // chosen once per swing…
+    if (L.s < L.was) { L.did = L.folds = this.even && -L.side * b.balance.vel.dot(b.left) < lerp(G.foldSway, G.foldCross, this.brisk); L.leg = null; } L.was = L.s;      // chosen once per swing…
     if (!this.even || L.s > G.foldTo) L.folds = false;                                  // …until half-way, or until he brakes, jumps or turns sharply
     const folds = L.folds && this.running;
     if (folds) this.#foldRun(L, tr, Tsw, T);
