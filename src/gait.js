@@ -39,6 +39,7 @@ export class Gait {
     this.aWish = new Vector3(); this.was = new Vector3();   // running: how fast the wanted velocity changes
     this.low = 0;                       // how much lower than a normal walk the hips still are after a run (m)
     this.sunk = 0;                      // running: how much lower than his tallest he runs right now, to reach the next foothold (m)
+    this.brisk = 1;                     // running: 1 = short quick steps (a turn, a shove, the first steps), 0 = long bouncing ones
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
@@ -114,7 +115,7 @@ export class Gait {
     this.aWish.lerp(v1.copy(b.vDes).sub(this.was).multiplyScalar(1 / dt), 0.05).clampLength(0, 4); this.was.copy(b.vDes);
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
     row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
-    if (!this.running) this.#relax(v);
+    if (this.running) this.#brisk(); else { this.#relax(v); this.brisk = 1; }
     const c = b.crouch; this.#wantsToGo();
     if (c > 0) {
       now.h = lerp(now.h, 0.66, c); now.lean = lerp(now.lean, 0.62, c);
@@ -125,7 +126,7 @@ export class Gait {
       this.#speedUp(); this.#slowDown();
       // in the air the length of the step is settled: change it now and the clock jumps, and the foot that just left is suddenly "overdue"
       const air = this.airStep;
-      if (this.halt > 0 && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
+      if ((this.halt > 0 || this.brisk > 0) && air.step && this.legs[0].state === 'swing' && this.legs[1].state === 'swing') { now.step = air.step; now.duty = air.duty; } else { air.step = now.step; air.duty = now.duty; }
     } else this.boost = this.back = this.halt = this.airStep.step = 0;
     // The big, folded swing is for running on. A jump, a vault, a sharp turn and braking need the foot somewhere else, and soon
     this.even = this.running && !this.leap && !b.skills.vault.pending && !this.flying && !(this.halt > 0) && this.pace > G.foldFrom && abs(wrap(b.input.heading - b.heading)) < G.foldTurn && b.vDes.dot(b.fwd) - this.pace > -G.foldSlow;
@@ -139,6 +140,15 @@ export class Gait {
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
     this.vCmd.copy(b.vDes).applyAxisAngle(UP, b.headingRate * now.step * (this.running ? G.lead : 1.5))
       .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 || b.wanted > RUN_FROM ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
+  }
+
+  // Running with a long flying bounce (0) or with short, quick steps close to the ground (1)? In the air nobody can push himself round a corner or
+  // catch a shove. So he bounces only while he runs straight on, and is quick on his feet as soon as something is up.
+  #brisk() {
+    const { b, G, now } = this, slide = abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left));
+    const hard = b.alert > 0 || b.braking ? 1 : clamp(max(abs(b.headingRate) / G.quickTurn, b.turnLeft / G.quickLeft, (slide - G.quickSlide[0]) / G.quickSlide[1], b.trouble / G.quickTrouble) - 0.3, 0, 1);
+    this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
+    now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk);
   }
 
   // Walking relaxed (1) or carefully (0)? Broken ground, a turn, a shove: careful at once, relaxed again bit by bit.
@@ -915,9 +925,9 @@ export class Gait {
     const goal = { x: atan2(x, up), y: min(G.legMax, hypot(x, up)), z: r.dot(l) };
     const back = -(v.dot(f) - G.landAt * b.vDes.dot(f)) / goal.y;                    // swinging back when it lands (rad/s)
     // first the heel comes up behind him while the thigh still swings on backwards. Only then does the knee drive forward: the short leg is lighter
-    if (L.s < now.hold) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
+    if (L.s < now.hold * (1 - this.brisk)) { o.p.x += o.v.x * dt; o.a.x = 0; } else glide(o.p, o.v, o.a, goal, back, T, dt, 'x', G.legAcc);
     glide(o.p, o.v, o.a, goal, 0, T, dt, 'z', G.sideLeg);
-    const Tf = (G.foldTill - L.s) * Tsw;
+    const Tf = (now.till - L.s) * Tsw;
     if (Tf > 0.03) glide(o.p, o.v, o.a, { y: now.fold }, 0, Tf, dt, 'y', G.foldAcc); else glide(o.p, o.v, o.a, goal, 0, T, dt, 'y', G.foldAcc);
     const s = sin(o.p.x), c = cos(o.p.x), R = o.p.y;
     P.p.copy(hip).addScaledVector(f, s * R).addScaledVector(l, o.p.z); P.p.y = hip.y - c * R;

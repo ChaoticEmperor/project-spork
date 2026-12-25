@@ -78,8 +78,10 @@ export const SIZE = {
 //   lift  : ankle clearance in the swing (m)            h    : hip-line height over the floor (m)
 //   lean  : forward lean of the chest (rad)             arm  : arm swing gain     elbow : resting elbow bend
 //   running only — fold: shortest hip-to-ankle length in the swing (m), smaller = heel closer to the seat   out: arms this far from the body (rad)
+//     quick, quickDuty: `step` and `duty` while something is up (a turn, a shove, braking, the first steps)
 //     hold: the thigh swings on backwards until this share of the swing, while the heel already comes up behind him
-//     back: arms hang this far back (rad)   hips: how far the hips turn with each step, + = along with the chest, − = against it, as a person's do (rad)
+//     till: share of the swing after which the leg is folded most   back: arms hang this far back (rad)
+//     chest, hips: how far they turn with each step (rad). The hips turn against the chest, as a person's do. With quick steps the chest turns by twistChest and the hips not at all
 //   strike: foot pitch at touch-down (− = heel first)
 //   (lift in a walk counts for broken ground and crouching, see `clear` for level ground)
 export const RUN_FROM = 2.0; // m/s: walk below, run above
@@ -176,15 +178,19 @@ export const STROLL = {
 
 export const RUN = {
   table: [
-    { v: 2.2, step: 0.4, duty: 0.33, lift: 0.181, fold: 0.4, hold: 0.15, h: 0.971, lean: 0.33, arm: 1.2, back: 0.88, elbow: 1.4, out: 0.35, hips: -0.2, strike: -0.05 },
-    { v: 3.4, step: 0.38, duty: 0.265, lift: 0.221, fold: 0.33, hold: 0.15, h: 0.965, lean: 0.425, arm: 1.2, back: 0.88, elbow: 1.55, out: 0.35, hips: -0.2, strike: -0.03 },
-    { v: 5.6, step: 0.271, duty: 0.249, lift: 0.403, fold: 0.34, hold: 0, h: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, strike: 0.1 },
+    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 1.2, back: 0.88, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, strike: -0.05 },
+    { v: 3.4, step: 0.38, duty: 0.265, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.965, lean: 0.425, arm: 1.2, back: 0.88, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, strike: -0.03 },
+    { v: 4.4, step: 0.303, duty: 0.287, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0, h: 0.964, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, strike: 0.03 },
+    { v: 5.6, step: 0.271, duty: 0.249, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0, h: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, strike: 0.1 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,      // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
   sinkRate: 1.397, riseRate: 0.06,                  // how fast he may come down and up again (m/s)
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
+  // when does he change from the long bounce to quick steps? Fully at 1.3 times one of these: turning (rad/s), way still to turn (rad), sliding sideways ([from, and this much more], m/s), chest off balance.
+  // quickBack: how fast he returns to the long bounce (1/s)
+  quickTurn: 0.6, quickLeft: 0.3, quickSlide: [0.15, 0.3], quickTrouble: 0.15, quickBack: 1.5,
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
-  twistChest: 0.5,                              // how far the chest turns with each step (rad). The hips: `hips` in the table
+  twistChest: 0.4,                              // how far the chest turns with each quick step (rad), see `chest` in the table
   hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
   armTurn: 0.45, armBend: 0.45,                 // arms turned inwards, so the hand comes up in front of the chest and not beside it (rad); how much more the elbow bends per rad the arm swings forward
   bank: 0.8,                                    // lean in a turn, 1 = all that the turn needs. + is OUTWARDS (as it always was, see WALK for the other way)
@@ -202,7 +208,7 @@ export const RUN = {
   foldFrom: 2.4, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
   foldTurn: 0.6,                                // …and not while he still has to turn further than this (rad)
   foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
-  foldTill: 0.34, foldAcc: 180, legAcc: 120, sideLeg: 85,   // share of the swing after which the leg is folded most; how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
+  foldAcc: 180, legAcc: 120, sideLeg: 85,       // how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
   landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
   foldTo: 0.5,                                  // share of the swing after which the foot takes over
   foldHigh: 0.42,                               // a big swing cut short (he brakes): the ankle rises no higher than this any more (m), or the knee flies up to the chest
