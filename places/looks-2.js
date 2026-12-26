@@ -11,7 +11,7 @@ export const MORE = {
   // steel that has been painted and then stood outside for ten years: run-off in streaks, chips, scratches. Streaks run downwards on every upright side
   weathered: { size: 2.6, bump: 0.6, rough: [0.38, 0.7], wear: 0.8, deep: 0.004, glsl: `
     float a = fbm(uv, ivec2(2, 3), 5, 6), s = fbm(uv, ivec2(34, 2), 4, 12), s2 = fbm(uv, ivec2(9, 1), 4, 31), run = smoothstep(0.02, 0.5, s + 0.5 * s2), chip = smoothstep(0.37, 0.45, fbm(uv, ivec2(22, 17), 5, 21) + 0.5 * smoothstep(-0.1, 0.5, fbm(uv, ivec2(3), 3, 50)) - 0.06), fine = strokes(uv, ivec2(23, 3), 2, 60, 0.05).x;
-    h = 0.62 + 0.06 * a + 0.02 * bumps(uv * 90.0, ivec2(90), 3) - 0.09 * chip - 0.02 * fine; c = vec3(1.04) * (1.0 + 0.2 * a) * mix(vec3(1.0), vec3(0.66, 0.6, 0.55), 0.75 * run) * (1.0 - 0.05 * fine); c = mix(c, vec3(0.66, 0.5, 0.42) * (0.8 + 0.8 * abs(s)), 0.7 * chip);` },
+    h = 0.62 + 0.06 * a + 0.02 * bumps(uv * 90.0, ivec2(90), 3) - 0.09 * chip - 0.02 * fine; c = vec3(1.04) * (1.0 + 0.2 * a) * mix(vec3(1.0), vec3(0.66, 0.6, 0.55), 0.75 * run) * (1.0 - 0.05 * fine); float deep = smoothstep(0.42, 0.56, fbm(uv, ivec2(22, 17), 5, 21) + 0.5 * smoothstep(-0.1, 0.5, fbm(uv, ivec2(3), 3, 50)) - 0.06); c = mix(c, mix(vec3(1.32, 1.24, 1.16), vec3(0.4, 0.29, 0.23) * (0.8 + 0.9 * abs(s)), deep), 0.8 * chip);      // the rim of a chip is the bleached coat below, lighter than the paint and of its kind; rust only where it goes deep` },
   // sheet metal in waves of 7.5 cm, standing up
   corrugated: { size: 1.2, bump: 1, rough: [0.35, 0.65], wear: 0.5, deep: 0.016, glsl: `
     float w = 0.5 + 0.5 * sin(uv.x * 6.2832 * 16.0), a = fbm(uv, ivec2(2, 3), 5, 6), run = smoothstep(0.0, 0.5, fbm(uv, ivec2(24, 2), 4, 12)); h = 0.15 + 0.7 * w; c = vec3(0.86 + 0.2 * w) * (1.0 + 0.22 * a) * mix(vec3(1.0), vec3(0.72, 0.66, 0.6), 0.6 * run);` },
@@ -19,6 +19,7 @@ export const MORE = {
   glazed: { size: 1.2, bump: 1, rough: [0.1, 0.34], wear: 0.25, deep: 0.0055, glsl: `
     vec2 p = uv * vec2(6.0, 12.0); float row = floor(p.y); p.x += 0.5 * mod(row, 2.0); ivec2 b = wrap(ivec2(floor(p)), ivec2(6, 12)); vec2 f = fract(p), m = min(f, 1.0 - f) * vec2(0.2, 0.1); float e = smoothstep(0.0012, 0.0042, min(m.x, m.y)), r = rnd(b, 5), a = fbm(uv, ivec2(3), 5, 4), g = fbm(uv, ivec2(12), 3, 9);
     h = mix(0.12 + 0.1 * g, 0.72 + 0.16 * (f.x - 0.5) * (rnd(b, 6) - 0.5) + 0.16 * (f.y - 0.5) * (rnd(b, 7) - 0.5) + 0.02 * g, e); c = mix(vec3(0.5, 0.46, 0.4) * (1.0 + 0.5 * a), vec3(1.0) * (0.93 + 0.13 * r) * (1.0 + 0.1 * a), e); if (r > 0.965) c *= 0.72;` },
+  flagstones: { from: 'rock', size: 2.2, bump: 1, rough: [0.55, 0.92], wear: 2 },                                            // wear over 1: each slab is laid from one, two or three stones (shade.js, SPLIT)
   floorboards: { from: 'boards', size: 0.84, bump: 0.35, rough: [0.26, 0.5], grain: true, wear: 0.15, vary: 0.75 },        // 14 cm wide, varnished
   smalltiles: { from: 'tiles', size: 0.6, bump: 0.8, rough: [0.12, 0.36], wear: 0.1 },                                      // 20 × 20 cm, glazed: bath and kitchen
   terrazzo: { from: 'asphalt', size: 0.5, bump: 0.05, rough: [0.2, 0.42], vary: 0.45, wear: 0.1 },                          // polished stone chips in cement: floors that thousands walk on

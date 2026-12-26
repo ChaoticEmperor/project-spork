@@ -56,7 +56,7 @@ export default {
   light: { sky: ['#c3e4e4', '#ffe6c6', '#9ad4d6', '#52a9b8'], hemi: ['#f1f6ee', '#d99a80', 2.25], sun: ['#fff0d2', 2.5, 232, 40], fog: ['#c3e4e4', 34, 125] },
   // the new look (README): a clear afternoon high above the clouds. There is no ground, so the light from below comes from the clouds
   real: {
-    air: { sun: [232, 38], haze: 1.0, clouds: 0.5, skylight: 1.6, fog: [26, 210, 400], ground: '#9aa7ae' },
+    air: { sun: [232, 38], haze: 0.35, clouds: 0.42, below: 60, skylight: 1.6, fog: [26, 210, 400], ground: '#9aa7ae' },
     stuff: { [C.mustard]: 'wood', '#e3a43a': 'wood', '#d99a45': 'wood', [C.wood]: 'wood', [C.bark]: 'bark', [STONE]: 'rock', [STONE2]: 'rock', [C.earth]: 'soil', [C.sand]: 'cloth', [C.coral]: 'roof' },
     colours: { [C.mustard]: '#8d7a5c', '#e3a43a': '#7d6b50', '#d99a45': '#968464', [C.wood]: '#75634b', [C.bark]: '#5d4c3b', [STONE]: '#8f8674', [STONE2]: '#7f7667', [C.earth]: '#6d5b45', [C.sand]: '#94825f' },
   },

@@ -16,6 +16,7 @@ import { NAMES, number } from './stuff.js';
 import { LAVA, CRYSTAL } from './looks-3.js';
 
 const N = NAMES.length, chunk = THREE.ShaderChunk;
+export const cost = { lean: false };                           // the cheaper Phone (LEVELS.lean in real.js): 4 reads instead of 9 for the soft shadow of the place
 export const PAINTS = 26;                                     // so many paints fit into the table of the ground: a place may have 14 of its own, 12 are the same everywhere. (It was 40. Many phones hand a shader only 224 numbers of four, and these tables take most of them)
 
 // one sun, two shadows: replaces the loop over directional lights
@@ -27,7 +28,12 @@ const SUN = /* glsl */`
     #ifdef LEAF
     ds.shadowBias -= 0.0016;      // a leaf must not lie in its own shadow: 20 cm further towards the sun
     #endif
-    sunSeen = shadow9(directionalShadowMap[0], ds.shadowMapSize, vDirectionalShadowCoord[0].xyz + vec3(0.0, 0.0, ds.shadowBias));
+    #ifdef LEAN
+    #define SOFT_SHADOW shadow4
+    #else
+    #define SOFT_SHADOW shadow9
+    #endif
+    sunSeen = SOFT_SHADOW(directionalShadowMap[0], ds.shadowMapSize, vDirectionalShadowCoord[0].xyz + vec3(0.0, 0.0, ds.shadowBias));
     #if NUM_DIR_LIGHT_SHADOWS > 1
     vec3 him = vDirectionalShadowCoord[1].xyz; if (him.x > 0.0 && him.x < 1.0 && him.y > 0.0 && him.y < 1.0) { ds = directionalLightShadows[1]; sunSeen *= mix(1.0, shadow4(directionalShadowMap[1], ds.shadowMapSize, him + vec3(0.0, 0.0, ds.shadowBias)), ds.shadowIntensity); }
     #endif
@@ -102,7 +108,7 @@ const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = 
 // ground would not be drawn at all there. So the fragment shaders read them from a tiny picture, one row per list: `uA[i]` in the texts of this file becomes a read of row 0, uB row 1 …
 export const TABLE = 64; const listed = (text) => text.replace(/\bu([ABCPQ])\[([^\]]+)\]/g, (_, l, i) => `texelFetch(uTable, ivec2(${i}, ${'ABCPQ'.indexOf(l)}), 0)`);
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
-  mat.defines = { ...mat.defines, ...defines };
+  mat.defines = { ...mat.defines, ...defines, ...(cost.lean ? { LEAN: 1 } : {}) };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); for (const [a, b] of vertex) { if (!sh.vertexShader.includes(a)) throw new Error('shade.js: ' + a); sh.vertexShader = sh.vertexShader.replace(a, () => b); }
     for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => listed(b)); }
@@ -113,12 +119,19 @@ const std = (o) => new THREE.MeshStandardMaterial({ fog: false, roughness: 1, ..
 
 /** u: all shared uniforms. flags: { CUT, ROOMS, clear } */
 // soft: smoke, cloud, flame, spray. Seen through more and more towards its outline, torn by noise, so a plain ball has no edge any more
-export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false } = {}) {
+export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false, spin = false, split = false } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
       attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}];\n${LAND}`],
+    ['#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      #if defined(SPIN) && defined(USE_INSTANCING)
+      float half1 = fract(sin(dot(instanceMatrix[3].xz, vec2(39.35, 11.14))) * 317.7) < 0.5 ? -1.0 : 1.0; objectNormal.xz *= half1;      // every other one stands the other way round: four pieces of wall look like eight
+      #endif`],
     ['#include <begin_vertex>', `#include <begin_vertex>
+      #if defined(SPIN) && defined(USE_INSTANCING)
+      transformed.xz *= half1;
+      #endif
       float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? mod(made, 100.0) : kind.x) + 0.5); vTorn = made > 99.0 ? 1.0 : 0.0; vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
       vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
@@ -144,10 +157,18 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(max(9.0, uKnee), uKnee, smoothstep(-1.2, 0.5, near))) discard; }
       #endif
       ${HOLE}
-      vec4 A = uA[vStuff], B = uB[vStuff], C = uC[vStuff]; vec2 at = vUv2 * A.y; vec4 pic = texture(uColour, vec3(at, A.x)), rel = texture(uRelief, vec3(at, A.x)); float stain = noise3(vW.xz * 0.13 + vW.y * 0.17 + vDie);
+      vec4 A = uA[vStuff], B = uB[vStuff], C = uC[vStuff]; B.w = min(B.w, 1.0); vec2 at = vUv2 * A.y; float joint = 0.0; vec2 slope = vec2(0.0); float piece = 1.0;
+      #ifdef SPLIT
+      if (vEdge.z > 0.2 && vEdge.w > 0.12) { // a square slab becomes two or three stones of its own, so the floor is no chessboard. The joint wavers a little
+        float k = fract(vDie * 17.31); vec2 e = vEdge.xy / vEdge.zw, wob = 0.05 * vec2(noise3(vW.xz * 0.5 + vDie), noise3(vW.zx * 0.5 + vDie * 3.0)); bool turned = fract(vDie * 9.73) < 0.5; if (turned) { e = e.yx; }
+        if (k < 0.72) { float c = 1.1 * (fract(vDie * 5.17) - 0.5), a = (e.x - c - wob.x) * (turned ? vEdge.w : vEdge.z), s = sign(a), b = 9.0; joint = smoothstep(0.026, 0.01, abs(a)); vec2 na = turned ? vec2(0.0, 1.0) : vec2(1.0, 0.0), nb = na.yx; slope = na * s * smoothstep(0.05, 0.0, abs(a));
+          float id = s; if (k < 0.45 && s * (c > 0.0 ? -1.0 : 1.0) > 0.0) { b = (e.y - 0.8 * (fract(vDie * 3.3) - 0.5) - wob.y) * (turned ? vEdge.z : vEdge.w); joint = max(joint, smoothstep(0.026, 0.01, abs(b))); slope += nb * sign(b) * smoothstep(0.05, 0.0, abs(b)); id += 3.0 * sign(b); }
+          piece = 0.8 + 0.4 * fract(sin(id * 12.9 + vDie * 78.0) * 437.5); at += id * 0.37; } }
+      #endif
+      vec4 pic = texture(uColour, vec3(at, A.x)), rel = texture(uRelief, vec3(at, A.x)); float stain = noise3(vW.xz * 0.13 + vW.y * 0.17 + vDie);
       vec2 toEdge = vEdge.zw - abs(vEdge.xy); float rim = vEdge.z > 0.0 ? min(toEdge.x, toEdge.y) : 1.0, small = min(vEdge.z, vEdge.w);
       if (vTorn > 0.5 && rim < 0.13 + 0.12 * noise3(vW.xz * 0.9) + 0.09 * noise3(vW.zx * 3.1) - 0.1 * pic.a) discard;      // a trodden path has no straight edge (real.js, made)
-      vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain);
+      vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain) * piece; paint = mix(paint, vec3(0.03, 0.026, 0.02), 0.85 * joint); rel.a *= 1.0 - 0.6 * joint;
       float rub = B.w * smoothstep(0.014 * (0.7 + 1.3 * stain + rel.b), 0.0, rim) * step(0.02, small); paint = mix(paint, paint * 1.35 + 0.03, 0.55 * rub);                                    // edges are rubbed lighter
       float dirt = B.w * smoothstep(0.42 + 0.4 * stain, 0.0, vBase) * (1.0 - 0.4 * rel.b); paint = mix(paint, paint * vec3(0.52, 0.47, 0.4), 0.75 * dirt);                                      // the foot of things is dirty
       float mud = B.w * smoothstep(0.09 + 0.14 * stain + 0.05 * noise3(vW.xz * 1.9 + vW.y), -0.02, vSoil.a); paint = mix(paint, vSoil.rgb * (0.55 + 0.6 * rel.b), min(1.0, 1.6 * mud));                                                                           // earth splashed up from what it stands on
@@ -166,7 +187,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       #endif
       vec3 nonPerturbedNormal = normal; mat2x3 TB = along(normal, vUv2); vec2 tilt = (rel.xy * 2.0 - 1.0) * A.z; float bev = min(0.02, small * 0.45);
       if (vEdge.z > 0.0) tilt += sign(vEdge.xy) * smoothstep(vec2(bev), vec2(0.0), toEdge) * 0.8;                                                                                                // rounded edges, without a single extra triangle
-      normal = normalize(normal + TB * tilt);`],
+      normal = normalize(normal + TB * (tilt - slope * 0.7));`],
     ['#include <normal_fragment_maps>', `float seen = vShade * rel.a * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);`],
     ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
@@ -175,7 +196,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
-  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}) });
+  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}), ...(spin ? { SPIN: 1 } : {}), ...(split ? { SPLIT: 1 } : {}) });
 }
 
 // A room behind a window: the ray goes on behind the glass until it meets a wall, the floor or the ceiling of a box ("interior mapping", van Dongen 2008). No picture, no geometry
@@ -265,10 +286,10 @@ export function land(u) {
           o.c *= mix(vec3(0.6, 0.53, 0.52), vec3(1.32, 1.36, 1.36), smoothstep(-0.55, 0.55, s)); o.n.y += (s - t) * 1.6 * layered; o.deep *= 0.72 + 0.28 * smoothstep(-0.4, 0.1, s); }
         return o;
       }
-      // how much of the paints a and b lies round a spot, from nine corners with soft weights: a border drawn from four corners goes in steps, like stairs
+      // how much of the paints a and b lies round a spot, from sixteen corners with soft weights (a cubic B-spline): from four corners a border goes in steps like stairs, from nine it still has small teeth
       vec2 shares(vec2 xz, float a, float b) {
-        bool in30 = max(abs(xz.x), abs(xz.y)) < 15.0; vec2 p = in30 ? (xz + 15.0) / uCell : (xz + 75.0) / 150.0 * 95.0, s = vec2(0.0); ivec2 c = ivec2(floor(p + 0.5)), top = ivec2(in30 ? int(uCorner) - 1 : 95); vec2 f = p - vec2(c); vec3 wx = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)), wy = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
-        for (int i = 0; i < 9; i++) { ivec2 o = ivec2(i % 3, i / 3), q = clamp(c + o - 1, ivec2(0), top); float n = in30 ? texelFetch(uLand, q, 0).r : texelFetch(uFar, q, 0).r, k = wx[o.x] * wy[o.y]; s += k * vec2(abs(n - a) < 0.5, abs(n - b) < 0.5); }
+        bool in30 = max(abs(xz.x), abs(xz.y)) < 15.0; vec2 p = in30 ? (xz + 15.0) / uCell : (xz + 75.0) / 150.0 * 95.0, s = vec2(0.0); ivec2 c = ivec2(floor(p)), top = ivec2(in30 ? int(uCorner) - 1 : 95); vec2 f = fract(p), g = 1.0 - f, f2 = f * f, g2 = g * g; vec4 wx = vec4(g2.x * g.x, 4.0 - 6.0 * f2.x + 3.0 * f2.x * f.x, 4.0 - 6.0 * g2.x + 3.0 * g2.x * g.x, f2.x * f.x) / 6.0, wy = vec4(g2.y * g.y, 4.0 - 6.0 * f2.y + 3.0 * f2.y * f.y, 4.0 - 6.0 * g2.y + 3.0 * g2.y * g.y, f2.y * f.y) / 6.0;
+        for (int i = 0; i < 16; i++) { ivec2 o = ivec2(i % 4, i / 4), q = clamp(c + o - 1, ivec2(0), top); float n = in30 ? texelFetch(uLand, q, 0).r : texelFetch(uFar, q, 0).r, k = wx[o.x] * wy[o.y]; s += k * vec2(abs(n - a) < 0.5, abs(n - b) < 0.5); }
         return s;
       }
       float high(int p) { return uQ[p].w > 5.0 ? uQ[p].w - 10.0 : uQ[p].w; }
@@ -278,10 +299,10 @@ export function land(u) {
       // which paint has the largest share here, and which comes second?
       vec4 sum = w + vec4(id.y == id.x ? w.y : 0.0, id.x == id.y ? w.x : 0.0, id.x == id.z ? w.x : 0.0, id.x == id.w ? w.x : 0.0) + vec4(id.z == id.x ? w.z : 0.0, id.z == id.y ? w.z : 0.0, id.y == id.z ? w.y : 0.0, id.y == id.w ? w.y : 0.0) + vec4(id.w == id.x ? w.w : 0.0, id.w == id.y ? w.w : 0.0, id.w == id.z ? w.w : 0.0, id.z == id.w ? w.z : 0.0);
       float m = max(max(sum.x, sum.y), max(sum.z, sum.w)), one = sum.x == m ? id.x : sum.y == m ? id.y : sum.z == m ? id.z : id.w; vec4 rest = sum * vec4(notEqual(id, vec4(one))); float m2 = max(max(rest.x, rest.y), max(rest.z, rest.w)), two = m2 <= 0.0 ? one : rest.x == m2 ? id.x : rest.y == m2 ? id.y : rest.z == m2 ? id.z : id.w;
-      int p1 = int(one + 0.5), p2 = int(two + 0.5); if (m2 > 0.0) { vec2 round9 = shares(there, one, two); m = round9.x; m2 = round9.y; } vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
+      int p1 = int(one + 0.5), p2 = int(two + 0.5); if (m2 > 0.0) { vec2 soft = shares(there, one, two); m = soft.x; m2 = soft.y; } vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
       // a wall of earth or rock: its picture is laid on from the side, or it would be drawn out into long streaks
       vec3 side = abs(up); int from = max(side.x, side.z) > side.y * (1.0 + 0.35 * n2) ? (side.x > side.z * (1.0 + 0.4 * nz) ? 1 : 2) : 0; vec2 spot = from == 1 ? vW.zy : from == 2 ? vW.xy : vW.xz, dx = from == 1 ? dX.zy : from == 2 ? dX.xy : dX.xz, dy = from == 1 ? dY.zy : from == 2 ? dY.xy : dY.xz; layered = from == 0 ? 0.0 : 1.0; layerLod = log2(max(1.0, max(abs(dX.y), abs(dY.y)) * 115.0));
-      Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.09, t = smoothstep(-soft, soft, (m2 + 0.55 * q.h + high(p2)) - (m + 0.55 * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
+      Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.14, rough = uP[p1].w == uP[p2].w ? 0.55 : 0.8, t = smoothstep(-soft, soft, (m2 + rough * q.h + high(p2)) - (m + rough * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
       // wet: near the water, in the rain, in puddles. Water darkens what drinks it, fills the low spots and makes them a mirror
       float over = vW.y - uSea, soak = max(k.wet, smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42, soak * step(0.3, k.rough)); k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
       if (uRain > 0.0 && film > 0.05) { float t = uTime * 1.3; k.n += film * uRain * 0.35 * (rings(vW.xz * 4.0, t).xy + rings(vW.zx * 5.3 + 0.5, t * 1.17 + 0.4).yx); }
@@ -294,6 +315,7 @@ export function land(u) {
     ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * 2.2 * (1.0 - k.h) * (1.0 - k.h) * uGlow : vec3(0.0);'],
     ['#include <lights_fragment_begin>', LIGHTS],
     ['#include <lights_fragment_maps>', occlude(`
+      radiance *= 1.0 + 1.6 * film;      // still water mirrors the sky; the soft light of a grey day alone would leave it a black stain from above
       #ifdef MIRROR
       if (soak > 0.3) { vec2 s = gl_FragCoord.xy / uScreen, j = (vec4(normal, 0.0) * viewMatrix).xz * 0.09; s.x += j.x; float blur = 0.004 + 0.09 * k.rough; vec4 r = vec4(0.0); for (int i = 0; i < 5; i++) r += texture2D(uMirror, s + vec2(0.0, j.y + (float(i) - 1.6) * blur)); r *= 0.2; radiance = mix(radiance, r.rgb, r.a); }      // the lights of the street, drawn out downwards as on a wet road
       #endif`)], ['#include <opaque_fragment>', END],
@@ -351,7 +373,8 @@ export function grass(u, own) {
       vec2 cell = floor(uMid / uStep) + vec2(float(gl_InstanceID % uSide), float(gl_InstanceID / uSide)) - 0.5 * float(uSide); float blade = floor(position.z + 0.5); vec2 at = (cell + vec2(r1(cell, 1.0), r1(cell, 2.0))) * uStep, k = vec2(r1(cell, 3.0 + blade), r1(cell, 23.0 + blade)); vec3 transformed = vec3(0.0); vW = vec3(0.0); vBase = 0.0; vCol = vec3(0.0);
       at += uStep * 0.9 * (vec2(r1(cell, 43.0 + blade), r1(cell, 63.0 + blade)) - 0.5); float R = 0.5 * float(uSide) * uStep, far = length(at - uMid), tall = 0.0; vec3 lie = vec3(0.0, 1.0, 0.0);
       if (max(abs(at.x), abs(at.y)) < 15.0 && far < R) {
-        int id = int(texelFetch(uLand, ivec2((at + 15.0) / uCell + 0.5), 0).r + 0.5); float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
+        int id = int(texelFetch(uLand, ivec2(clamp((at + 15.0) / uCell + 0.5 + 1.5 * (vec2(r1(cell, 83.0 + blade), r1(cell, 103.0 + blade)) - 0.5), vec2(0.0), vec2(uCorner - 1.0))), 0).r + 0.5);      // (asked a little beside the blade: so grass gets thinner towards a path and does not stop at a line)
+         float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
         float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.012) tall *= 0.0;
         float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
         if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));

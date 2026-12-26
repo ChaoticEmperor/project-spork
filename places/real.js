@@ -17,8 +17,8 @@ import { Glow } from './glow.js';
 import * as shade from './shade.js';
 
 // side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 } };
-export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple' };
+export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 }, lean: { side: 384, dots: 1, shadow: 1024, grass: [52, 4, 0], glow: false, mirror: 0.2, lean: true } };      // lean: the last step before Simple, only Auto goes there
+export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple', lean: 'Phone, lighter' };
 const LAYER = Object.values(STUFF).map((s) => s.layer), EARTHY = new Set(['soil', 'sand', 'gravel', 'litter', 'moss', 'snow', 'straw', 'grass'].map(number)), FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
 const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litter/, 'litter'], [/snow/, 'snow'], [/ice/, 'ice'], [/lava/, 'lava'], [/sand|beach|dune|bed/, 'sand'], [/pebble|gravel/, 'gravel'], [/rock|stone/, 'rock'], [/soil|earth|path|bank|mud|field/, 'soil'], [/street|road|asphalt/, 'asphalt'], [/floor|slab|tile|pav/, 'tiles'], [/concrete|yard/, 'concrete'], [/wood|plank|board/, 'boards']];
@@ -27,7 +27,7 @@ const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litte
 // Nothing outside is as white or as black as a screen can be: fresh snow gives back about two thirds here, or it burns out in the sun and has no shape left
 const EARTH_REAL = {
   meadow: { stuff: 'grass', colour: '#5d6a33', blades: 0.75 }, soil: { stuff: 'soil', colour: '#6b5642' }, beach: { stuff: 'sand', colour: '#c0a67e' }, stones: { stuff: 'gravel', colour: '#7f7a72' }, snow: { stuff: 'snow', colour: '#cfd5da', high: 0.2 },
-  'ice, slippery': { stuff: 'ice', colour: '#93a9b3' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 3.2 }, coral: { stuff: 'concrete', colour: '#84493a' }, teal: { stuff: 'concrete', colour: '#3b5f62' }, mustard: { stuff: 'concrete', colour: '#937642' }, cream: { stuff: 'concrete', colour: '#aba18e' }, night: { stuff: 'asphalt', colour: '#4a4d59' },
+  'ice, slippery': { stuff: 'ice', colour: '#93a9b3' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 3.2 }, coral: { stuff: 'concrete', colour: '#84493a' }, teal: { stuff: 'concrete', colour: '#3b5f62' }, mustard: { stuff: 'concrete', colour: '#937642' }, cream: { stuff: 'concrete', colour: '#aba18e' }, night: { stuff: 'asphalt', colour: '#4b4c51' },
 };
 /** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
 export function weave(H, n) {
@@ -58,7 +58,7 @@ export class Real {
   }
   // ── a place opens, a place closes ──
   start(place, level) {
-    const R = this.renderer, first = !this.level || this.level.side !== level.side; this.level = level; this.place = place; this.look = place.world.real;
+    const R = this.renderer, first = !this.level || this.level.side !== level.side; this.level = level; this.place = place; if (shade.cost.lean !== !!level.lean) { shade.cost.lean = !!level.lean; for (const m of Object.values(this.mats)) m.dispose(); this.mats = {}; } this.look = place.world.real;
     if (first) { const S = stuff(R, level.side), T = table(S.mean); this.u.uColour.value = S.colour; this.u.uRelief.value = S.relief; this.u.uA.value = T.A; this.u.uB.value = T.B; this.u.uC.value = T.C; if (this.air) this.air.mat.uniforms.uNoise.value = S.colour; else { this.air = new Air(R, S.colour); Object.assign(this.u, this.air.u); } }
     this.u.uLeaves.value = leaves(); if (!this.corners) { this.corners = new Corners(R, this.u); this.u.uCorners.value = this.corners.picture; }
     if (!this.on) {
@@ -118,7 +118,7 @@ export class Real {
   // ── the things ──
   meshes(K, made, far, room) {
     const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
-    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), all = new Set(kind.filter((x, i) => i % 3 !== 1)), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, flow = K.real?.flow ?? 0; this.wants(all); const key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${flow} ${gems}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, flow, gems }), room)); }
+    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), all = new Set(kind.filter((x, i) => i % 3 !== 1)), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, flow = K.real?.flow ?? 0; this.wants(all); const spin = !!K.real?.spin, split = !!K.real?.split, key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${flow} ${gems} ${spin} ${split}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, flow, gems, spin, split }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !clear; if (clear) M.renderOrder = K.real?.soft ? 4 : 2; const leafy = M.geometry === g.leaves; if (!clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !clear && K.stage !== 'paths' && K.stage !== 'small' && K.real?.mirror !== false) M.layers.enable(MIRROR); }); return out;
   }

@@ -10,6 +10,7 @@
 //   sunlight: 1, skylight: 1.5 more or less of one of them     sunColour: '#…' instead of the colour the air gives it
 //   fog: [start, metres, high]   haze near the ground: where it starts, how far one sees, how high it lies (m)
 //   ground: '#…'             colour that the land throws back up
+//   below: metres            a sea of cloud that many metres below, for places without ground
 //
 // The sky is worked out on the processor for 64 × 40 directions (the light that the air and the dust scatter towards the eye, on 16 stretches of each
 // ray, Rayleigh and Mie as in Nishita 1993 with the numbers of Hillaire 2020), which takes a few milliseconds, and kept as a tiny picture. Clouds and the sun's disc are added while drawing.
@@ -39,15 +40,19 @@ export const SKY = /* glsl */`
   }`;
 
 const DOME = /* glsl */`precision highp sampler2DArray;
-  varying vec3 vDir; uniform sampler2DArray uNoise; uniform vec4 uCloud; uniform vec3 uSunLight, uZenith, uGround; uniform float uTime, uBake, uDisc; ${SKY}
+  varying vec3 vDir; uniform sampler2DArray uNoise; uniform vec4 uCloud; uniform vec3 uSunLight, uZenith, uGround; uniform float uTime, uBake, uDisc, uBelow; ${SKY}
   float puff(vec2 p) { vec3 a = texture(uNoise, vec3(p, 18.0)).rgb * 2.5, b = texture(uNoise, vec3(p * 2.7 + 0.31, 18.0)).rgb * 2.5; return (a.b - 1.0) * 0.8 + (a.r - 1.0) * 0.5 + (b.g - 1.0) * 0.24; }
   void main() {
     vec3 d = normalize(vDir), c = skyAt(d, d.y); float s = max(dot(d, uSunDir), 0.0);
     if (d.y > 0.0 && uCloud.x > 0.0) { // a layer of cloud: thin at its edge, bright towards the sun, grey below
-      vec2 p = d.xz / (d.y + 0.16) * uCloud.y + uTime * 0.0006; float k = puff(p), hide = 1.0 - uCloud.x, t = smoothstep(hide - 0.32, hide + 0.42, k * 0.8 + 0.42);
+      vec2 p = d.xz / (d.y + 0.3) * uCloud.y * 1.25 + uTime * 0.0006;      // (0.3: the layer bends down towards the horizon, or far clouds are drawn out into streaks)
+      float k = puff(p), hide = 1.0 - uCloud.x, t = smoothstep(hide - 0.32, hide + 0.42, k * 0.8 + 0.42);
       if (t > 0.0) { vec2 q = normalize(uSunDir.xz + 1e-5) * 0.018; float deep = clamp(0.5 + 1.1 * (puff(p + q) - k) + 0.42 * t, 0.0, 1.0); vec3 lit = uSunLight * (0.26 + 0.5 * pow(s, 6.0)) + uZenith * 0.55, low = uZenith * 0.75 + uSunLight * 0.05; c = mix(c, mix(lit, low, deep), t * 0.92 * smoothstep(0.015, 0.2, d.y)); s *= 1.0 - t; }
     }
     if (uDisc > 0.0) c += uSunLight * (uBake > 0.5 ? 0.0 : 30.0 * smoothstep(0.99985, 0.99992, s) + 0.25 * pow(s, 900.0));
+    if (d.y < 0.0 && uBelow > 0.0 && uBake < 0.5) { // a sea of cloud far below, for places without ground: heaps in the sun, blue hollows between them
+      vec2 p = (cameraPosition.xz + d.xz / (0.05 - d.y) * uBelow) * 0.0028 + uTime * 0.0004, q = normalize(uSunDir.xz + 1e-5) * 0.022; float k = puff(p) + 0.35 * puff(p * 3.1 + 0.4), up = k - puff(p + q) - 0.35 * puff(p * 3.1 + 0.4 + q * 2.0), top = smoothstep(-0.55, 0.5, k);
+      vec3 heap = mix(uZenith * vec3(0.6, 0.64, 0.7) + 0.05, uSunLight * 0.2 + uZenith * 0.5, clamp(top * 0.75 + 0.55 * up, 0.0, 1.0)); c = mix(c, heap, smoothstep(0.0, 0.32, -d.y)); }
     if (d.y < 0.0) c = mix(c, uGround, smoothstep(0.0, -0.12, d.y) * uBake);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -60,7 +65,7 @@ export class Air {
     this.renderer = renderer; this.map = new THREE.DataTexture(new Uint16Array(W * H * 4), W, H, THREE.RGBAFormat, THREE.HalfFloatType); this.map.minFilter = this.map.magFilter = THREE.LinearFilter; this.map.wrapS = this.map.wrapT = THREE.ClampToEdgeWrapping;
     this.sunDir = new THREE.Vector3(0, 1, 0); this.sunLight = new THREE.Vector3();
     this.u = { uSky: { value: this.map }, uSunDir: { value: this.sunDir }, uHaze: { value: new THREE.Vector4(5, 0.01, 0.1, 0) }, uHazeBack: { value: 0 } };
-    const own = { ...this.u, uNoise: { value: noise }, uCloud: { value: new THREE.Vector4(0.4, 0.12, 0, 0) }, uSunLight: { value: this.sunLight }, uZenith: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBake: { value: 0 }, uDisc: { value: 1 } };
+    const own = { ...this.u, uNoise: { value: noise }, uCloud: { value: new THREE.Vector4(0.4, 0.12, 0, 0) }, uSunLight: { value: this.sunLight }, uZenith: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBake: { value: 0 }, uDisc: { value: 1 }, uBelow: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ uniforms: own, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: DOME });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), this.mat); this.dome.frustumCulled = false; this.dome.renderOrder = 3;      // last: then only the dots that nothing else covers are worked out
     this.stage = new THREE.Scene(); this.stage.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), this.mat)); this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -90,7 +95,7 @@ export class Air {
     // the eye gets used to it: level white ground gets the brightness `light`
     const E = sum(px), all = lum(E) + lum(sunE) * D.y * sunny, k = PI * a.light / max(1e-6, all), data = this.map.image.data; for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) data[i * 4 + c] = half(px[i * 3 + c] * k); data[i * 4 + 3] = half(1); } this.map.needsUpdate = true;
     this.sunLight.set(...sunE.map((v) => v * k * sunny)); this.sunE = this.sunLight.clone(); this.skyE = E.map((v) => v * k);
-    const top = (H - 1) * W * 3, U = this.mat.uniforms; U.uZenith.value.set(...[0, 1, 2].map((c) => px[top + c] * k * 0.4 + this.skyE[c] / PI * 0.75)); hue.set(a.ground); const down = [0, 1, 2].map((c) => this.skyE[c] + this.sunLight.getComponent(c) * D.y); U.uGround.value.set(hue.r * down[0] / PI, hue.g * down[1] / PI, hue.b * down[2] / PI); U.uCloud.value.set(a.clouds, 0.11, 0, 0); U.uDisc.value = sunny > 0.02 ? 1 : 0;
+    const top = (H - 1) * W * 3, U = this.mat.uniforms; U.uZenith.value.set(...[0, 1, 2].map((c) => px[top + c] * k * 0.4 + this.skyE[c] / PI * 0.75)); hue.set(a.ground); const down = [0, 1, 2].map((c) => this.skyE[c] + this.sunLight.getComponent(c) * D.y); U.uGround.value.set(hue.r * down[0] / PI, hue.g * down[1] / PI, hue.b * down[2] / PI); U.uCloud.value.set(a.clouds, 0.11, 0, 0); U.uDisc.value = sunny > 0.02 ? 1 : 0; U.uBelow.value = a.below ?? 0;
     const mid = Math.round(H * 0.3) * W + (W >> 1), F = a.fog; this.far = new THREE.Color(px[mid * 3] * k, px[mid * 3 + 1] * k, px[mid * 3 + 2] * k); this.u.uHaze.value.set(F[0], 2 / F[1], 1 / F[2], 0.12 / F[1]); this.exposure = a.exposure ?? 1;
     this.light?.dispose(); U.uBake.value = 1; const tone = this.renderer.toneMapping; this.renderer.toneMapping = THREE.NoToneMapping; this.light = this.pmrem.fromScene(this.stage, 0, 1, 50); this.renderer.toneMapping = tone; U.uBake.value = 0; this.env = this.light.texture;
     return this;
