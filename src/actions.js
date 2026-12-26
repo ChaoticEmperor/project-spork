@@ -19,6 +19,7 @@ import { clamp, lerp, smooth, min, max, abs, sqrt, exp, hypot, UP, yawOf, rotati
 const dt = PHYSICS.dt, { THIGH, SHIN, ANKLE_H, HIP_DROP } = SIZE, LEG = THIGH + SHIN;
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), O = new Vector3(), Ov = new Vector3(), q1 = new Quaternion();
 const HAND = new Vector3(0, -0.12, 0);        // the middle of the hand, seen from the middle of the forearm box
+const WRIST = new Vector3(0, -0.115, 0);      // the wrist, seen from there too
 const REACH = 0.165 + 0.12;                   // elbow to there (m)
 
 // One thing on its way somewhere: n numbers with place x, speed v and push a
@@ -59,6 +60,22 @@ export class Actions {
     this.ik = [0, 1, 2].map(() => ({ upper: new Quaternion(), angle: 0 }));
   }
 
+  // Hands that can meet: a thin plate on each forearm, turned at the wrist like the drawn hand. It weighs nothing, so nothing else about him changes
+  #palms(on, wrist = 0) {
+    const { b, R } = this;
+    if (this.plates) { for (const c of this.plates) b.world.removeCollider(c, false); this.plates = null; }
+    if (!on) return; const [x, y, z] = ACT.palm;
+    this.plates = b.posture.arms.map((A) => {
+      q1.setFromAxisAngle(v1.set(0, 0, 1), A.side * wrist); const at = v2.set(0, -y, 0).applyQuaternion(q1).add(WRIST);
+      return b.world.createCollider(R.ColliderDesc.cuboid(x, y, z).setTranslation(at.x, at.y, at.z).setRotation(q1).setMass(0).setFriction(0.6).setRestitution(0).setCollisionGroups(GROUPS.palm), A.fore.body);
+    }); this.met = 0;
+  }
+  // the moment they meet is the moment one hears it
+  #listen() {
+    let hit = false; this.b.world.contactPair(...this.plates, (m) => { for (let i = 0; i < m.numContacts(); i++) if (m.contactImpulse(i) > 0) hit = true; });
+    if (hit) { if (!(this.met > 0)) this.b.events.push({ type: 'clap' }); this.met = 0.1; } else this.met -= dt;      // (they may bounce for a tick or two: still one clap)
+  }
+
   get on() { return this.name !== null; }
   // broken off, and he stands with his feet far apart or all his weight on one of them? No place to turn on the spot from (pivot.js): he walks out of it
   get odd() { if (!this.leaving) return false; const { b } = this, [L, R] = b.gait.legs, d = v1.copy(L.ankle).sub(R.ankle).setY(0), w = v2.copy(b.balance.icp).sub(R.ankle).dot(d) / max(d.lengthSq(), 1e-4); return abs(d.dot(b.fwd)) > 0.36 || w < 0.2 || w > 0.8; }
@@ -95,6 +112,7 @@ export class Actions {
     }
     for (const g of this.goals) g.to ??= [0, 0, 0];
     this.gates = (A.gates ?? []).map((g) => ({ ...g })); this.over = max(A.over ?? 0, ...this.goals.map((g) => g.by)); this.eyes = A.look ?? null;
+    this.#palms(A.palms, A.wrist);
     b.hands = A.close === undefined ? null : { L: {}, R: {} };                // looks only: fingers open or closed (view.js)
     if (b.mode === 'stand' && this.steady && !(b.rough > 0) && this.goals.some((g) => LEGS.includes(g.what) || g.what === 'foot' || g.what.startsWith('heel'))) this.#takeLegs();
     if (A.ball) this.#takeBall(side(A.ball.hand), A.ball);
@@ -182,7 +200,7 @@ export class Actions {
     const [A, B] = G.legs, d = v1.copy(A.ankle).sub(B.ankle).setY(0), w = clamp(v2.copy(b.balance.com).sub(B.ankle).dot(d) / max(d.lengthSq(), 1e-4), 0.2, 0.8);
     b.rest.weight = w; b.rest.rate = 0; b.rest.goal = 0.5 + (w > 0.5 ? 1 : -1) * STAND.lean[0]; b.rest.shiftIn = STAND.shift[0];
   }
-  #end() { this.#giveLegs(); this.name = null; this.goals = []; this.trunk = null; this.lean = 0; this.sight = null; this.b.hands = null; for (const a of this.arms) { a.k = 0; a.p.on = false; } for (const k of TRUNK) this.path[k].on = false; }
+  #end() { this.#palms(false); this.#giveLegs(); this.name = null; this.goals = []; this.trunk = null; this.lean = 0; this.sight = null; this.b.hands = null; for (const a of this.arms) { a.k = 0; a.p.on = false; } for (const k of TRUNK) this.path[k].on = false; }
 
   // ── the plan: every path one tick further ───────────────────────────────────
   #goal(what) { let best = null; for (const g of this.goals) if (g.what === what && g.from <= this.clock && (!best || g.from >= best.from)) best = g; return best; }
@@ -232,10 +250,11 @@ export class Actions {
   #out(x, side, out) { const { left, fwd } = this.b; return out.set(0, x[1], 0).addScaledVector(left, x[0] * side).addScaledVector(fwd, x[2]); }
 
   #planArms() {
+    if (this.plates) this.#listen();
     const { b } = this, A = ACTIONS[this.name]; this.#shoulders(); this.pull = 0;
     for (const i of [0, 1]) {
       const g = this.#goal('hand' + i), a = this.arms[i], q = b.posture.arms[i], F = q.fore, s = q.side;
-      if (b.hands) b.hands[i ? 'R' : 'L'].close = g && !g.free ? A.close : undefined;
+      if (b.hands) { const h = b.hands[i ? 'R' : 'L'], busy = g && !g.free; h.close = busy ? A.close : undefined; h.wrist = busy ? A.wrist : 0; }
       if (!g) { a.k = 0; continue; }
       if (!a.p.on) { // from where the hand really is, and as fast as it really moves
         v1.copy(HAND).applyQuaternion(F.q); v2.copy(F.w).cross(v1).add(F.v).sub(Ov); v1.add(F.p).sub(O);
@@ -256,7 +275,6 @@ export class Actions {
       // blocked, or carried along by something? The plan waits for the hand
       v1.copy(HAND).applyQuaternion(F.q).add(F.p).sub(O); const real = this.#in(v1, s, a.real ??= []), far = hypot(real[0] - a.p.x[0], real[1] - a.p.x[1], real[2] - a.p.x[2]);
       if (far > ACT.leash) for (let k = 0; k < 3; k++) a.p.x[k] += (real[k] - a.p.x[k]) * (1 - ACT.leash / far);
-      if (g.claps && !g.done && this.clock >= g.by - dt) { g.done = true; b.events.push({ type: 'clap' }); }
       const firm = g.firm ?? A.firm ?? 1; a.kp = lerp(ACT.arm[0], ACT.arm[1], firm); a.kd = 2 * sqrt(a.kp);
       // What this arm will still do to him: on its way ahead it takes this share of his weight along, and it pushes back on the chest, high above his middle
       this.pull += ACT.armShare * ((to[2] - a.p.x[2]) - a.p.v[2] / b.balance.omega) * max(0, O.y + a.p.x[1] - b.balance.com.y) / (b.balance.com.y - b.groundY);

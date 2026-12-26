@@ -97,6 +97,9 @@ export class Posture {
     if (quick === LOOK.gazeSpeed) quick = lerp(quick, LOOK.restSpeed, r);              // (at ease he turns his head without hurry)
     const swing = clamp((turn - this.turn) * quick, -LOOK.headMost, LOOK.headMost); this.turn += swing * b.dt; this.nod += (nod - this.nod) * lerp(0.05, 0.02, r);
     euler(h.q, b.heading + this.turn, this.nod, bank * 0.4); h.w.set(0, b.headingRate + swing, 0); h.kp = 220; h.kd = 28; h.cap = 200;
+    // Running, the neck's own damping holds the head against the world, not against a chest that rocks with every step. Not in a walk: at a rail or a kerb
+    // the head has to go along with the trunk, or it pushes him off balance (he then came through the harbour in 6 of 12 walks instead of 12)
+    b.muscles.level = b.gait.running; if (b.muscles.level) b.rig.holdWorld(n.head, h.q, 0, 1);
 
     if (b.aim) this.#takeAim();
     for (const A of this.arms) {

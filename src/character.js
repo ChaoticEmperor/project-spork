@@ -45,7 +45,7 @@ export class Character {
     this.time = 0; this.standTime = 0;
     this.heading = heading; this.headingRate = 0;
     this.fwd = new Vector3(sin(heading), 0, cos(heading)); this.left = new Vector3(cos(heading), 0, -sin(heading));
-    this.speed = 0; this.wish = this.wanted = this.turnLeft = 0; this.braking = this.about = false; this.vDes = new Vector3();
+    this.speed = 0; this.wish = this.wanted = this.turnLeft = 0; this.braking = this.about = this.back = false; this.vDes = new Vector3();
     this.vGoal = new Vector3(); this.vRate = 0;   // running: the velocity he will end up with, and how fast the wish moves there (m/s²)
     this.strain = 0;                     // running: 1 = he has been turning hard for a while
     this.bowed = 0;                      // how far he was bent forward on purpose just now (rad)
@@ -224,7 +224,16 @@ export class Character {
       this.braking = this.gait.running && this.wish < RUN.stopBelow && !input.crouch && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
       const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : fast ? RUN.slowAcc : 4.2;
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
-      this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
+      const way = v2.set(sin(this.heading + e), 0, cos(this.heading + e)), V = this.balance.vel, along = V.dot(way);
+      // On his way already, and now back where he came from? Then he does it like a runner: the wish goes straight from the old way to the new one, while the body turns round. Tied to where he
+      // faces, it sent him on the old way for another third of a second and then off to the side, where nobody wanted to go. His feet followed, crossed over, and he fell half a turn later
+      this.back = !this.gait.running && this.wanted > 1.8 && abs(e) > WALK.backTill && (this.back || this.about && along < -WALK.backFrom);
+      if (this.back) {
+        const d = way.multiplyScalar(max(WALK.stepOff[0], min(this.wish, along + RUN.ahead) * cos(e))).sub(this.vDes), lag = v1.copy(this.vDes).sub(V), far = lag.length();
+        if (along < 0 && far > WALK.backAhead && lag.dot(d) < 0) this.vDes.addScaledVector(lag, WALK.backAhead / far - 1);       // (the old wish was far ahead of him: that part is dropped at once)
+        this.vDes.addScaledVector(d, min(1, (along < 0 ? WALK.backAcc : 2.8) * dt / max(d.length(), 1e-6)));
+        this.speed = max(0.1, this.vDes.length());                     // (never quite zero, or he takes himself for standing in the middle of it)
+      } else this.vDes.copy(this.fwd).applyAxisAngle(UP, free * e).multiplyScalar(this.speed);
     }
     this.vGoal.copy(this.vDes); this.vRate = 0;
     this.gait.pick();
