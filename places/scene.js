@@ -6,10 +6,15 @@
 //
 // One ground mesh, and one InstancedMesh per kind and variant: a hundred pines are one draw call (two with their shadow).
 // It borrows the renderer, the sky and the sun of the game's View (src/view.js), which also draws the walker.
+//
+// There are two ways of drawing. The old one ("simple") is in this file: plain colours, flat faces. The new one is in real.js, and this file only hands it the lists.
+// A place gets the new look when its file has a `real: { … }` block and the level is "phone" or "high" (README, "The new look").
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { SIZE, HALF, clamp, ease, lerp, hash, hypot, step } from './kit.js';
 import { makeKind } from './model.js';
+import { Real, LEVELS } from './real.js';
+import { makeReal } from './shape.js';
 
 export const STAGES = [['ground', 'The ground', 1.1], ['paths', 'Water and paths', 1.3], ['big', 'Big things', 2.2], ['small', 'Small things', 1.9], ['light', 'Light', 1.6]];
 export const GROWTH = STAGES.reduce((a, s) => a + s[2], 0);
@@ -31,7 +36,12 @@ export class Scene {
     const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
     this.sunDir = new THREE.Vector3(0, 1, 0);
     // everything passes through here just before it is drawn, also the pictures view.frame() makes while he walks
-    const draw = this.draw = R.render.bind(R); R.render = (scene, camera) => { this.before(camera); draw(scene, camera); };
+    const draw = this.draw = R.plain = R.render.bind(R); R.render = (scene, camera) => { if (scene !== this.scene) return draw(scene, camera); this.before(camera); if (this.real) this.real.render(scene, camera); else draw(scene, camera); };
+    this.level = 'simple';
+  }
+  /** how much the picture may cost: 'high' | 'phone' | 'simple'. The place stays as it is, only its picture is built again */
+  setLevel(level) {
+    if (level === this.level) return; this.level = level; const P = this.place; if (!P) return; const hear = P.onchange, growing = this.growing, t = this.t; this.growing = null; this.show(P); P.onchange = hear; this.t = t; if (growing) { this.startGrowing(); this.growing.t = growing.t; } this.wide(!this.walking);
   }
   #paint(o, flag) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...o });
@@ -75,7 +85,8 @@ export class Scene {
 
   // ── opening and closing ────────────────────────────────────────────────────
   show(place) {
-    this.close(); this.place = place; this.batches = new Map(); this.shapes = new Map(); this.signs = []; this.extra = []; this.t = 0;
+    this.close(); this.place = place; const level = place.world.real && LEVELS[this.level]; if (level) { this.engine ??= new Real(this); this.real = this.engine; this.real.start(place, level); } else this.engine?.stop();
+    this.batches = new Map(); this.shapes = new Map(); this.signs = []; this.extra = []; this.t = 0;
     place.onchange = (change) => this.update(change);
     if (place.world.ground) this.#ground();
     this.#sheets(); this.#fill(); this.#light(1);
@@ -83,16 +94,16 @@ export class Scene {
   }
   close() {
     if (!this.place) return; this.place.onchange = () => {};
-    const R = this.root; for (const b of this.batches.values()) b.mesh.dispose();                 // (frees the instance buffers)
-    for (const list of this.shapes.values()) for (const k of list) k.geometry.dispose();
+    const R = this.root; for (const b of this.batches.values()) b.all.forEach((m) => m.dispose());                 // (frees the instance buffers)
+    for (const list of this.shapes.values()) for (const k of list) { k.geometry.dispose(); for (const g of [k.real?.body, k.real?.leaves, k.real?.far?.body, k.real?.far?.leaves]) g?.dispose(); }
     for (const o of [...this.signs, ...this.extra]) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }
-    this.land?.geometry.dispose(); this.land = this.place = this.growing = null; R.clear(); this.lamps = null;
+    this.land?.geometry.dispose(); this.land = this.place = this.growing = null; R.clear(); this.lamps = null; this.real?.stop(); this.real = null;
   }
   update({ ground, moved, things, all }) {
     const P = this.place;
-    if (all) { this.root.remove(...this.extra); for (const o of this.extra) { o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.lamps?.forEach((l) => this.root.remove(l)); if (this.land) this.#land([0, 0, P.n, P.n]); this.#sheets(); this.#fill(); this.#light(1); }
+    if (all) { this.root.remove(...this.extra); for (const o of this.extra) { o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.real?.fresh(); this.lamps?.forEach((l) => this.root.remove(l)); if (this.land) this.#land([0, 0, P.n, P.n]); this.#sheets(); this.#fill(); this.#light(1); }
     else { if (ground && this.land) this.#land(ground); if (things) this.#fill(); else if (moved && !this.growing) this.#shift(moved); }
-    this.dirty = true;
+    this.dirty = true; if (this.real) this.real.stale = true;
   }
 
   // ── ground ─────────────────────────────────────────────────────────────────
@@ -103,7 +114,7 @@ export class Scene {
     const N = rim.length; this.rim = rim;
     for (let r = 0; r < RINGS.length; r++) for (let i = 0; i < N; i++) { const a = r ? M * M + (r - 1) * N + i : rim[i], b = r ? M * M + (r - 1) * N + (i + 1) % N : rim[(i + 1) % N], x = M * M + r * N + i, y = M * M + r * N + (i + 1) % N; idx.push(a, b, x, b, y, x); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setIndex(idx);
-    this.land = new THREE.Mesh(g, this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; this.root.add(this.land);
+    if (this.real) g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(total * 4), 4, true)); this.land = new THREE.Mesh(g, this.real ? this.real.land : this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; if (this.real) this.land.renderOrder = 2; this.root.add(this.land);      // (the ground is the dearest dot of the new look, so whatever stands on it is drawn first and hides it)
     this.#land([0, 0, n, n]);
   }
   // rewrite heights and colours in a box of corners. `reach`: paint only shows this far from the start yet (while growing)
@@ -129,6 +140,7 @@ export class Scene {
         for (let c = 0; c < 3; c++) { const old = Float32Array.from({ length: N }, (_, a) => B[from + a * 3 + c]); let sum = 0; for (let a = -wide; a <= wide; a++) sum += old[(a + N) % N]; for (let a = 0; a < N; a++) { B[from + a * 3 + c] = sum / (2 * wide + 1); sum += old[(a + wide + 1) % N] - old[(a - wide + N) % N]; } }
       });
     }
+    this.real?.ground([i0, k0, i1, k1], all, edge, reach);
     for (const at of [pos, col]) { at.clearUpdateRanges(); if (!all && !edge) at.addUpdateRange((i0 * M + k0) * 3, ((i1 - i0) * M + k1 - k0 + 1) * 3); at.needsUpdate = true; }
   }
 
@@ -139,24 +151,25 @@ export class Scene {
   #sheets() {
     const { place: P } = this, add = (o, stage) => { o.userData.stage = stage; this.extra.push(o); this.root.add(o); return o; };
     for (const w of P.water ? [P.water].flat() : []) {
+      if (this.real) { this.real.water(w, add); continue; }
       const [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, Math.min(56, Math.ceil(a / 1.2)), Math.min(56, Math.ceil(b / 1.2))).rotateX(-Math.PI / 2);
       const mat = new THREE.MeshLambertMaterial({ color: w.colour ?? '#6fbcc4', transparent: true, opacity: 1 - (w.clear ?? 0.25), flatShading: true, emissive: w.colour ?? '#6fbcc4', emissiveIntensity: w.glow ?? 0.12 }), wave = (w.wave ?? 0.03).toFixed(4);
       mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = this.u.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 wp = position.xz + vec2(${x.toFixed(2)}, ${z.toFixed(2)}); transformed.y += ${wave} * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9));`); };
       mat.customProgramCacheKey = () => `water${wave},${x.toFixed(2)},${z.toFixed(2)}`;
       const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.userData.see = mat.opacity;
     }
-    for (const w of P.weather ? [P.weather].flat() : []) { // snow, rain, leaves, embers, fireflies: one draw call, moved by the graphics chip
-      const n = Math.min(900, Math.round(w.count ?? 300)), [a, b, d] = w.size ?? [0.05, 0.05, 0.05], g = new THREE.InstancedBufferGeometry(), shape = (w.flat ? new THREE.PlaneGeometry(a, b) : new THREE.OctahedronGeometry(1, 0).scale(a / 2, b / 2, d / 2)), src = shape.index ? shape.toNonIndexed() : shape, seeds = new Float32Array(n * 4);
+    for (const q of P.weather ? [P.weather].flat() : []) { const w = this.real && q.real ? { ...q, ...q.real } : q; // snow, rain, leaves, embers, fireflies: one draw call, moved by the graphics chip
+      const n = Math.min(this.real ? 1600 : 900, Math.round(w.count ?? 300)), [a, b, d] = w.size ?? [0.05, 0.05, 0.05], g = new THREE.InstancedBufferGeometry(), shape = (w.flat || w.thin ? new THREE.PlaneGeometry(a, b) : new THREE.OctahedronGeometry(1, 0).scale(a / 2, b / 2, d / 2)), src = shape.index ? shape.toNonIndexed() : shape, seeds = new Float32Array(n * 4);
       for (let i = 0; i < n * 4; i++) seeds[i] = hash(i, 3, 1, 9); g.setAttribute('position', src.attributes.position); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
-      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 } },
-        vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink; uniform vec4 k; varying float vA;
-          void main() { vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, thin: { value: w.thin ? 1 : 0 }, soft: { value: this.real ? 1 : 0 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 }, round: { value: new THREE.Vector2(w.flat && this.real ? 2 / a : 0, w.flat && this.real ? 1.7 / b : 0) } },
+        vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink, thin, soft; varying float vT; uniform vec4 k; varying float vA; varying vec2 vC; uniform vec2 round;
+          void main() { vC = position.xy * round; vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
             o.x += k.y * sin(uTime * (0.5 + seed.w) + seed.x * 40.0); o.z += k.y * cos(uTime * (0.4 + seed.y) + seed.z * 40.0);
             float a = uTime * k.z * (0.5 + seed.x) + seed.w * 6.28, s = sin(a), c = cos(a); vec3 p = position; if (k.z != 0.0) { p.yz = mat2(c, s, -s, c) * p.yz; p.xz = mat2(c, s, -s, c) * p.xz; }
-            vA = blink > 0.0 ? smoothstep(0.2, 0.9, sin(uTime * blink + seed.w * 50.0)) : 1.0; vec4 mvPosition = viewMatrix * vec4(o + p, 1.0); gl_Position = projectionMatrix * mvPosition;
+            vA = blink > 0.0 ? smoothstep(0.2, 0.9, sin(uTime * blink + seed.w * 50.0)) : 1.0; if (thin > 0.5) p = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]) * position.x + vec3(position.y * 0.03, position.y, 0.0); vec4 mvPosition = viewMatrix * vec4(o + p, 1.0); vT = 1.0 - soft * 0.55 * seed.z; vA *= mix(1.0, smoothstep(0.7, 2.2, -mvPosition.z), soft); gl_Position = projectionMatrix * mvPosition;
             #include <fog_vertex>
           }`,
-        fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nuniform vec3 tint; uniform float see; varying float vA; void main() { gl_FragColor = vec4(tint, see * vA);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
+        fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nuniform vec3 tint; uniform float see; varying float vA, vT; varying vec2 vC; void main() { if (dot(vC, vC) > 0.0 && abs(vC.y) > (1.0 - vC.x * vC.x) * (0.75 + 0.25 * vC.x)) discard; gl_FragColor = vec4(tint * vT * vec3(1.0, 0.5 + 0.5 * vT, 0.4 + 0.6 * vT) * (abs(vC.y) < 0.07 && vC.x != 0.0 ? 0.75 : 1.0), see * vA);\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
       const o = add(new THREE.Mesh(g, mat), 'light'); o.frustumCulled = false; o.userData.see = 1;
     }
     if (P.light.stars) {
@@ -167,25 +180,26 @@ export class Scene {
 
   // ── the things ─────────────────────────────────────────────────────────────
   /** the shapes and colliders of a kind (made once per place) */
-  shape(name) { let s = this.shapes.get(name); if (!s) this.shapes.set(name, s = makeKind(this.place.kinds[name])); return s; }
+  shape(name) { let s = this.shapes.get(name); if (!s) { this.shapes.set(name, s = makeKind(this.place.kinds[name])); if (this.real) makeReal(this.place.kinds[name], this.place.world.real).forEach((r, i) => { s[i].real = r; }); } return s; }
   matrix(o, out = m) { const s = o.s, k = o.size, [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x, o.top, o.z), q.setFromEuler(e.set(a, o.turn, b, 'YXZ')), s ? s3.set(s[0] * k, s[1] * k, s[2] * k) : s3.set(k, k, k)); }
   #fill() {
     const { place: P } = this, groups = new Map(); this.where = new Map(); this.movers = [];
     for (const o of this.signs) { this.root.remove(o); o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); } this.signs = [];
-    for (const o of P.things) { if (P.kinds[o.kind].sign) { this.#sign(o); continue; } const key = o.kind + ':' + o.v; let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(o); }
-    for (const [key, b] of this.batches) if (!groups.has(key)) { this.root.remove(b.mesh); b.mesh.dispose(); this.batches.delete(key); }
+    for (const o of P.things) { if (P.kinds[o.kind].sign) { this.#sign(o); continue; } if (this.real && P.kinds[o.kind].real?.hide) continue; const key = o.kind + ':' + o.v + (this.real && P.kinds[o.kind].real?.far && Math.max(Math.abs(o.x), Math.abs(o.z)) > HALF + 3 ? ':far' : ''); let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(o); }
+    for (const [key, b] of this.batches) if (!groups.has(key)) { b.all.forEach((m) => { this.root.remove(m); m.dispose(); }); this.batches.delete(key); }
     for (const [key, list] of groups) {
       const K = P.kinds[list[0].kind]; let b = this.batches.get(key);
       if (!b || b.room < list.length) {
-        if (b) { this.root.remove(b.mesh); b.mesh.dispose(); }
-        const room = Math.ceil(list.length * 1.25) + 3, geometry = this.shape(list[0].kind)[list[0].v].geometry, cut = geometry.attributes.fx.array.some((x, i) => i % 4 === 3 && x > 0);
+        b?.all.forEach((m) => { this.root.remove(m); m.dispose(); });
+        const room = Math.ceil(list.length * 1.25) + 3; if (this.real) { const all = this.real.meshes(K, this.shape(list[0].kind)[list[0].v].real, key.endsWith(':far'), room); all.forEach((m) => this.root.add(m)); this.batches.set(key, b = { mesh: all[0], all, room, K }); } else {
+        const geometry = this.shape(list[0].kind)[list[0].v].geometry, cut = geometry.attributes.fx.array.some((x, i) => i % 4 === 3 && x > 0);
         let mat = cut ? this.cutaway : this.solid; if (K.clear) { this.glass ??= {}; mat = this.glass[K.clear] ??= this.#paint({ transparent: true, depthWrite: false, opacity: 1 - K.clear }); }
         const mesh = new THREE.InstancedMesh(geometry, mat, room); mesh.setColorAt(0, c.set('#fff')); mesh.castShadow = K.shadow ?? (K.stage === 'big'); mesh.receiveShadow = !K.clear; mesh.userData.stage = K.stage; if (K.clear) mesh.renderOrder = 2;
-        this.root.add(mesh); this.batches.set(key, b = { mesh, room, K });
+        this.root.add(mesh); this.batches.set(key, b = { mesh, all: [mesh], room, K }); }
       }
-      b.list = list; b.mesh.count = list.length;
-      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); });
-      b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; b.mesh.computeBoundingSphere(); if (K.move) { this.movers.push(b); b.mesh.frustumCulled = false; }
+      b.list = list; for (const m of b.all) m.count = list.length;
+      list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); }); this.real?.made(b);
+      b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; for (const m of b.all) { m.computeBoundingSphere(); if (K.move) m.frustumCulled = false; } if (K.move) this.movers.push(b);
     }
     this.sorted = null; if (this.growing) this.#delays();
   }
@@ -199,7 +213,7 @@ export class Scene {
   }
   // While he walks, the shadows are drawn anew in every picture, but only a patch round him is seen. So the things whose shadow can fall into it come first in their list, and only those are drawn for it
   #near(x, z) {
-    if (hypot(x - (this.sorted?.x ?? 1e9), z - (this.sorted?.z ?? 1e9)) < 2.5) return; this.sorted = { x, z }; const flat = hypot(this.sunDir.x, this.sunDir.z) / Math.max(0.2, this.sunDir.y);
+    if (this.real || hypot(x - (this.sorted?.x ?? 1e9), z - (this.sorted?.z ?? 1e9)) < 2.5) return; this.sorted = { x, z }; const flat = hypot(this.sunDir.x, this.sunDir.z) / Math.max(0.2, this.sunDir.y);
     for (const b of this.batches.values()) {
       const M = b.mesh, K = b.K; if (!M.castShadow || K.loose || K.move) continue; const G = M.geometry; G.boundingBox ?? G.computeBoundingBox(); const B = G.boundingBox, wide = hypot(Math.max(-B.min.x, B.max.x), Math.max(-B.min.z, B.max.z)), near = [], far = [];
       for (const o of b.list) { const [sx, sy, sz] = o.s ?? [1, 1, 1], r = (wide * Math.max(sx, sz) + Math.max(0, B.max.y) * sy * flat) * o.size; (hypot(o.x - x, o.z - z) < 15.5 + r ? near : far).push(o); }
@@ -207,9 +221,9 @@ export class Scene {
       M.onBeforeShadow = () => { M.count = this.walking ? near.length : b.list.length; }; M.onAfterShadow = () => { M.count = b.list.length; };
     }
   }
-  #tone(o, K) { return c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice); }
+  #tone(o, K) { if (this.real) return this.real.tone(o, K, c); return c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice); }
   /** a loose or driven thing: put its picture where physics says it is */
-  follow(o, t, r) { const w = this.where.get(o.id); if (!w) return; const s = o.s ?? [1, 1, 1], k = o.size; w[0].mesh.setMatrixAt(w[1], m.compose(v.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), s3.set(s[0] * k, s[1] * k, s[2] * k))); w[0].mesh.instanceMatrix.needsUpdate = true; w[0].mesh.frustumCulled = false; }
+  follow(o, t, r) { const w = this.where.get(o.id); if (!w) return; const s = o.s ?? [1, 1, 1], k = o.size; w[0].mesh.setMatrixAt(w[1], m.compose(v.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), s3.set(s[0] * k, s[1] * k, s[2] * k))); w[0].mesh.instanceMatrix.needsUpdate = true; for (const m of w[0].all) m.frustumCulled = false; if (this.real) this.dirty = true; }
   /** where a thing with `move` is at time t → matrix */
   moved(o, K, t, out = m) { Object.assign(move, { x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 }); K.move(t, o, move); const k = o.size * move.size, s = o.s ?? [1, 1, 1], [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x + move.x, o.top + move.y, o.z + move.z), q.setFromEuler(e.set(a + move.tip, o.turn + move.turn, b + move.roll, 'YXZ')), s3.set(s[0] * k, s[1] * k, s[2] * k)); }
 
@@ -223,14 +237,14 @@ export class Scene {
     const g = this.sky.geometry, P = g.attributes.position, C = g.attributes.color, stops = [0, 1, 2, 3].map((i) => mix(PLAIN.sky[i], L.sky[i], new THREE.Color()));
     for (let i = 0; i < P.count; i++) { const t = clamp(P.getY(i) / 150, 0, 0.999) * 3, n = Math.floor(t); c.copy(stops[n]).lerp(stops[Math.min(3, n + 1)], t - n); C.setXYZ(i, c.r, c.g, c.b); } C.needsUpdate = true;
     if (!this.lamps || this.lamps.some((l) => !l.parent)) { this.lamps = (this.place.light.lamps ?? []).slice(0, 3).map((l) => { const o = new THREE.PointLight(l.colour ?? '#ffcf8a', 0, l.range ?? 9, 1.6); o.position.set(l.x, l.y, l.z); o.userData.power = l.power ?? 12; this.root.add(o); return o; }); }
-    for (const l of this.lamps) l.intensity = l.userData.power * k;
+    for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? 1); this.real?.light(k); if (this.real) for (const l of this.lamps) l.color.lerp(c.set('#ffffff'), l.userData.pale ? 0 : 0.35), l.userData.pale = true;
   }
 
   // ── "Watch it grow" ────────────────────────────────────────────────────────
   startGrowing() { this.growing = { t: 0, painted: false }; this.#delays(); this.#grown(0); }
   stopGrowing() { if (!this.growing) return; this.growing = null; this.root.children.forEach((o) => { o.visible = true; }); if (this.land) { this.land.scale.y = 1; this.#land([0, 0, this.place.n, this.place.n]); } for (const o of this.extra) this.#see(o, 1); this.#fill(); this.#light(1); this.dirty = true; }
   // things pop up from the start outward, each with a little delay of its own
-  #delays() { const { start, things } = this.place; let far = 1; for (const o of things) far = Math.max(far, hypot(o.x - start.x, o.z - start.z)); for (const b of this.batches.values()) { b.base = b.mesh.instanceMatrix.array.slice(0, b.list.length * 16); b.wait = b.list.map((o) => 0.65 * hypot(o.x - start.x, o.z - start.z) / far + 0.15 * o.dice); b.mesh.frustumCulled = false; } }
+  #delays() { const { start, things } = this.place; let far = 1; for (const o of things) far = Math.max(far, hypot(o.x - start.x, o.z - start.z)); for (const b of this.batches.values()) { b.base = b.mesh.instanceMatrix.array.slice(0, b.list.length * 16); b.wait = b.list.map((o) => 0.65 * hypot(o.x - start.x, o.z - start.z) / far + 0.15 * o.dice); for (const m of b.all) m.frustumCulled = false; } }
   #see(o, k) { const M = o.material; if (M.uniforms) M.uniforms.see.value = (o.userData.full ??= M.uniforms.see.value) * k; else M.opacity = o.userData.see * k; o.visible = k > 0; }
   #grown(t) {
     let from = 0; const part = {}; for (const [name, , long] of STAGES) { part[name] = clamp((t - from) / long); from += long; }
@@ -238,11 +252,11 @@ export class Scene {
     for (const o of this.extra) this.#see(o, ease(part[o.userData.stage]));
     for (const o of this.signs) o.visible = part.small > 0.5;
     for (const b of this.batches.values()) {
-      const k = part[b.mesh.userData.stage] ?? part.big; b.mesh.visible = k > 0; if (!b.mesh.visible || b.done === k) continue; b.done = k; const A = b.mesh.instanceMatrix.array, B = b.base;
+      const k = part[b.mesh.userData.stage] ?? part.big; for (const m of b.all) m.visible = k > 0; if (!b.mesh.visible || b.done === k) continue; b.done = k; const A = b.mesh.instanceMatrix.array, B = b.base;
       b.wait.forEach((w, i) => { const x = clamp((k - w) / 0.2), f = x >= 1 ? 1 : x <= 0 ? 0 : 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2; for (let j = 0; j < 12; j++) A[i * 16 + j] = B[i * 16 + j] * f; for (let j = 12; j < 16; j++) A[i * 16 + j] = B[i * 16 + j]; });
       b.mesh.instanceMatrix.needsUpdate = true;
     }
-    this.#light(ease(part.light)); this.dirty = true;
+    this.#light(ease(part.light)); this.dirty = true; if (this.real) { this.real.stale = true; this.real.grown(ease(part.small)); }
     return STAGES.find(([name]) => part[name] < 1)?.[1];
   }
 
@@ -254,8 +268,9 @@ export class Scene {
     else for (const b of this.movers) { b.list.forEach((o, i) => b.mesh.setMatrixAt(i, this.moved(o, b.K, this.t))); b.mesh.instanceMatrix.needsUpdate = true; if (b.mesh.castShadow && this.walking) this.dirty = true; }
   }
   // shadows: the whole place once and then only when something changes, or a small sharp patch that follows him
-  wide(on) { this.walking = !on; const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; for (const M of [this.solid]) { M.defines = on ? {} : { HOLE: 1 }; M.needsUpdate = true; } this.dirty = true; }
+  wide(on) { this.walking = !on; if (this.real) return this.real.wide(on); const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; for (const M of [this.solid]) { M.defines = on ? {} : { HOLE: 1 }; M.needsUpdate = true; } this.dirty = true; }
   before(camera) {
+    if (this.real) return this.real.before(camera);
     if (this.walking && this.place) this.#near(this.view.focus.x, this.view.focus.z);
     const F = this.u.uFocus.value, at = this.walking ? this.view.focus : v.set(0, 0, 0); this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(this.sunDir, this.walking ? 28 : 52); this.sky.position.set(camera.position.x, 0, camera.position.z);
     if (this.fog) { const back = this.walking ? 0 : 0.8 * camera.position.distanceTo(F); this.scene.fog.near = this.fog[0] + back; this.scene.fog.far = this.fog[1] + back; }      // seen from far off, the mist starts behind the place, not in front of it
