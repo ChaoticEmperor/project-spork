@@ -19,7 +19,7 @@ import * as shade from './shade.js';
 // side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
 export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 } };
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple' };
-const FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
+const EARTHY = new Set(['soil', 'sand', 'gravel', 'litter', 'moss', 'snow', 'straw', 'grass'].map(number)), FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
 const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litter/, 'litter'], [/snow/, 'snow'], [/ice/, 'ice'], [/lava/, 'lava'], [/sand|beach|dune|bed/, 'sand'], [/pebble|gravel/, 'gravel'], [/rock|stone/, 'rock'], [/soil|earth|path|bank|mud|field/, 'soil'], [/street|road|asphalt/, 'asphalt'], [/floor|slab|tile|pav/, 'tiles'], [/concrete|yard/, 'concrete'], [/wood|plank|board/, 'boards']];
 
@@ -115,7 +115,7 @@ export class Real {
   // ── the things ──
   meshes(K, made, far, room) {
     const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
-    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${gems}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, gems }), room)); }
+    if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, flow = K.real?.flow ?? 0, key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${flow} ${gems}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, flow, gems }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !clear; if (clear) M.renderOrder = K.real?.soft ? 4 : 2; const leafy = M.geometry === g.leaves; if (!clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !clear && K.stage !== 'paths' && K.stage !== 'small' && K.real?.mirror !== false) M.layers.enable(MIRROR); }); return out;
   }
@@ -123,7 +123,7 @@ export class Real {
   made(b) {
     this.dark = true;
     const G = b.mesh.geometry; if (!G.attributes.position) return; let A = G.attributes.made; if (!A || A.count < b.room) { A = new THREE.InstancedBufferAttribute(new Float32Array(b.room).fill(-1), 1); G.setAttribute('made', A); }
-    if (b.K.unit && b.K.stage !== 'light') { b.list.forEach((o, i) => { A.array[i] = madeOf(o, b.K, this.look); }); A.needsUpdate = true; }
+    if (b.K.unit && b.K.stage !== 'light') { b.list.forEach((o, i) => { A.array[i] = madeOf(o, b.K, this.look); if (o.s[1] < 0.03 && EARTHY.has(A.array[i])) A.array[i] += 100; /* a thin mat of earth, sand, leaves: its edge is torn */ }); A.needsUpdate = true; }
   }
   tone(o, K, out) {
     const T = K.real?.tints, i = T && o.colour ? (K.tints ?? []).indexOf(o.colour) : -1; if (i >= 0) out.set(T[i % T.length]); else if (o.colour) { if (K.real?.pure || K.stage === 'light') out.set(o.colour); else tone(o.colour, { ...this.look.colours, ...K.real?.colours }, out); } else out.set('#fff');

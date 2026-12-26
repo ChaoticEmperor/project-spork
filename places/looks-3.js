@@ -89,3 +89,20 @@ export function flame(b, d) {
   const tongue = (r, h, x, z, c, g, k) => lumpy(b, d, [[0, -0.03], [r * 0.7, 0], [r, h * 0.2], [r * 0.82, h * 0.42], [r * 0.45, h * 0.7], [r * 0.16, h * 0.9], [0, h]], c, { at: [x, 0, z], sides: 9, lumps: 0.2, seed: k, bend: [0.05 * (d(k) - 0.5), 0.05 * (d(k + 4) - 0.5)], glow: g, stuff: 'plastic' });
   tongue(0.075, 0.4, 0, 0, '#ff7a26', 0.9, 1); tongue(0.05, 0.28, 0.05, 0.02, '#ff6a1c', 0.85, 11); tongue(0.045, 0.24, -0.045, -0.02, '#ff6a1c', 0.85, 21); tongue(0.045, 0.23, 0, 0.005, '#ffd27a', 1, 31); return b;
 }
+/** a rope 1 m long in a stretched thing (z from -0.5 to 0.5): it hangs through by `sag`. rx, ry: half its thickness in the measures of the thing */
+export function rope(b, y, rx, ry, sag, colour) {
+  const P = [], n = 10, k = 5, at = (i, j) => { const z = i / n - 0.5, a = j / k * TAU; return [rx * sin(a), y - sag * (1 - 4 * z * z) + ry * cos(a), z]; }; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) P.push(...at(i, j), ...at(i + 1, j), ...at(i + 1, j + 1), ...at(i, j), ...at(i + 1, j + 1), ...at(i, j + 1)); return b.tris(P, colour, { angle: 1.4, stuff: 'cloth' });
+}
+/** a soft ball for clouds and smoke: 84 triangles, its outline is hidden by `soft` anyway. Radius r, stretched by [x, y, z] */
+export const puff = (b, d, r, [sx, sy, sz], colour, o) => lumpy(b, d, [0, 0.2, 0.42, 0.65, 0.86, 1].map((t) => [r * sin(PI * t), -r * sy * cos(PI * t)]), colour, { sides: 9, swell: (a) => hypot(sx * sin(a), sz * cos(a)), angle: 1.6, stuff: 'plain', ...o });
+/** a small round-headed tree whose twigs stand on edge as well as flat, so that it is full from every side. crown: [[x, y, z, radius], …], fork: where the trunk divides */
+export function roundtree(b, d, { trunk = 0.13, fork = 1.2, crown, bark = '#6b5846', leaf = 'twig', colour = 'tint', cards = 84, size = 0.37, far = false } = {}) {
+  const low = min(...crown.map((q) => q[1] - q[3])), high = max(...crown.map((q) => q[1] + q[3])), mid = crown.reduce((m, q) => m.map((v, i) => v + q[i] / crown.length), [0, 0, 0]); mid[1] -= 0.3; const top = [0.1 * (d(1) - 0.5), fork, 0.1 * (d(2) - 0.5)];
+  b.limb([[0, -0.1, 0], [0, 0.12, 0], [0.06 * (d(3) - 0.5), fork * 0.55, 0.05 * (d(4) - 0.5)], top], trunk * 1.2, trunk * 0.7, bark, { stuff: 'bark', foot: 1.45, sides: far ? 5 : 9, knob: 0.05 });
+  crown.forEach(([x, y, z, r], i) => {
+    const k = i * 200 + 10; for (let j = 0; j < (far ? 1 : 4); j++) { const a = j * 1.9 + 6 * d(k + j), u = far ? 0 : r * 0.62; b.limb([top, [lerp(top[0], x, 0.5) + 0.3 * u * sin(a), lerp(top[1], y, 0.5), lerp(top[2], z, 0.5) + 0.3 * u * cos(a)], [x + u * sin(a), y + r * (0.45 * d(k + 9 + j) - 0.05), z + u * cos(a)]], trunk * 0.42, 0.01, bark, { stuff: 'bark', sides: far ? 3 : 4 }); }
+    const n = Math.round(cards * r * r / 0.5 * (far ? 0.4 : 1)); for (let j = 0; j < n; j++) {
+      const e = d(k + 20 + j), f = d(k + 600 + j), g = d(k + 1200 + j), u = 1 - 2 * (j + 0.5) / n, a = j * 2.39996 + e, h = Math.sqrt(1 - u * u), R = r * (e < 0.3 ? 0.5 : 0.8) * (1 + 0.16 * sin(a * 2 + i) * h), s = size * (0.7 + 0.6 * f) * (far ? 1.7 : 1), X = h * sin(a), Z = h * cos(a), hang = u < -0.1 || f < 0.25 && u < 0.6, lean = hang ? 2.25 + 0.6 * (g - 0.5) : 0.15 + 0.75 * (1 - max(u, 0)) + 0.7 * (g - 0.5), P = [x + X * R, y + u * R * 0.9, z + Z * R];
+      b.card(leaf, s, s, colour, { at: [P[0] - 0.3 * s * X, P[1] + (hang ? 0.35 : -0.45) * s, P[2] - 0.3 * s * Z], turn: a + 1.6 * (e - 0.5), lean: [lean, 1.2 * (g - 0.5)], round: mid, sway: 0.4, bend: far ? 0 : 0.4, shade: clamp(0.42 + 0.34 * (P[1] - low) / (high - low) + 0.3 * (R / r) * (0.35 + 0.65 * max(0, u))), hue: [0.8 + 0.2 * f, 0.84 + 0.16 * f, 0.7 + 0.3 * g] });
+    } }); return b;
+}
