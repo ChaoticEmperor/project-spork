@@ -186,6 +186,7 @@ export class Character {
     const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? CROUCH.turnRate : 9, this.stepped > 0 && this.gait.climb.midway && !this.gait.running ? CLIMB.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
     if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying && !this.pivot.on) { this.#cut(goal, wish, e); return; }
     if (this.pivot.on) this.headingRate = this.pivot.rate(this.headingRate);
+    else if (this.halt.on) this.headingRate -= clamp(this.headingRate, -9 * dt, 9 * dt);      // coming to a stop on both feet he stays square to them: the body that turned away already had nothing left to brake with
     else this.headingRate += clamp(clamp(e * (this.gait.running || wish > RUN_FROM ? 4 : 2.5), -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -239,6 +240,7 @@ export class Character {
     const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
     const stop = wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
     const most = min((along < 0 ? (stop || back ? RUN.stopAcc : lerp(RUN.slowAcc, RUN.cutSlow, smooth(off / 0.8))) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
+    if (this.gait.firm) this.strain = max(this.strain, RUN.stopTired);            // out of a hard braking step, knees deep, he has no strength left for a sharp bend
     this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;

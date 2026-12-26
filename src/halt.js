@@ -58,6 +58,16 @@ export class Halt {
     const [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) > T.jumpFrom;
   }
 
+  // The stick is back: how much of the wanted way is straight on (1 = all, 0 = to the side or back)
+  get onward() { const m = this.b.input.move, l = m.length(); return l > 0.3 ? max(0, m.dot(this.b.fwd) / l) : 0; }
+
+  // …and he may not go yet: a foot is still in the air, his weight hangs behind both feet (he would step off backwards and fall), or he wants to go another way and is still too fast for that
+  get holds() {
+    const { b, S, N } = this; if (N.state === 'swing') return true;
+    const { icp, vel } = b.balance, x = v2.copy(icp), rear = min(x.sub(S.ankle).dot(b.fwd), v2.copy(icp).sub(N.ankle).dot(b.fwd)), far = max(v2.copy(icp).sub(S.ankle).dot(b.fwd), v2.copy(icp).sub(N.ankle).dot(b.fwd));
+    return (rear + far) / 2 < T.overFeet || this.onward < 0.5 && vel.dot(b.fwd) > T.slowFor;
+  }
+
   // Every tick: is it over, one way or the other? Else plan the push. Returns false once somebody else has to take over
   tick() {
     const { b, S, N } = this, { com, vel, icp, omega } = b.balance, { fwd, left } = b, both = N.state !== 'swing', go = vel.dot(fwd);
@@ -76,7 +86,7 @@ export class Halt {
     const rest = v1.copy(S.ankle); const O = both ? N.ankle : this.spot, gap = v2.copy(O).sub(S.ankle).dot(fwd), aside = v2.dot(left);
     // (feet not level? Then most of his weight ends over the one in front: that is the only one whose toes can still brake him)
     rest.addScaledVector(left, aside * (both ? clamp(0.5 + gap * T.front, 0.3, 0.75) : T.toward)); if (both) rest.addScaledVector(fwd, gap * 0.5);
-    rest.addScaledVector(fwd, T.middle);
+    rest.addScaledVector(fwd, T.middle + T.goOn * this.onward);
     const p = this.press.copy(icp).addScaledVector(v2.copy(icp).sub(rest), T.firm);
     // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds
     const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - T.short, brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;

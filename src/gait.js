@@ -71,6 +71,7 @@ export class Gait {
     this.fresh = false;                 // walking: the first step out of standing still
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
     this.level = false;                 // standing: do both feet stand on the same level?
+    this.bold = false;                  // …quick, or careful
     this.setOff = null;                 // the foot behind that pushes him off when he starts from a stand with one foot ahead
     this.flying = false;                // in the air after such a leap
     this.legs = ['L', 'R'].map((s, i) => ({
@@ -180,7 +181,7 @@ export class Gait {
       this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, (this.even && this.twist < G.foldTurn ? G.foldLeanRate : G.foldEase) * dt); now.lean -= G.foldLean * this.bigs;
     } else this.bigs = 0;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
-    if (!this.running && this.low > 0) { now.h = min(now.h, tall - this.low); this.low -= (b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop. (A crouch wants him low too: take the lower of the two, never both together, or he drops through his knees)
+    if (!this.running && this.low > 0) { now.h = min(now.h, tall - this.low); this.low -= (b.wanted > 0.3 && b.time - b.halt.last < WALK.goAfter ? HALT.riseGo : b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop. (A crouch wants him low too: take the lower of the two, never both together, or he drops through his knees)
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip[this.ran ? 1 : 0] * this.dip;   // hips lower, or the leg does not reach that far out in front
     if (this.going > 0) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager * min(1, this.going * 4);        // off he goes: lean into it at once, but only for the first moment. Walking in a tight circle he always wants more speed than he has, and leaned like that for ever he got lost in his own feet
@@ -235,12 +236,12 @@ export class Gait {
   }
 
   // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, going down into a crouch or taking off for a jump he runs out the careful way instead: feet under him, no long braking step.
-  // Once careful, he stays careful until he stands or wants to be off again. (The bend counts at a run only: swaying in the last step of a hard stop he needs that step as it was planned)
+  // Once careful, he stays careful until he stands or wants to be off again. (The bend counts only when he lets go. A braking foot pushes him aside too, and loosening the leg that is on its way out in front then made him sit down on it)
   #mayBrake() {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
     if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && (abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && !this.firm && (abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -256,7 +257,8 @@ export class Gait {
     now.h -= G.stopSink * this.halt; now.lean -= (this.firm ? G.stopLean : G.bendLean) * this.halt;
     const stand = this.nominal * this.quick, fly = now.step - this.nominal, fast = clamp(go - 3.5, 0, 1);      // (out of a sprint the legs swing further and need more time)
     // The foot on the ground when he makes up his mind is behind him already: it cannot brake. So no more push-off, the next foot comes down at once
-    const hop = lerp(fly, this.brakes || !this.firm ? max(min(fly, G.pushFly), ((this.firm ? lerp(...G.stopSwing, fast) : G.bendSwing) - stand) / 2) : min(fly, lerp(...G.stopFly, fast)), min(1, this.halt));
+    // (…but some time in the air there has to be. In the first quick steps he plans none: the leg that had just left counted as due again, hung in the air behind him, and he fell on it)
+    const hop = lerp(fly, this.brakes || !this.firm ? max(min(fly, G.pushFly), ((this.firm ? lerp(...G.stopSwing, fast) : G.bendSwing) - stand) / 2) : lerp(...G.stopFly, fast), min(1, this.halt));
     now.step = stand + hop; now.duty = stand / (2 * now.step);
   }
 
@@ -355,14 +357,19 @@ export class Gait {
     this.hold = urgent ? 0 : WALK.goHold;
     // One foot ahead and off he goes: the foot behind first has to push the body over the one in front, or the first step has no speed and comes to nothing
     const O = legs[1 - i], gap = v3.copy(O.ankle).sub(legs[i].ankle).dot(b.fwd);
+    // Off in a hurry only out of a calm stand, and only the way he looks already. Still deep in his knees from a stop, or with a turn to make, he takes it easy: thrown forward he then falls past his feet
+    this.bold = b.turnLeft < WALK.goTurn && b.time - b.halt.last > WALK.goAfter;
     this.setOff = !urgent && this.eager > 0 && gap > 0.08 ? legs[i] : null; if (this.setOff) this.hold = STAND.push;
     this.running = false; this.pick();
-    this.fresh = !urgent; this.first = this.eager > 0 && !urgent; this.going = this.first ? WALK.goFor : 0; this.calm *= WALK.goCalm;
+    this.fresh = !urgent; this.first = this.bold && this.eager > 0 && !urgent; this.going = this.first ? WALK.goFor : 0; this.calm *= WALK.goCalm;
     this.phase = frac((urgent ? now.duty : 0.5) + (i ? 0.5 : 0));
     for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
     this.climb.begins(legs[1 - i], legs[i], true);                            // standing in front of a stair: the very first step climbs
   }
+
+  // How far his fall has to carry him past the front foot before the rear one may leave (m)
+  #over() { return STAND.over[this.bold ? 0 : 1]; }
 
   // This foot has just landed out of a turn on the spot, and he walks on: the clock starts right here, with the other foot next
   walkOn(L, now = false) {
@@ -408,8 +415,8 @@ export class Gait {
     const { legs, now, b } = this, T = now.step * 2;
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
-    if (this.setOff) { const S = legs[1 - this.setOff.i], far = v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); if (far > STAND.over || this.hold <= dt || !(this.eager > 0)) {
-      if (far > STAND.over) this.phase = frac(now.duty + 1e-4 + (this.setOff.i ? 0.5 : 0));                    // pushed far enough: that foot goes now. Rolling it off over the toes first gave the push away again
+    if (this.setOff) { const S = legs[1 - this.setOff.i], far = v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); if (far > this.#over() || this.hold <= dt || !(this.eager > 0)) {
+      if (far > this.#over()) this.phase = frac(now.duty + 1e-4 + (this.setOff.i ? 0.5 : 0));                    // pushed far enough: that foot goes now. Rolling it off over the toes first gave the push away again
       this.setOff = null; this.hold = 0; } }
     if (this.hold > 0) this.hold -= dt;
     else if (flight) {
@@ -528,7 +535,7 @@ export class Gait {
 
   // The stick comes back while he is still stopping. The foot in the air is on its way to brake him, and the leg is swung for that: change the plan
   // now and it shoots out in front, with nothing under him to push off from. So that foot lands first, then he goes.
-  finishing() { return this.b.halt.on ? this.b.halt.N.state === 'swing' : this.ending && this.legs.some((L) => L.state === 'swing' && L.s > WALK.stopKeep); }
+  finishing() { return this.b.halt.on ? this.b.halt.holds : this.ending && this.legs.some((L) => L.state === 'swing' && L.s > WALK.stopKeep); }
 
   // How fast could the clock run so that this foot just gets to its spot: speed up half the way, slow down the other half
   #legRate(L) {
@@ -794,7 +801,7 @@ export class Gait {
     const W = muscles.weights; W.Myaw = 1; W.Mtilt = TURN.tilt; muscles.legInertia = 0; this.down = this.stepOut = false;
     this.want.copy(press);
     const acc = muscles.wantAcc.set(com.x - press.x, 0, com.z - press.z).multiplyScalar(omega * omega).clampLength(0, 5);
-    let h = STAND.h;
+    let h = STAND.h - max(0, this.low);                                      // (still deep in his knees from a stop? Up gently, also while he turns: shooting up took the weight off his feet)
     for (const L of legs) if (L.state !== 'swing') { v3.copy(L.thigh.jointPos).sub(L.ankle); h = min(h, sqrt((LEG * STAND.leg) ** 2 - min(0.3, v3.x * v3.x + v3.z * v3.z)) + ANKLE_H + HIP_DROP); }
     this.#followHeight(acc, h);
     muscles.contacts.length = 0;
@@ -933,7 +940,7 @@ export class Gait {
     }
     if (this.setOff) { // both soles down: press where it throws him forward AND just inside the front foot. Pushing off the back foot alone threw him past it, sideways
       const R = this.setOff, F = legs[1 - R.i], ahead = v3.copy(icp).sub(F.ankle).dot(b.fwd), aside = v3.dot(b.left), span = v4.copy(F.ankle).sub(R.ankle), wide = span.dot(b.left);
-      const k = clamp((aside - STAND.pushAside * (R.side * 0.03 - aside) + wide) / (abs(wide) > 0.05 ? wide : 1), 0, 1), back = ahead - STAND.pushHard * (STAND.over + 0.05 - ahead);     // k: 0 = back foot, 1 = front foot
+      const k = clamp((aside - STAND.pushAside * (R.side * 0.03 - aside) + wide) / (abs(wide) > 0.05 ? wide : 1), 0, 1), back = ahead - (this.bold ? STAND.pushHard : 0) * (this.#over() + 0.05 - ahead);     // k: 0 = back foot, 1 = front foot
       want.copy(R.ankle).addScaledVector(span, k).addScaledVector(b.fwd, G.goBack); want.addScaledVector(b.fwd, clamp(back - v3.copy(want).sub(F.ankle).dot(b.fwd), 0, SOLE.toe));
     }
     want.y = b.groundY;
