@@ -230,7 +230,7 @@ export const PLACES = {
     B.around('horn', 24, 55, { g: 0.32, low: 420 }); B.around('gull', 9, 24, { g: 0.14 }); B.around('groan', 11, 30, { g: 0.2 });
   } },
   house: { echo: { long: 0.35, wet: 0.16, dull: 0.7, gap: 0.008 }, make(B) {
-    B.air('brown', 'low', 190, 0.5, 0.055); B.air('pink', 'low', 420, 0.5, 0.03, () => B.gust());      // the wind stays outside
+    B.air('brown', 'low', 190, 0.5, 0.055); B.air('pink', 'low', 420, 0.5, 0.045, () => B.gust());      // the wind stays outside
     B.spots('fridge', { ref: 1.4 }, (to) => { B.hum('triangle', 100, 300, 0.03, to); B.hum('triangle', 50, 300, 0.03, to); }); when(B, 'pendulum', (m, b) => m.roll * b.roll < 0, 'tick', 1.6, { g: 0.22 });
   } },
   cave: { echo: { long: 2.8, wet: 0.26, dull: 0.55, gap: 0.035 }, make(B) {
