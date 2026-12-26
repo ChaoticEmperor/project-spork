@@ -77,3 +77,15 @@ export function lamp(b, [x, y, z], s = 1, light = '#ffc27a', iron = '#3a3633') {
   for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; b.box(0.007 * s, 0.13 * s, 0.007 * s, iron, { at: [x + 0.064 * s * sin(a), y + 0.036 * s, z + 0.064 * s * cos(a)], stuff: 'metal' }); }
   return b;
 }
+/** a stretch of an old wall, 1 × 1 × 1 (thickness, height, length), laid stone by stone in six uneven courses. Two sides, one stone through the whole wall */
+export function stones(b, d, v) {
+  b.box(0.86, 0.985, 0.995, '#4d463d', { cut: true, stuff: 'concrete', shade: 0.55 }); let y = 0, k = 0; const rows = 6;
+  for (let i = 0; i < rows; i++) { const h = (i === rows - 1 ? 1 - y : (1 / rows) * (0.86 + 0.3 * d(i + 1))), n = 2 + ((i + v) % 2), cuts = [0]; for (let j = 1; j < n; j++) cuts.push((j + 0.3 * (d(i * 9 + j + 20) - 0.5)) / n); cuts.push(1);
+    for (let j = 0; j < n; j++) { const e = d(++k + 100), l = cuts[j + 1] - cuts[j], out = 0.97 + 0.12 * d(k + 200), g = 0.78 + 0.22 * d(k + 300); b.box(out, h - 0.007, l - 0.011, e < 0.7 ? 'tint' : e < 0.86 ? '#857a68' : '#625c54', { at: [0.05 * (d(k + 400) - 0.5), y, (cuts[j] + cuts[j + 1]) / 2 - 0.5], cut: true, stuff: 'rock', hue: [g, g * (0.97 + 0.03 * e), g * (0.92 + 0.08 * e)] }); } y += h; }
+  return b;
+}
+/** a fire about 40 cm high: tongues in one another, white-yellow inside, red outside. Needs real: { soft: 1, clear: 0.1 }, then its outline is soft */
+export function flame(b, d) {
+  const tongue = (r, h, x, z, c, g, k) => lumpy(b, d, [[0, -0.03], [r * 0.7, 0], [r, h * 0.2], [r * 0.82, h * 0.42], [r * 0.45, h * 0.7], [r * 0.16, h * 0.9], [0, h]], c, { at: [x, 0, z], sides: 9, lumps: 0.2, seed: k, bend: [0.05 * (d(k) - 0.5), 0.05 * (d(k + 4) - 0.5)], glow: g, stuff: 'plastic' });
+  tongue(0.075, 0.4, 0, 0, '#ff7a26', 0.9, 1); tongue(0.05, 0.28, 0.05, 0.02, '#ff6a1c', 0.85, 11); tongue(0.045, 0.24, -0.045, -0.02, '#ff6a1c', 0.85, 21); tongue(0.045, 0.23, 0, 0.005, '#ffd27a', 1, 31); return b;
+}
