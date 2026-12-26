@@ -77,8 +77,11 @@ export class Stalk {
   #take(S, early = 0) {
     const { g } = this; this.S = S; this.N = g.legs[1 - S.i]; this.t = -early; this.held = 0; this.off.set(0, 0, 0);
     this.stop = 0;
-    this.now = this.wanted; row(this.now.table, this.v, this.K);
+    this.now = this.wanted; this.#row(this.K);
   }
+
+  // the numbers for his speed. With far to turn the steps are quicker: each foot can only be set down so much further round
+  #row(out) { row(this.now.table, this.v, out); const k = lerp(1, this.now.turnStep, smooth((abs(wrap(this.to - this.b.heading)) - 0.3) / 0.5)); out.step *= k; out.both *= k; return out; }
 
   // ── the timetable ───────────────────────────────────────────────────────────
   // where the pressure should be at time t of this step: from the toes of the foot behind to the heel of the one in front, then slowly on towards its toes
@@ -107,7 +110,7 @@ export class Stalk {
     const { S, N, K, at, fwd, left } = this, C = this.style, w = this.b.balance.omega, W = this.wide = this.stop ? C.rest[1] : C.wide, L = this.long = this.stop || clamp(this.v * K.step, C.least, this.first ? C.start : C.longest);
     if (this.stop) return out.copy(at[S.i]).addScaledVector(fwd, L * 0.5 + 0.05).addScaledVector(left, N.side * W / 2).setY(0);
     // The step after this one has its own length and pace, for he may be speeding up. Planned as if all steps were like this one, his weight came too late for the next
-    const Kn = row(this.now.table, this.v, this.next), D = Kn.both, T = Kn.step, Ln = clamp(this.v * T, C.least, C.longest), E = exp(-w * T), Ed = exp(-w * D), [p, q] = C.press, s = N.side, co = cos(C.toeOut), si = sin(C.toeOut);
+    const Kn = this.#row(this.next), D = Kn.both, T = Kn.step, Ln = clamp(this.v * T, C.least, C.longest), E = exp(-w * T), Ed = exp(-w * D), [p, q] = C.press, s = N.side, co = cos(C.toeOut), si = sin(C.toeOut);
     // from there on all steps are alike: ahead (x) and to the side of the free foot (y), seen from the foot that has landed. A foot turned outward takes the pressure outward with it
     const start = (a, c, d, z) => { const m1 = (c - a) / D / w, m2 = (d - c) / (T - D) / w; return a + m1 - Ed * (c + m1) + Ed * (c + m2) - E * (d + m2) + E * z; };
     const x = start(q * co - Ln, p * co, q * co, Ln) / (1 - E), I = (u) => C.inside - u * si, y = start(W - I(q), I(p), I(q), W) / (1 + E);
