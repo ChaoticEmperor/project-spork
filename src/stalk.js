@@ -27,6 +27,7 @@ export class Stalk {
     this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
+    this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
     this.v = 0; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
   }
 
@@ -52,9 +53,9 @@ export class Stalk {
 
   #begin(S, stood) {
     const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
-    this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd));
+    this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd)); this.S = S;
     for (const L of g.legs) { L.state = 'stance'; this.#mark(L); if (!stood) L.pitch = 0; }
-    this.#take(S);
+    this.#take(S); this.#turn();
   }
   #mark(L) { this.at[L.i].copy(L.ankle); this.way[L.i] = yawOf(L.foot.q); this.at[L.i].y = this.b.groundY + ANKLE_H; if (L.peel > 0.05) this.at[L.i].addScaledVector(v1.set(sin(this.way[L.i]), 0, cos(this.way[L.i])), -TOE * (1 - cos(L.peel)) - ANKLE_H * sin(L.peel)); }
 
@@ -90,12 +91,12 @@ export class Stalk {
   // His fall at the moment the next foot lands. Going on: as in a walk that repeats itself. Stopping: between the two feet
   #ending(out) {
     const { S, N, K, b, at } = this, C = this.style, w = b.balance.omega, T = K.step, D = K.both, L = this.long = this.stop || clamp(this.v * T, C.least, this.first ? C.start : C.longest), W = this.wide = this.stop ? C.rest[1] : C.wide, E = exp(-w * T), Ed = exp(-w * D);
-    if (this.stop) return out.copy(at[S.i]).addScaledVector(b.fwd, L * 0.5 + 0.05).addScaledVector(b.left, N.side * W / 2).setY(0);
+    if (this.stop) return out.copy(at[S.i]).addScaledVector(this.fwd, L * 0.5 + 0.05).addScaledVector(this.left, N.side * W / 2).setY(0);
     // one step of the timetable, seen from the foot that lands: L ahead of and W beside the one before
     const m1 = (C.press[0] - C.press[1] + L) / D / w, m2 = (C.press[1] - C.press[0]) / (T - D) / w, p0 = C.press[1] - L;
     const x = (p0 + m1 - Ed * (C.press[0] + m1) + Ed * (C.press[0] + m2) - E * (C.press[1] + m2) + E * L) / (1 - E);
     const I = C.inside, n = (2 * I - W) / D / w, y0 = W - I, y = (y0 + n - Ed * (I + n) + (Ed - E) * I + E * W) / (1 + E);       // sideways, + = towards the other foot
-    return out.copy(at[S.i]).addScaledVector(b.fwd, L + x).addScaledVector(b.left, N.side * (W - y)).setY(0);
+    return out.copy(at[S.i]).addScaledVector(this.fwd, L + x).addScaledVector(this.left, N.side * (W - y)).setY(0);
   }
 
   // ── once per tick, instead of the walking clock. → true if he stalks ─────────
@@ -104,7 +105,7 @@ export class Stalk {
     if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
     if (!this.fits && !(b.low && b.wish < 0.05 && !(b.alert > 0))) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
-    this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
+    this.#turn(); this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
     if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
@@ -128,6 +129,15 @@ export class Stalk {
     const tau = clamp(this.t / K.step, 0, 0.9999); g.phase = frac((S.i ? 0.5 : 0) + 0.5 * tau); S.phase = 0.5 * tau; N.phase = 0.5 + 0.5 * tau; g.swapIn = K.step - this.t; g.count = 0; g.sum.set(0, 0, 0);
     return true;
   }
+
+  // Next foothold: turned by no more than a leg can follow
+  #turn() {
+    const { b, N } = this, C = this.style; if (N.state !== 'swing' || N.s < 0.5) this.face = b.heading + clamp(wrap(this.to - b.heading), -C.turn, C.turn);
+    this.fwd.set(sin(this.face), 0, cos(this.face)); this.left.set(cos(this.face), 0, -sin(this.face));
+  }
+  get to() { const M = this.b.input.move; return M.lengthSq() > 0.01 ? atan2(M.x, M.z) : this.b.input.heading; }
+  // …and how fast hips and chest may turn meanwhile (rad/s): never far beyond the foot that carries him
+  turns(e) { const C = this.style, twist = wrap(this.b.heading - this.way[this.S.i]) * (e < 0 ? -1 : 1); return clamp((C.twist - twist) * 6, 0, C.turnRate); }
 
   #land(N) {
     v2.set(0, 0, 1).applyQuaternion(N.foot.q); N.hit = -asin(clamp(v2.y, -1, 1)); N.down = 0; N.peel = 0; N.air = 0; N.s = 0; N.state = 'stance'; N.ground = null; N.points = null;
@@ -254,8 +264,8 @@ export class Stalk {
   // The free foot: up, slowly past the other one, and down with hardly any speed. It lands where his fall will need it
   #swing(L) {
     const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = K.step - K.both, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
-    const x = clamp(this.long + m.dot(b.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(b.left) * L.side, C.closest, C.widest);
-    v4.copy(this.at[S.i]).addScaledVector(b.fwd, x).addScaledVector(b.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
+    const x = clamp(this.long + m.dot(this.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(this.left) * L.side, C.closest, C.widest);
+    v4.copy(this.at[S.i]).addScaledVector(this.fwd, x).addScaledVector(this.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
     if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;
     glide(P.p, P.v, P.a, L.target, 0, T, dt, 'x', C.footAcc); glide(P.p, P.v, P.a, L.target, 0, T, dt, 'z', C.footAcc);
@@ -265,7 +275,7 @@ export class Stalk {
     // the knee comes round to the front bit by bit. A bent leg that turns about its own length at once throws hips and chest round the other way
     const turn = smooth(L.s / 0.7), kn = L.kneeOut * (1 - turn); g.aimLeg(L, v3.copy(b.fwd).multiplyScalar(cos(kn)).addScaledVector(b.left, sin(kn)));
     const pitch = L.s < 0.35 ? lerp(L.liftPitch, 0.1, smooth(L.s / 0.35)) : lerp(0.1, C.strike, smooth((L.s - 0.35) / 0.5)), F = b.muscles.targets[L.foot.i], rate = clamp((pitch - L.pitch) / dt, -9, 9); L.pitch = pitch;
-    F.q.setFromAxisAngle(UP, L.liftYaw + wrap(b.heading + b.headingRate * tr + L.side * C.toeOut - L.liftYaw) * smooth(L.s / 0.85)).multiply(q1.setFromAxisAngle(X, pitch)); F.w.copy(b.left).multiplyScalar(rate); F.kp = 900; F.kd = 60;
+    F.q.setFromAxisAngle(UP, L.liftYaw + wrap(this.face + L.side * C.toeOut - L.liftYaw) * smooth(L.s / 0.85)).multiply(q1.setFromAxisAngle(X, pitch)); F.w.copy(b.left).multiplyScalar(rate); F.kp = 900; F.kd = 60;
     b.rig.holdWorld(L.foot, F.q, 0, 0.5);
   }
 }

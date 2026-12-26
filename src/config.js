@@ -507,7 +507,7 @@ export const CROUCH = {
 
 // Sneaking with long slow steps (stalk.js): both feet down while the weight moves over, then one sole carries him while the other foot travels
 export const SNEAK = {
-  on: true, from: 0.85, turnTill: 0.7,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
+  on: true, from: 0.85, turnTill: 1.2,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
   // for each speed: time per step, and how much of it both feet are down (s), foot clearance and hip height (m)
   table: [
     { v: 0.0, step: 1.1, both: 0.40, lift: 0.07, h: 0.60 },
@@ -524,6 +524,7 @@ export const SNEAK = {
   lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
+  turn: 0.45, twist: 0.3, turnRate: 1.2,       // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s)
   lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.45,
   ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
