@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { SKY } from './air.js';
 import { NAMES, number } from './stuff.js';
+import { LAVA, CRYSTAL } from './looks-3.js';
 
 const N = NAMES.length, chunk = THREE.ShaderChunk;
 export const PAINTS = 26;                                     // so many paints fit into the table of the ground: a place may have 14 of its own, 12 are the same everywhere. (It was 40. Many phones hand a shader only 224 numbers of four, and these tables take most of them)
@@ -110,13 +111,14 @@ function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
 const std = (o) => new THREE.MeshStandardMaterial({ fog: false, roughness: 1, ...o });
 
 /** u: all shared uniforms. flags: { CUT, ROOMS, clear } */
-export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
+// soft: smoke, cloud, flame, spray. Seen through more and more towards its outline, torn by noise, so a plain ball has no edge any more
+export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
-      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}];\n${LAND}`],
+      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}];\n${LAND}`],
     ['#include <begin_vertex>', `#include <begin_vertex>
-      float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? made : kind.x) + 0.5); vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
+      float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? mod(made, 100.0) : kind.x) + 0.5); vTorn = made > 99.0 ? 1.0 : 0.0; vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
       vCol *= mix(vec3(1.0), instanceColor.rgb, fx.y);
       #endif
@@ -134,8 +136,8 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       vSoil = vec4(0.0, 0.0, 0.0, 99.0); if (uCorner > 1.0 && max(abs(vW.x), abs(vW.z)) < 14.9) vSoil = vec4(uP[int(texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).r + 0.5)].rgb, vW.y - highAt(vW.xz));`],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}
-      varying vec4 vSoil; varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
-      ${rooms ? ROOM : ''}`],
+      varying vec4 vSoil; varying vec3 vCol; varying float vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
+      ${rooms ? ROOM : ''}${gems ? CRYSTAL : ''}`],
     ['#include <clipping_planes_fragment>', `
       #ifdef CUT
       if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(9.0, uKnee, smoothstep(-1.2, 0.5, near))) discard; }
@@ -143,6 +145,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       ${HOLE}
       vec4 A = uA[vStuff], B = uB[vStuff], C = uC[vStuff]; vec2 at = vUv2 * A.y; vec4 pic = texture(uColour, vec3(at, A.x)), rel = texture(uRelief, vec3(at, A.x)); float stain = noise3(vW.xz * 0.13 + vW.y * 0.17 + vDie);
       vec2 toEdge = vEdge.zw - abs(vEdge.xy); float rim = vEdge.z > 0.0 ? min(toEdge.x, toEdge.y) : 1.0, small = min(vEdge.z, vEdge.w);
+      if (vTorn > 0.5 && rim < 0.13 + 0.12 * noise3(vW.xz * 0.9) + 0.09 * noise3(vW.zx * 3.1) - 0.1 * pic.a) discard;      // a trodden path has no straight edge (real.js, made)
       vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain);
       float rub = B.w * smoothstep(0.014 * (0.7 + 1.3 * stain + rel.b), 0.0, rim) * step(0.02, small); paint = mix(paint, paint * 1.35 + 0.03, 0.55 * rub);                                    // edges are rubbed lighter
       float dirt = B.w * smoothstep(0.42 + 0.4 * stain, 0.0, vBase) * (1.0 - 0.4 * rel.b); paint = mix(paint, paint * vec3(0.52, 0.47, 0.4), 0.75 * dirt);                                      // the foot of things is dirty
@@ -150,7 +153,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       float lid = 0.0; vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); if (vLid >= 0) { // moss or snow on what looks upward, thicker in the hollows
         vec4 L = uA[vLid]; vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); vec2 q = vW.xz * L.y; vec4 a = textureGrad(uColour, vec3(q, L.x), dx * L.y, dy * L.y), r = textureGrad(uRelief, vec3(q, L.x), dx * L.y, dy * L.y);
         lid = smoothstep(-0.1, 0.12, (up.y - 0.62) * 1.3 + 0.5 * stain + 0.45 * (a.a - 0.5) - 0.3 * (rel.b - 0.5) + LIDS[vLid].a); paint = mix(paint, LIDS[vLid].rgb * mix(vec3(1.0), a.rgb * uC[vLid].rgb, uC[vLid].w), lid); rel = mix(rel, r, lid); }
-      diffuseColor.rgb = paint; float glowing = vGlow * uGlow;`],
+      diffuseColor.rgb = paint; float glowing = vGlow * uGlow;
+      ${soft ? `{ float e = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec2 q = (vW.xz + (vW.y + uTime * ${flow.toFixed(2)}) * ${flow ? 'vec2(0.25, 0.35)' : 'vec2(0.7, 1.1)'}) * ${(soft === 1 ? 0.35 : soft).toFixed(3)}; float wisp = noise3(q) + 0.55 * noise3(q.yx * 2.9 + 0.3);
+        diffuseColor.a *= smoothstep(0.2, 1.05, e + ${flow || soft >= 0.5 ? '0.5' : '0.75'} * wisp) * clamp((length(vViewPosition) - 0.9) / 2.4, 0.0, 1.0); diffuseColor.rgb = vCol; rel = vec4(0.5, 0.5, 0.5, 1.0); }` : ''}`],
     ['#include <color_fragment>', ''],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5);'],
     ['#include <metalnessmap_fragment>', 'float metalnessFactor = B.z * (1.0 - dirt);'],
@@ -164,11 +169,12 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
     ['#include <normal_fragment_maps>', `float seen = vShade * rel.a * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);`],
     ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
+      ${gems ? `if (vStuff == ${number('crystal')}) { totalEmissiveRadiance = crystal(at, A.x, TB, normal, vCol, vGlow * uGlow * uLamp); diffuseColor.rgb = vCol * 0.12; }` : ''}
       #ifdef CUT
       if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
-  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}) });
+  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}) });
 }
 
 // A room behind a window: the ray goes on behind the glass until it meets a wall, the floor or the ceiling of a box ("interior mapping", van Dongen 2008). No picture, no geometry
@@ -203,7 +209,7 @@ export function leaf(u) {
   ], [
     ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol; varying float vShade; varying vec3 vUv3; uniform sampler2DArray uLeaves; uniform float uWet;`],
     ['#include <clipping_planes_fragment>', `${HOLE}
-      vec4 pic = texture(uLeaves, vUv3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - mix(0.5, 0.36, small)) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
+      vec4 pic = texture(uLeaves, vUv3, -1.3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - (vUv3.z < 0.5 ? 0.5 : mix(0.5, 0.4, small))) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
       float close = length(vW - cameraPosition); if (close < 1.9) { diffuseColor.a *= clamp((close - 1.2) / 0.7 * 1.3 - 0.15 + 0.3 * (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5), 0.0, 1.0); if (diffuseColor.a < 0.1) discard; }      // a branch right in front of the eye dissolves, or it would fill the picture
       float stain = noise3(vW.xz * 0.09 + vW.y * 0.05); diffuseColor.rgb = vCol * pic.rgb * 2.0 * (1.0 + 0.3 * stain);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.3, uWet);'],
@@ -252,14 +258,20 @@ export function land(u) {
           o.c *= mix(vec3(0.6, 0.53, 0.52), vec3(1.32, 1.36, 1.36), smoothstep(-0.55, 0.55, s)); o.n.y += (s - t) * 1.6 * layered; o.deep *= 0.72 + 0.28 * smoothstep(-0.4, 0.1, s); }
         return o;
       }
+      // how much of the paints a and b lies round a spot, from nine corners with soft weights: a border drawn from four corners goes in steps, like stairs
+      vec2 shares(vec2 xz, float a, float b) {
+        bool in30 = max(abs(xz.x), abs(xz.y)) < 15.0; vec2 p = in30 ? (xz + 15.0) / uCell : (xz + 75.0) / 150.0 * 95.0, s = vec2(0.0); ivec2 c = ivec2(floor(p + 0.5)), top = ivec2(in30 ? int(uCorner) - 1 : 95); vec2 f = p - vec2(c); vec3 wx = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)), wy = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
+        for (int i = 0; i < 9; i++) { ivec2 o = ivec2(i % 3, i / 3), q = clamp(c + o - 1, ivec2(0), top); float n = in30 ? texelFetch(uLand, q, 0).r : texelFetch(uFar, q, 0).r, k = wx[o.x] * wy[o.y]; s += k * vec2(abs(n - a) < 0.5, abs(n - b) < 0.5); }
+        return s;
+      }
       float high(int p) { return uQ[p].w > 5.0 ? uQ[p].w - 10.0 : uQ[p].w; }
       vec3 rings(vec2 p, float t) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p) - 0.5; float k = fract(sin(dot(vec2(c), vec2(12.9, 78.2))) * 437.5), s = fract(t + k), r = length(f + 0.3 * vec2(k - 0.5, fract(k * 7.0) - 0.5)); float w = sin((r - s * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(r - s * 0.42)) * (1.0 - s); return vec3(normalize(f + 1e-4) * w, 0.0); }`],
     ['#include <clipping_planes_fragment>', `
-      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec3 dX = dFdx(vW), dY = dFdy(vW); vec4 id, w = landAt(vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz), id);
+      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec3 dX = dFdx(vW), dY = dFdy(vW); vec2 there = vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz); vec4 id, w = landAt(there, id);
       // which paint has the largest share here, and which comes second?
       vec4 sum = w + vec4(id.y == id.x ? w.y : 0.0, id.x == id.y ? w.x : 0.0, id.x == id.z ? w.x : 0.0, id.x == id.w ? w.x : 0.0) + vec4(id.z == id.x ? w.z : 0.0, id.z == id.y ? w.z : 0.0, id.y == id.z ? w.y : 0.0, id.y == id.w ? w.y : 0.0) + vec4(id.w == id.x ? w.w : 0.0, id.w == id.y ? w.w : 0.0, id.w == id.z ? w.w : 0.0, id.z == id.w ? w.z : 0.0);
       float m = max(max(sum.x, sum.y), max(sum.z, sum.w)), one = sum.x == m ? id.x : sum.y == m ? id.y : sum.z == m ? id.z : id.w; vec4 rest = sum * vec4(notEqual(id, vec4(one))); float m2 = max(max(rest.x, rest.y), max(rest.z, rest.w)), two = m2 <= 0.0 ? one : rest.x == m2 ? id.x : rest.y == m2 ? id.y : rest.z == m2 ? id.z : id.w;
-      int p1 = int(one + 0.5), p2 = int(two + 0.5); vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
+      int p1 = int(one + 0.5), p2 = int(two + 0.5); if (m2 > 0.0) { vec2 round9 = shares(there, one, two); m = round9.x; m2 = round9.y; } vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
       // a wall of earth or rock: its picture is laid on from the side, or it would be drawn out into long streaks
       vec3 side = abs(up); int from = max(side.x, side.z) > side.y * (1.0 + 0.35 * n2) ? (side.x > side.z * (1.0 + 0.4 * nz) ? 1 : 2) : 0; vec2 spot = from == 1 ? vW.zy : from == 2 ? vW.xy : vW.xz, dx = from == 1 ? dX.zy : from == 2 ? dX.xy : dX.xz, dy = from == 1 ? dY.zy : from == 2 ? dY.xy : dY.xz; layered = from == 0 ? 0.0 : 1.0; layerLod = log2(max(1.0, max(abs(dX.y), abs(dY.y)) * 115.0));
       Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.09, t = smoothstep(-soft, soft, (m2 + 0.55 * q.h + high(p2)) - (m + 0.55 * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
@@ -303,6 +315,17 @@ export function water(u, w, own) {
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()],
     ['#include <opaque_fragment>', `float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0); diffuseColor.a = clamp(max(max(murk, foam), fres), 0.0, 1.0) * smoothstep(0.0, 0.012, depth); outgoingLight = (totalDiffuse + totalSpecular) / max(diffuseColor.a, 0.05); outgoingLight = min(outgoingLight, vec3(30.0));
       diffuseColor.a = mix(diffuseColor.a, 1.0, smoothstep(30.0, 90.0, far)); ${END.replace('#include <opaque_fragment>', '')} diffuseColor.a *= see;\n#include <opaque_fragment>`],
+  ]);
+}
+
+/** the glowing river (LAVA in looks-3.js) */
+export function lava(u, own) {
+  return patch(std({}), 'lava', { ...u, ...own }, [['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;']], [
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}\n uniform vec2 uFlow; uniform float uHeat;`], ['#include <clipping_planes_fragment>', `${LAVA}\n diffuseColor.rgb = crust;`],
+    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = 0.55;'],
+    ['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec2 tilt = (rl.xy * 2.0 - 1.0) * 0.9; vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz);'],
+    ['#include <normal_fragment_maps>', 'float seen = corners(vW, vec3(0.0, 1.0, 0.0));'], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += fire * uHeat * uGlow;'],
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END],
   ]);
 }
 
