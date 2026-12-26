@@ -1,0 +1,79 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// looks-3.js — what the cave, the dungeon, the islands, the moon and the volcano need for the new look and nobody else has:
+//   MATERIALS   more material pictures (stuff.js adds them to its stack)        LAVA   the glowing river (shade.js builds the material from it)
+//   the rest    shapes that several of these places use, for `real.make`. b = Shape, d = the dice of the variant (shape.js)
+// Only plain data and functions here, no Three.js, so that every file may import it.
+// ─────────────────────────────────────────────────────────────────────────────
+import { lerp, sin, cos, PI, TAU, max, min, hypot, clamp } from './kit.js';
+
+// name: [metres until it repeats, strength of the relief, [roughness from, to], options as in STUFF, depth of the relief in metres, how it is drawn (GLSL: uv 0..1 → c colour factor, h height)]
+export const MATERIALS = {
+  // limestone that water has run over for ages: folds and runs downwards, small "popcorn", ochre streaks
+  flowstone: [2.1, 1, [0.28, 0.75], { wear: 0.15 }, 0.075, `
+    float w = fbm(uv, ivec2(3), 4, 1); vec2 q = uv + vec2(0.06 * w, 0.0); float run = fbm(q, ivec2(9, 2), 5, 3), fold = 1.0 - 2.2 * abs(fbm(q, ivec2(6, 2), 3, 9)), big = fbm(uv, ivec2(4), 4, 14); vec4 k = cells(uv * 26.0 + 1.2 * w, ivec2(26), 5, 1.0); float pop = max(0.0, 0.55 - k.x) * smoothstep(0.02, 0.3, fbm(uv, ivec2(4), 3, 21));
+    h = 0.4 + 0.22 * run + 0.12 * max(fold, 0.0) + 0.2 * big + 0.34 * pop + 0.03 * bumps(uv * 90.0, ivec2(90), 8); c = mix(vec3(0.66, 0.63, 0.6), vec3(1.22, 1.18, 1.1), clamp(h * 1.5 - 0.2, 0.0, 1.0)) * (1.0 + 0.2 * big);
+    c = mix(c, vec3(1.12, 0.78, 0.48) * (0.7 + 0.5 * h), 0.55 * smoothstep(0.08, 0.34, fbm(q, ivec2(11, 1), 4, 31))); c = mix(c, vec3(0.42, 0.42, 0.43), 0.5 * smoothstep(0.18, 0.4, fbm(q, ivec2(7, 1), 4, 41)));`],
+  // moon dust: craters of a hand's width and less, clods, fine powder. Never any wind or water, so nothing runs in a direction
+  regolith: [2.7, 1, [0.85, 1], { wear: 0.3 }, 0.06, `
+    float a = fbm(uv, ivec2(4), 5, 3), f = fbm(uv, ivec2(18), 4, 11); h = 0.5 + 0.2 * a + 0.09 * f; float dust = 0.0;
+    for (int i = 0; i < 3; i++) { int n = i == 0 ? 4 : i == 1 ? 9 : 21; vec4 k = cells(uv * float(n), ivec2(n), 30 + 7 * i, 0.9); if (k.z < 0.45) continue; float r = 0.13 + 0.24 * fract(k.z * 37.0), q = k.x / r, m = (i == 0 ? 0.2 : i == 1 ? 0.13 : 0.07) * r / 0.3 * (0.6 + 0.6 * fract(k.z * 91.0)); h += m * ((q < 1.0 ? q * q - 1.0 : 0.0) + 0.42 * exp(-14.0 * (q - 1.05) * (q - 1.05))); dust += 0.1 * exp(-8.0 * (q - 1.05) * (q - 1.05)) - 0.08 * smoothstep(1.0, 0.0, q); }
+    vec4 b = cells(uv * 64.0, ivec2(64), 9, 1.0), s = cells(uv * 17.0, ivec2(17), 17, 1.0); h += 0.05 * max(0.0, 0.5 - b.x) * step(0.4, b.z); c = vec3(1.0) * (0.96 + 0.16 * a + 0.16 * f + dust) * (0.94 + 0.12 * rnd(ivec2(uv * 1024.0), 3));
+    if (s.z > 0.8) { float r = 0.05 + 0.13 * fract(s.z * 53.0), y = 1.0 - s.x / (r * (1.0 + 0.16 * sin(s.w * 3.0 + s.z * 60.0))); if (y > 0.0) { h += 0.16 * sqrt(y); c *= mix(1.0, 0.86 + 0.4 * fract(s.z * 77.0), smoothstep(0.0, 0.2, y)); } }`],
+  // cooled lava, broken into sharp cinders full of small holes, rusty where it was hottest
+  clinker: [2.3, 1, [0.5, 0.95], { wear: 0.15 }, 0.1, `
+    vec2 q = uv + 0.05 * vec2(fbm(uv, ivec2(5), 4, 1), fbm(uv, ivec2(5), 4, 6)); float a = fbm(uv, ivec2(3), 5, 3), pit = fbm(uv, ivec2(44), 3, 9); h = 0.38 + 0.25 * a; float tone = 0.0;
+    for (int i = 0; i < 3; i++) { int n = i == 0 ? 6 : i == 1 ? 13 : 29; vec4 k = cells(q * float(n), ivec2(n), 20 + 9 * i, 1.0); float m = i == 0 ? 0.2 : i == 1 ? 0.14 : 0.07; h += m * ((k.z - 0.5) + 0.8 * k.x * cos(k.w + 40.0 * k.z)) * smoothstep(0.0, 0.1, k.y - k.x) - m * 0.35 * (1.0 - smoothstep(0.0, 0.1, k.y - k.x)); tone += (k.z - 0.5) * (i == 2 ? 0.25 : 0.4); }
+    vec4 o = cells(uv * 75.0, ivec2(75), 44, 1.0); float hole = o.z > 0.55 ? 1.0 - smoothstep(0.1, 0.32, o.x) : 0.0; h += 0.05 * pit - 0.09 * hole; c = vec3(0.95, 0.97, 1.02) * (0.62 + 0.75 * h + 0.5 * tone) * (1.0 - 0.45 * hole) * (1.0 + 0.3 * pit); c = mix(c, vec3(1.7, 1.02, 0.7) * (0.45 + 0.8 * h), 0.6 * smoothstep(0.1, 0.34, fbm(uv, ivec2(4), 5, 33)));`],
+  // what is inside a crystal: milky veils, healed cracks, a cloudy foot. CRYSTAL below looks at it at two depths
+  crystal: [0.7, 0.5, [0.07, 0.3], { wear: 0, vary: 0.25 }, 0.006, `
+    vec2 q = uv + 0.09 * vec2(fbm(uv, ivec2(3), 4, 1), fbm(uv, ivec2(3), 4, 5)); float a = fbm(q, ivec2(3, 2), 6, 9), v = 1.0 - smoothstep(0.0, 0.05, abs(fbm(q, ivec2(4, 2), 4, 19))), s = strokes(uv, ivec2(18, 3), 1, 60, 0.06).x; h = 0.42 + 0.35 * a + 0.3 * v * smoothstep(-0.1, 0.3, a) + 0.1 * s; c = vec3(0.55 + 0.9 * h);`],
+};
+// A crystal is not painted, one looks into it: the ray is bent at the surface, goes on, and meets veils at two depths and the far faces, which throw the light back in bands. One picture is read twice more
+export const CRYSTAL = /* glsl */`
+  vec3 crystal(vec2 at, float layer, mat2x3 TB, vec3 n, vec3 tint, float lit) {
+    vec3 ray = -normalize(vViewPosition), r = refract(ray, n, 0.65), w = (vec4(r, 0.0) * viewMatrix).xyz; vec2 go = vec2(dot(r, TB[0]), dot(r, TB[1])) / max(0.25, -dot(r, n)); float v1 = texture(uColour, vec3(at + go * 0.09, layer)).a, v2 = texture(uColour, vec3(at * 0.8 + 0.37 + go * 0.22, layer)).a;
+    float band = 0.0; for (int i = 0; i < 3; i++) { float a = float(i) * 1.0472 + 0.4, d = abs(dot(w, vec3(sin(a), 0.35, cos(a)))); band += smoothstep(0.55, 0.62, d) * (0.4 + 0.25 * float(i)); }
+    float veil = smoothstep(0.42, 0.8, v1) * 0.6 + smoothstep(0.4, 0.75, v2) * 0.5; vec3 deep = tint * tint * 0.55, pale = mix(tint, vec3(1.0), 0.35); return mix(deep, pale, clamp(0.12 + 0.55 * veil + 0.42 * band, 0.0, 1.0)) * (0.35 + 0.75 * veil + 0.5 * band) * lit;
+  }`;
+
+// ── lava as a surface of its own: plates of dark crust that drift, tear and glow where they part. The colour follows the heat as it does in a forge: dark red, orange, yellow ──
+export const LAVA = /* glsl */`
+  float t = uTime * 0.02; vec2 at = vW.xz + uFlow * uTime, bent = 0.5 * vec2(noise3(vW.xz * 0.05 + t * 0.3), noise3(vW.zx * 0.06 + 0.4 - t * 0.2)); vec4 a = texture(uColour, vec3((at + bent) * 0.27, 24.0)), b = texture(uColour, vec3((at.yx * 0.93 + bent * 1.6) * 0.62 + t, 24.0)), rl = texture(uRelief, vec3((at + bent) * 0.27, 24.0));
+  float depth = max(0.0, vW.y - highAt(vW.xz)), shore = smoothstep(0.02, 0.22, depth), slow = noise3(vW.xz * 0.035 + t * 0.15), crack = pow(1.0 - a.a, 2.2) * 1.5 + 0.35 * pow(1.0 - b.a, 3.0), heat = clamp(crack * (0.75 + 0.5 * slow) + 0.2 * smoothstep(0.1, 0.5, slow + 0.4 * (0.5 - a.a)), 0.0, 1.0); heat *= mix(0.55, 1.0, shore); heat = max(heat, 0.55 * smoothstep(0.03, 0.0, abs(depth - 0.05)) * (0.6 + 0.5 * slow));
+  vec3 fire = mix(mix(vec3(0.12, 0.004, 0.0), vec3(1.0, 0.1, 0.008), smoothstep(0.08, 0.42, heat)), mix(vec3(1.5, 0.36, 0.03), vec3(2.0, 1.05, 0.28), smoothstep(0.7, 1.0, heat)), smoothstep(0.38, 0.75, heat)) * smoothstep(0.03, 0.3, heat);
+  vec3 crust = vec3(0.022, 0.019, 0.02) * (0.6 + 1.2 * a.a);`;
+
+// ── shapes ──────────────────────────────────────────────────────────────────
+/** A turned shape that is not quite round: rows = [[radius, height], …] from below; swell(angle, row, height) → factor on the radius (default: soft lumps). Dripstone, roots of rock, tree-like blobs */
+export function lumpy(b, d, rows, colour, { at = [0, 0, 0], sides = 11, lumps = 0.12, seed = 0, bend = [0, 0], swell = null, ...o } = {}) {
+  const p = [6 * d(seed + 1), 6 * d(seed + 2), 6 * d(seed + 3)], high = rows[rows.length - 1][1] - rows[0][1] || 1, spot = (i, j) => { const [r, y] = rows[i], a = (j % sides) / sides * TAU, t = (y - rows[0][1]) / high, w = r * (swell ? swell(a, i, y) : 1 + lumps * (0.6 * sin(a * 2 + p[0] + y * 2.1) + 0.5 * sin(a * 3 + p[1] - y * 3.7) + 0.35 * sin(a * 5 + p[2] + i))); return [w * sin(a) + bend[0] * t * t, y, w * cos(a) + bend[1] * t * t]; }, P = [];
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < sides; j++) { const A = spot(i, j), B = spot(i, j + 1), D = spot(i + 1, j + 1), E = spot(i + 1, j); if (rows[i][0] > 1e-3) P.push(...A, ...B, ...D); if (rows[i + 1][0] > 1e-3) P.push(...A, ...D, ...E); }
+  return b.tris(P, colour, { angle: 1.1, at, ...o });
+}
+/** dripstone: h > 0 stands on the floor, h < 0 hangs. Swollen rings where the drops ran, a blunt end */
+export function drip(b, d, r, h, colour, o = {}) {
+  const n = o.rings ?? max(4, Math.round(Math.abs(h) / 0.16)), k = o.seed ?? 0, rows = []; for (let i = 0; i <= n; i++) { const t = i / n; rows.push([i === n ? 0 : r * ((1 - t) ** 0.72 * 0.86 + 0.13) * (1 + 0.16 * (d(k + 10 + i) - 0.4)) * (i ? 1 : 1.25), t * Math.abs(h)]); }
+  if (h > 0) return lumpy(b, d, rows, colour, { stuff: 'flowstone', bend: [0.12 * h * (d(k + 5) - 0.5), 0.12 * h * (d(k + 6) - 0.5)], ...o });
+  return lumpy(b, d, rows.map(([q, y]) => [q, y + h]).map(([, y], i, L) => [rows[L.length - 1 - i][0], y]), colour, { stuff: 'flowstone', ...o });
+}
+/** a quartz crystal as it grows: six unequal sides, a point out of three large and three small faces, off the middle. lean as in model.js, foot at `at` */
+export function quartz(b, d, r, h, colour, { at = [0, 0, 0], lean = [0, 0], turn = 0, seed = 0, glow = 0.4, ...o } = {}) {
+  const S = Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU + 0.16 * (d(seed + i) - 0.5); return [a, r * (0.86 + 0.26 * d(seed + 7 + i))]; }), tip = [0.3 * r * (d(seed + 14) - 0.5), h, 0.3 * r * (d(seed + 15) - 0.5)], neck = S.map((_, i) => h - r * (i % 2 ? 1.15 : 1.75) * (0.85 + 0.35 * d(seed + 20 + i))), spot = (i, y, k = 1) => { const [a, q] = S[i % 6]; return [q * k * sin(a), y, q * k * cos(a)]; };
+  const side = [], top = []; for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, A = spot(i, 0, 0.82), B = spot(j, 0, 0.82), D = spot(j, neck[j]), E = spot(i, neck[i]); side.push(...A, ...B, ...D, ...A, ...D, ...E); top.push(...E, ...D, ...tip); }
+  b.tris(side, colour, { at, lean, turn, glow, stuff: 'crystal', angle: 0.05, shade: 0.8, ...o }).tris(top, colour, { at, lean, turn, glow: min(1, glow * 1.25), stuff: 'crystal', angle: 0.05, ...o }); return b;
+}
+/** a rounded, chipped block of stone, w × h × d, its bottom middle at `at` */
+export const block = (b, w, h, d, colour, o = {}) => b.box(w, h, d, colour, { stuff: 'rock', ...o });
+/** a bar of rock through the points [[x, y, z], …], r thick, thicker and thinner by itself, both ends closed. flat: height as a share of its width */
+export function rockbar(b, d, points, r, colour, { sides = 12, flat = 0.75, lumps = 0.2, seed = 0, ends = 1.25, ...o } = {}) {
+  const n = points.length, p = [0, 1, 2, 3, 4].map((i) => 6 * d(seed + i)), ring = points.map((q, i) => { const a = points[max(0, i - 1)], c = points[min(n - 1, i + 1)], l = hypot(c[0] - a[0], c[2] - a[2]) || 1, ux = (c[2] - a[2]) / l, uz = -(c[0] - a[0]) / l, e = Math.abs(i / (n - 1) * 2 - 1), R = r * lerp(1, ends, e ** 3) * (1 + 0.6 * lumps * sin(i * 1.7 + p[0])) * (i === 0 || i === n - 1 ? 0.7 : 1);
+    return Array.from({ length: sides }, (_, j) => { const w = j / sides * TAU, k = R * (1 + lumps * (0.55 * sin(w * 2 + p[1] + i * 0.9) + 0.45 * sin(w * 3 + p[2] - i * 1.3) + 0.3 * sin(w * 5 + p[3] + i * 2.1))); return [q[0] + ux * cos(w) * k, q[1] + sin(w) * k * flat, q[2] + uz * cos(w) * k]; }); }), P = [];
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < sides; j++) { const k = (j + 1) % sides; P.push(...ring[i][j], ...ring[i][k], ...ring[i + 1][k], ...ring[i][j], ...ring[i + 1][k], ...ring[i + 1][j]); } for (const [i, s] of [[0, 1], [n - 1, -1]]) for (let j = 0; j < sides; j++) { const k = (j + 1) % sides; P.push(...points[i], ...ring[i][s > 0 ? k : j], ...ring[i][s > 0 ? j : k]); }
+  return b.tris(P, colour, { angle: 1.1, stuff: 'rock', ...o });
+}
+/** a miner's or a ship's lamp: foot, glass with the light in it, cage, hood, ring. `at`: bottom middle, s: size (1 = 26 cm high) */
+export function lamp(b, [x, y, z], s = 1, light = '#ffc27a', iron = '#3a3633') {
+  b.lathe([[0.075, 0], [0.08, 0.012], [0.08, 0.03], [0.05, 0.04]].map((q) => q.map((v) => v * s)), iron, { at: [x, y, z], sides: 9, stuff: 'metal' }).lathe([[0.045, 0.036], [0.058, 0.07], [0.058, 0.13], [0.045, 0.16]].map((q) => q.map((v) => v * s)), light, { at: [x, y, z], sides: 9, glow: 0.95, stuff: 'plastic' }).lathe([[0.05, 0.158], [0.084, 0.168], [0.05, 0.195], [0.024, 0.215], [0, 0.22]].map((q) => q.map((v) => v * s)), iron, { at: [x, y, z], sides: 9, stuff: 'metal' });
+  for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; b.box(0.007 * s, 0.13 * s, 0.007 * s, iron, { at: [x + 0.064 * s * sin(a), y + 0.036 * s, z + 0.064 * s * cos(a)], stuff: 'metal' }); }
+  return b;
+}
