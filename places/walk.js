@@ -115,7 +115,7 @@ export class Walk {
   #land(L, handle) { if (!this.onland) return; const p = L.foot.p, S = L.sole[0]?.p; this.onland({ side: L.i, x: p.x, y: S?.y ?? p.y - BODY.ANKLE_H, z: p.z, o: this.owner.get(handle) ?? null, down: Math.max(0, L.sink ?? 0), speed: this.hero.balance.vel.length() }); }
 
   // …and when he falls, his whole weight, once
-  #thud() { const { hero } = this, P = hero.pelvis; if (hero.mode !== 'fall') { this.drop = 0; return; } if (this.drop === null) return; this.drop = Math.max(this.drop ?? 0, -P.v.y); if (P.p.y - hero.groundY < 0.32) { this.onland({ body: true, side: 0, x: P.p.x, y: hero.groundY, z: P.p.z, o: null, down: this.drop, speed: 0 }); this.drop = null; } }
+  #thud() { const { hero } = this, P = hero.pelvis; if (hero.mode !== 'fall') { this.fast = 0; return; } if (this.fast === null) return; this.fast = Math.max(this.fast ?? 0, -P.v.y); if (P.p.y - hero.groundY < 0.32) { this.onland({ body: true, side: 0, x: P.p.x, y: hero.groundY, z: P.p.z, o: null, down: this.fast, speed: 0 }); this.fast = null; } }
 
   // ── the three corrections ──────────────────────────────────────────────────
   #feel() {

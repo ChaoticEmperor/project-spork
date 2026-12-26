@@ -11,6 +11,7 @@ const open = require('./open.cjs'), fs = require('fs'), path = require('path');
   for (const id of ids) {
     const errors = g.log.length; await g.tap(`#menu a[href="#${id}"]`); await g.page.waitForFunction((i) => places.place?.world.id === i, id, { timeout: 30000 }); await wait(500); const opened = await js(() => Math.round(places.buildTime)), row = [];
     const cut = await js(() => { const a = document.getElementById('name').getBoundingClientRect(), b = document.getElementById('read').getBoundingClientRect(); return a.right > b.left + 0.5 || document.getElementById('name').scrollWidth > a.width + 1; }); is(!cut, `${id}: the name runs under the counter`);
+    const lamps = await js(() => { const S = places.scene; return !S.real || (S.lamps ?? []).every((l) => Math.abs(l.intensity - l.userData.power * S.real.lamp) < 0.01) && S.real.lamp === (places.place.world.real.air?.lamp ?? 0.25); }); is(lamps, `${id}: its lamps have the strength of the place before`);
     for (const seed of seeds.split(',')) {
       await g.page.fill('#seed', seed); await js(() => document.activeElement.blur()); await wait(300);
       for (const [n, k] of [['0', 0], ['half', 0.5], ['full', 1]]) {

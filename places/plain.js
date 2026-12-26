@@ -24,7 +24,9 @@ export const VERTEX = /* glsl */`uniform vec3 uPaper, uToSun, uAcross, uAway, uS
     return vec4(mix(uPaper, mix(uAcross, k > 0.0 ? uToSun : uAway, k * k), uDay), 1.0 - exp(-far * uDay * (uHaze.y * exp(-max(0.0, cameraPosition.y) * uHaze.z) * min((1.0 - exp(-y)) / y, 40.0) + uHaze.w))); }`;
 export const FRAGMENT = /* glsl */`uniform sampler2D uGrain; varying vec4 vHaze; varying vec2 vGrain;`;
 export const GRAIN = /* glsl */`if (vFar < 14.0) diffuseColor.rgb *= 1.0 + min(2.0 - vFar * 0.142, 1.0) * 0.28 * (texture2D(uGrain, vGrain).r - 0.5);`;      // (it has faded out where the `if` ends. A plain read: to work out here which size of the picture is right took longer than the read itself)
-export const HAZE = /* glsl */`outgoingLight = mix(outgoingLight, vHaze.rgb, vHaze.a);\n#include <opaque_fragment>`;
+// (first line: a wall in the low sun gets more light than the screen can show. Cut off colour by colour a cream wall turned lemon yellow, so all three are lowered together)
+export const HAZE = /* glsl */`outgoingLight /= max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)));
+outgoingLight = mix(outgoingLight, vHaze.rgb, vHaze.a);\n#include <opaque_fragment>`;
 
 export class Plain {
   constructor(scene) {
