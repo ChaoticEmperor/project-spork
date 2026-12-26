@@ -315,7 +315,7 @@ export function land(u) {
     ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * 2.2 * (1.0 - k.h) * (1.0 - k.h) * uGlow : vec3(0.0);'],
     ['#include <lights_fragment_begin>', LIGHTS],
     ['#include <lights_fragment_maps>', occlude(`
-      radiance *= 1.0 + 1.6 * film;      // still water mirrors the sky; the soft light of a grey day alone would leave it a black stain from above
+      radiance *= 1.0 + 1.6 * film * smoothstep(0.6, 0.95, k.wet);      // still water mirrors the sky; the soft light of a grey day alone would leave it a black stain from above
       #ifdef MIRROR
       if (soak > 0.3) { vec2 s = gl_FragCoord.xy / uScreen, j = (vec4(normal, 0.0) * viewMatrix).xz * 0.09; s.x += j.x; float blur = 0.004 + 0.09 * k.rough; vec4 r = vec4(0.0); for (int i = 0; i < 5; i++) r += texture2D(uMirror, s + vec2(0.0, j.y + (float(i) - 1.6) * blur)); r *= 0.2; radiance = mix(radiance, r.rgb, r.a); }      // the lights of the street, drawn out downwards as on a wet road
       #endif`)], ['#include <opaque_fragment>', END],

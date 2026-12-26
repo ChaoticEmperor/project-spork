@@ -38,9 +38,11 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 He copes with: slopes up to 0.30 (rise per metre), long ones up to 0.20; stairs with 0.16 m rise on treads of 0.42 m; ledges of 0.25 m; bumps of 0.18 m; stones at least 1.2 m wide with gaps up to 0.20 m; planks at least 0.8 m wide (0.5 m on difficult ground); doors at least 1 m. Over 0.42 m is a wall to him, and 0.45 to 1.25 m he can vault if the top is flat. Grip 0.4 is ice he can still walk on if it is level.
 
 ## The new look
-A place that has a `real: { … }` block is drawn the new way at the levels **Phone** and **High**. Without it, and at **Simple**, it is drawn as before. The button at the top right goes Auto, High, Phone, Simple. Auto begins at Phone on a touch screen and at High on a computer. If pictures take longer than 26 ms it first draws fewer dots, then goes one level down and remembers that. It never climbs by itself. `?look=phone` in the address fixes a level.
+A place that has a `real: { … }` block is drawn the new way at the levels **Phone** and **High**. Without it, and at **Simple**, it is drawn as before. The button at the top right goes Auto, High, Phone, Simple. Auto begins at Phone on a touch screen and at High on a computer. If pictures take longer than 26 ms it first draws fewer dots, then goes one level down (High, Phone, a lighter Phone with cheaper shadows and less grass, Simple) and remembers that for a day; the next day it tries one level higher. It never climbs while one plays. The corner at the top right shows how long the place took to open, and after 12 seconds the level and how many dots per point are drawn: **these are the numbers to read off on a real phone.** `?look=phone` in the address fixes a level.
 
 Everything in `real` is about what is SEEN. `make` stays as it is: it gives the colliders, the simple look and the numbers for the editor. Never change `make`, `r`, `tints`, `variants`, ids, `height` or `scatter` for the look, or saved edits and routes break.
+
+**While he walks** walls are not cut open. The eye comes inside, as in most games (`inside` in `main.js`, `wallBehind` in `walk.js`): any solid box wider than 1.2 m and higher than 1.1 m counts as a wall for it. A doorway hung with a picture of the outside needs `screen: [wide, high]` on its kind. Smaller things that hide him become see-through, branches lose their leaves one after the other; what reaches only to his knees stays.
 
 ### 1. The place
 ```js
@@ -53,6 +55,8 @@ real: {
 },
 ```
 `air`: brightness follows by itself, level white ground always gets the brightness `light` (1 day, 0.5 dusk, 0.17 the market). Night, caves, space, volcano: `own: 1` takes the four colours of `light.sky` as the sky and nothing else, `sunColour` and `sunlight` give moonlight, `sunlight: 0` none. `glow` is how bright shining things are, `spill` how much light they throw around them, `rooms` the rooms behind windows, `lamp` the strength of `light.lamps`. `fog: [starts, metres one sees, how high it lies]`. `exposure` last, only for taste. `sky: [4 colours, horizon first]` replaces `light.sky` for `own`. `skylight` (1.5) lifts the shade: 2.1 under trees.
+
+`below: 60`: a sea of cloud that many metres below, for places without ground (`islands.js`).
 
 `water`: `murk` per metre until one cannot see the bottom, `dark` per metre until the deep colour is reached, `waves` strength of the small waves, `foam` 1 for the sea, `sky` how much open sky it mirrors: 1 for the sea, about 0.35 for a brook under trees, or it is a white strip from low down. Sand near the water gets wet by itself, the net of light on the bottom comes by itself.
 
@@ -73,6 +77,7 @@ barrel: { …, make: …, real: { stuff: { tint: 'metal', '#b07a52': 'boards' },
 - `stuff`: one name for all of it, or colour → name; `tint` is the part with the thing's own colour, `all` the rest. `tints`: the true colours, in the same order as the old `tints`. A colour chosen by the owner's hand stays.
 - `top`: 'moss' | 'patchy' (moss on about half of it: steps, paving) | 'snow' | 'sand' | 'litter' | 'soil' settles on what looks upward.
 - `mirror: false`: not drawn in the wet street (far houses).
+- `spin: true`: every other one is drawn turned by half, so four variants look like eight (only for shapes that are the same from both sides). `split: true`: each slab becomes one, two or three stones with their own joints. Both change only the picture (`dungeon.js`).
 - The foot of everything takes the colour of the ground it stands on by itself. Materials with `wear: 0` (plastic, cloth, steel) stay clean.
 - `hide: true` leaves out what the new look does better (painted foam, fake reflections). `far: true` + `make(b, d, v, far)`: outside the 30 m the far version is drawn. `shadow`, `dark: false` (throws no darkness on the ground), `spill: false`, `pure: true` (colours as they are).
 - `real.make(b, d, v, far)`: its own seen shape, when the old one does not hold up. Keep the size and place of the solid parts of `make`, use the same dice numbers. Plants: `hue: [r, g, b]` (factors up to 1) and `foot0` (light left at the lower end of a card) keep twigs from looking alike; use many small cards at the tips, not one large one. Extra shapes: `limb`, `lathe`, `slab`, `stone`, `card` (top of `shape.js`); ready plants in `leaves.js`: `spruce`, `broadleaf`, `palmTop`, `rosette`, `tuft`, `bush`.

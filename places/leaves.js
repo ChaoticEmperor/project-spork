@@ -98,8 +98,8 @@ export function broadleaf(b, d, { trunk = 0.2, fork = 1.7, crown, bark = '#75614
   crown.forEach(([x, y, z, r], i) => {
     const k = i * 100, h = [lerp(top[0], x, 0.45) + 0.2 * (d(k + 3) - 0.5), lerp(top[1], y, 0.55) + 0.1, lerp(top[2], z, 0.45) + 0.2 * (d(k + 4) - 0.5)]; b.limb([top, h, [x, y + r * 0.2, z]], trunk * 0.55, 0.025, bark, { stuff: 'bark', sides: far ? 3 : 6 });
     if (!far) for (let j = 0; j < 3; j++) { const a = TAU * d(k + 10 + j), u = r * 0.75; b.limb([h, [lerp(h[0], x + u * sin(a), 0.5), lerp(h[1], y, 0.6), lerp(h[2], z + u * cos(a), 0.5)], [x + u * sin(a), y + 0.4 * r * (d(k + 20 + j) - 0.3), z + u * cos(a)]], trunk * 0.24, 0.012, bark, { stuff: 'bark', sides: 4 }); }
-    const n = Math.round(cards * r * r / 0.8 * (far ? 0.7 : 1)); for (let j = 0; j < n; j++) { // evenly round the ball (sunflower order), some of them further in
-      const e = d(k + 700 + j), u = 1 - 2 * (j + 0.5) / n, a = j * 2.39996 + e, f = sqrt(1 - u * u), R = r * (e < 0.25 ? 0.45 : 0.72) * (1 + 0.12 * sin(a * 3)), X = f * sin(a), Z = f * cos(a), s = size * (0.75 + 0.5 * d(k + 900 + j)) * (far ? 1.25 : 1), P = [x + X * R, y + u * R * 0.86, z + Z * R];
+    const n = Math.round(cards * r * r / 0.8 * (far ? 0.52 : 1)); for (let j = 0; j < n; j++) { // evenly round the ball (sunflower order), some of them further in
+      const e = d(k + 700 + j), u = 1 - 2 * (j + 0.5) / n, a = j * 2.39996 + e, f = sqrt(1 - u * u), R = r * (e < 0.25 ? 0.45 : 0.72) * (1 + 0.12 * sin(a * 3)), X = f * sin(a), Z = f * cos(a), s = size * (0.75 + 0.5 * d(k + 900 + j)) * (far ? 1.42 : 1), P = [x + X * R, y + u * R * 0.86, z + Z * R];
       const tip = Math.acos(clamp(u * 0.8 + 0.25, -1, 1)) + 0.5 * (d(k + 1100 + j) - 0.5), light = clamp(0.38 + 0.4 * (P[1] - low) / (high - low) + 0.32 * (R / r) * (0.4 + 0.6 * max(0, u))); b.card(leaf, s, s, colour, { at: [P[0] - 0.25 * s * X, P[1] - 0.25 * s * u, P[2] - 0.25 * s * Z], turn: a, lean: [tip, 0.7 * (d(k + 1300 + j) - 0.5)], round: mid, sway: 0.4, shade: light, bend: far ? 0 : 0.35 }); }
   });
 }

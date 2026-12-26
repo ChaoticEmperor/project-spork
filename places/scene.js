@@ -188,7 +188,7 @@ export class Scene {
     for (const o of P.things) { if (P.kinds[o.kind].sign) { this.#sign(o); continue; } if (this.real && P.kinds[o.kind].real?.hide) continue; const key = o.kind + ':' + o.v + (this.real && P.kinds[o.kind].real?.far && Math.max(Math.abs(o.x), Math.abs(o.z)) > HALF + 3 ? ':far' : ''); let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(o); }
     for (const [key, b] of this.batches) if (!groups.has(key)) { b.all.forEach((m) => { this.root.remove(m); m.dispose(); }); this.batches.delete(key); }
     for (const [key, list] of groups) {
-      const K = P.kinds[list[0].kind]; let b = this.batches.get(key);
+      const K = P.kinds[list[0].kind], out = this.real && key.endsWith(':far'), rim = (o) => Math.max(Math.abs(o.x), Math.abs(o.z)); let b = this.batches.get(key); if (out) list.sort((p, q) => rim(p) - rim(q));
       if (!b || b.room < list.length) {
         b?.all.forEach((m) => { this.root.remove(m); m.dispose(); });
         const room = Math.ceil(list.length * 1.25) + 3; if (this.real) { const all = this.real.meshes(K, this.shape(list[0].kind)[list[0].v].real, key.endsWith(':far'), room); all.forEach((m) => this.root.add(m)); this.batches.set(key, b = { mesh: all[0], all, room, K }); } else {
@@ -198,6 +198,8 @@ export class Scene {
         this.root.add(mesh); this.batches.set(key, b = { mesh, all: [mesh], room, K }); }
       }
       b.list = list; for (const m of b.all) m.count = list.length;
+      // the big shadow picture covers 48 m: trees further out are left away while it is drawn, their shadow falls outside anyway
+      if (out) { const near = list.filter((o) => rim(o) < 28).length; for (const m of b.all) { m.onBeforeShadow = () => { m.count = near; }; m.onAfterShadow = () => { m.count = b.list.length; }; } }
       list.forEach((o, i) => { b.mesh.setMatrixAt(i, this.matrix(o)); b.mesh.setColorAt(i, this.#tone(o, K)); this.where.set(o.id, [b, i]); }); this.real?.made(b);
       b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true; for (const m of b.all) { m.computeBoundingSphere(); if (K.move) m.frustumCulled = false; } if (K.move) this.movers.push(b);
     }
