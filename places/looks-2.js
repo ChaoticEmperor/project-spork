@@ -26,6 +26,15 @@ export const MORE = {
   oldconcrete: { from: 'asphalt', size: 2.3, bump: 0.7, rough: [0.68, 0.95], vary: 0.6 },                                  // yards and quays: worn until the stones show
   finegravel: { from: 'gravel', size: 0.62, bump: 0.7, rough: [0.7, 0.98], vary: 0.75 },                                     // garden path, railway ballast is 'gravel' itself
   wallpaint: { from: 'plaster', size: 3.4, bump: 0.22, rough: [0.7, 0.92], wear: 0.08, vary: 0.45 },                         // an indoor wall
+  canvas: { from: 'snow', size: 1.7, bump: 0.12, rough: [0.72, 0.95], wear: 0.55, vary: 0.75 },                              // waxed cloth of stalls and parasols: stains, no threads (threads shimmer from afar)
+  // snow in a busy street: trodden into lumps, grey, melting. In its holes the wet road shows
+  slush: { size: 2.2, bump: 1, rough: [0.4, 0.9], wear: 0, deep: 0.09, glsl: `
+    vec2 q = uv + 0.05 * vec2(fbm(uv, ivec2(5), 3, 1), fbm(uv, ivec2(5), 3, 6)); float a = fbm(uv, ivec2(3), 5, 4), b = fbm(q, ivec2(9), 4, 12), g = rnd(ivec2(uv * 384.0), 3); vec4 k2 = cells(q * 24.0 + 1.4 * b, ivec2(24), 15, 1.0); float lump = abs(fbm(q, ivec2(7), 4, 33)), tread = smoothstep(0.05, 0.3, fbm(q, ivec2(6), 4, 51)), hole = smoothstep(0.02, 0.2, a + 0.5 * b - 0.02);
+    h = clamp(0.5 + 0.22 * a + 0.16 * b + 0.5 * lump - 0.14 * tread + 0.16 * (0.5 - k2.x) - 0.5 * hole, 0.0, 1.0); c = mix(vec3(0.62, 0.64, 0.68), vec3(1.12, 1.12, 1.11), smoothstep(0.3, 0.75, h)) * (0.92 + 0.14 * g); c = mix(c, vec3(0.17, 0.16, 0.155) * (0.8 + 0.5 * g), smoothstep(0.35, 0.75, hole)); c *= mix(vec3(1.0), vec3(0.72, 0.7, 0.67), tread);` },
+  // a street that thousands have driven on, after hours of rain: fine grit, patches of tar, a few hair cracks that are only dark, not carved (market.js)
+  wetstreet: { size: 1.9, bump: 0.3, rough: [0.55, 0.88], deep: 0.0022, glsl: `
+    float w = fbm(uv, ivec2(3), 5, 7), m = fbm(uv, ivec2(11), 4, 27), g = rnd(ivec2(uv * 384.0), 5), g2 = bumps(uv * 170.0, ivec2(170), 9); vec4 st = cells(uv * 150.0, ivec2(150), 5, 1.0), k = cells((uv + 0.11 * w + 0.02 * m) * 2.0, ivec2(2), 21, 1.0); float stone = clamp(1.0 - 2.2 * st.x, 0.0, 1.0) * step(0.55, st.z), cr = 1.0 - (1.0 - smoothstep(0.0, 0.006, k.y - k.x)) * smoothstep(0.0, 0.16, w);
+    h = 0.46 + 0.16 * w + 0.07 * m + 0.05 * (g - 0.5) + 0.05 * g2 + 0.09 * stone; c = vec3(1.0) * (0.9 + 0.13 * g + 0.1 * g2) * mix(vec3(1.0), vec3(1.2, 1.18, 1.14) * (0.85 + 0.3 * st.z), stone) * (1.0 + 0.3 * w + 0.16 * m) * mix(0.55, 1.0, cr); c *= mix(1.0, 0.8, smoothstep(0.08, 0.13, fbm(uv, ivec2(2), 4, 61)));` },
 };
 
 // ── small helpers ────────────────────────────────────────────────────────────
