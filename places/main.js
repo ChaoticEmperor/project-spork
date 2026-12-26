@@ -132,7 +132,7 @@ function frame(now) {
   if (slow > 26 && now - eased > 2500 && !document.hidden) { eased = now; slow = 20; tooSlow(now); }      // before drawing: a new size wipes the canvas, and after drawing that would show as one blank picture
   if (app.walking) {
     steer(real); const W = app.walk, n = W.tick(real, scene.t); if (n === -2) { stopWalk(); forget(); return say('His physics broke down. Press Walk for a new one', 5000); } if (n < 0) say('Back to the start'); const h = W.hero;
-    for (const e of h.events) if (e.type === 'land' || e.type === 'step' && e.v > 2.4) view.kick(e.type === 'land' ? h.pelvis.p.clone().setY(h.groundY) : e.p.setY(e.p.y - 0.09), e.type === 'land' ? 7 : 2, 0.05, 0.8); h.events.length = 0;
+    for (const e of h.events) if (e.type === 'land' || e.type === 'step' && e.v > 2.4) view.kick(e.type === 'land' ? h.pelvis.p.clone().setY(h.groundY) : e.p.setY(e.p.y - 0.09), e.type === 'land' ? 7 : 2, 0.05, 0.8); h.events.length = 0; scene.tread(h, real);
     for (const b of W.bodies) if (b.K.loose && !b.body.isSleeping()) scene.follow(b.o, b.body.translation(), b.body.rotation());
     h.skills.vault.look(); view.frame(real, W.bank * 240, h);
   } else { look.frame(real, place); scene.attend(look.at.x, look.at.y, look.at.z); view.renderer.render(view.scene, view.camera); }

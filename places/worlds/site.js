@@ -92,7 +92,7 @@ export default {
       for (const y of [3.3, 3.75]) b.box(0.05, 0.05, 3.2, C.coral, { at: [0.55, y, 0] }); for (const y of [1.0, 1.5]) b.box(0.05, 0.07, 3.2, C.coral, { at: [0.55, y, 0], solid: true }); bar(b, [0.55, 0.5, -1.55], [0.55, 2.7, 1.55], 0.045, STEEL);
       for (const x of [-0.27, 0.27]) b.box(0.5, 0.05, 3.2, x < 0 ? C.wood : C.dune, { at: [x, 2.77, 0], solid: true });
     } },
-    tarp: { r: 0, stage: 'small', shadow: true, tints: [C.teal, C.coral], label: 'sheet in the wind', real: { tints: ['#5d7a70', '#a2623f'], make: (b, d) => { hanging(b, d, 3, 0, 2.3, 2.1, 2.3, 'tint', { sway: 0.5 }); for (const x of [-1, -0.5, 0, 0.5, 1]) b.box(0.012, 0.06, 0.03, '#2b2b2b', { at: [x, 2.27, 0], stuff: 'plastic' }); } }, make: (b) => b.sheet(2.1, 2.3, 'tint', { sway: 1.3 }).box(2.15, 0.04, 0.03, C.cream, { at: [0, 0, 0.02] }) },
+    tarp: { r: 0, stage: 'small', shadow: true, tints: [C.teal, C.coral], label: 'sheet in the wind', real: { tints: ['#5d7a70', '#a2623f'], make: (b, d) => { hanging(b, d, 3, 0, 2.3, 2.1, 2.3, 'tint', { sway: 0.8 }); for (const x of [-1, -0.5, 0, 0.5, 1]) b.box(0.012, 0.06, 0.03, '#2b2b2b', { at: [x, 2.27, 0], stuff: 'plastic' }); } }, make: (b) => b.sheet(2.1, 2.3, 'tint', { sway: 1.3 }).box(2.15, 0.04, 0.03, C.cream, { at: [0, 0, 0.02] }) },
     // ── stuff ──
     digger: { r: 1.9, real: { make: (b, d) => excavator(b, d) }, make(b) {
       for (const x of [-0.8, 0.8]) { b.box(0.5, 0.55, 2.7, C.ink, { at: [x, 0, 0], solid: true, top: [1, 0.85] }); for (let i = 0; i < 4; i++) b.box(0.54, 0.2, 0.3, C.slate, { at: [x, 0.16, -0.9 + i * 0.6] }); } b.box(1.1, 0.3, 1.4, C.slate, { at: [0, 0.35, 0] });

@@ -20,13 +20,15 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `leaves.js` | 12 leaf pictures, and trees, palms, ferns, bushes, tufts built from them |
 | `looks-1.js` | more seen shapes for `real.make`: skins over rings, animals, cactus, roofs, windows, wheels, bamboo, creepers, ice, heaps; `wild` = the common rock, grass and bush as real ones |
 | `shade.js` | the shaders: things, leaves, ground, water, grass |
+| `wind.js` | the one wind of a place: `gust(time, place)` 0 to 1.5, for the picture and for the sound |
+| `trace.js` | footprints, bent plants, rings on water. Only while he walks |
 | `bake.js`, `glow.js` | the dark of corners, once per place · bloom, only at High |
 | `walk.js` | physics and the crash dummy, only while he walks |
 | `look.js` | camera by finger, and the finger rules an editor needs |
 | `editor.js` | the editor: brushes, single things, undo, saving. Owns no data, everything goes through `place.js` |
 | `main.js`, `index.html`, `list.js` | page and menu |
 | `publish.mjs` | copies what the page needs into a folder for any web server: `node places/publish.mjs <folder>` |
-| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
+| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `trace.cjs` footprints, wind and what they leave behind, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
 
 ## The rules for a place file
 1. No `Math.random()`, and no counter shared between things. `p.dice('name', id)` gives numbers that belong to one thing. Ids must stay the same when a slider moves, or the hand edits of the owner lose their things.
@@ -95,6 +97,16 @@ Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boa
 - `water: { …, real: { lava: 1.7, flow: [x, z], throws: 0.35 } }`: the sheet is lava, and it lights the land.
 - Cliffs get their picture from the side by themselves. Leaves are read one step finer than usual, so twigs stay twigs from afar and do not melt into lobes. Trees outside the 30 m (`far`) let their branches hang, or one sees only trunks. A thin `mat` (under 3 cm) of soil, sand, gravel, leaves, moss, snow, straw or grass has a torn edge by itself.
 - Unlit sky colours are lifted to the brightness of a day sky before `light` counts. For a black sky with a little light in the shade make only the fourth colour (the zenith) grey, as on the moon.
+
+### 6. Wind and traces
+- **Wind** (`wind.js`): `gust(scene.t, place)` says how hard it blows, 0 to 1.5; with `x, z` at a spot. The shaders use the same formula, so a sound that follows it fits what one sees. A gust runs over the place down the wind and carries short waves over wheat, rice and grass. How windy each place is stands in `STRONG` there (moon 0, cave 0.1, islands 1.15). `real: { wind: { strong, from, fast } }` in a place overrules it. A sway that is worked out by `move` gets the wind as its fourth argument: `move: (t, o, m, w) => …`.
+- Whatever has `sway` leans the way the wind blows. Trees bend with trunk and crown: any shape of nothing but bark (or fruit) and leaves, taller than 2 m. Their colliders stay where they are; at 2 m height a gust moves a trunk about 3 cm.
+- Cloth: `swing: (x, y) => 0..1` beside `sway` says how free each corner is (0 = tied). `hanging` in `looks-2.js` does it by itself.
+- **Footprints** (`trace.js`): soil 50 s, mud 45 s, sand 130 s, snow 260 s, moon dust 20 minutes, chosen by the material of the paint. Nothing on stone, wood, ice, gravel and grass, but wet soles for up to 24 s after he stood in water. A dot of the picture stores where under the sole it lies, not how deep it is, so the outline is sharp although a dot is 12 cm wide. A new print replaces whole dots of an older one under it.
+- **Plants** give way round him, swing back and stay flat for about 18 s where he trod. The picture is flat: a plant on a roof over his head would bend too, so only what is within 1.7 m of his feet does.
+- **Rings** on water sheets and on ground that is wet enough to hold puddles, five at a time.
+- Simple has the same wind, and plants are pushed away from the one point where he stands. No prints, no picture.
+- Cost: no extra pass, no extra draw call, no triangle. Memory while he walks 0.5 MB at Phone, 2 MB at High (and as much on the processor), 64 KB for the plants. Reads: ground 1 more, things 1 more only while a wet sole is about, plants and blades of grass 1 more per corner. The processor needs about 0.1 to 0.2 ms per picture here. Shadows of swaying things stand still.
 
 ### What it costs
 `check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 120 MB, at High about 190 MB (worked out, not measured) and more with the size of the screen. After ten places in a row, and after the same ten again, nothing stays behind: 5 shapes, 15 pictures, 12 MB of script memory. With everything rich, him walking and the big shadow redrawn in the same picture, the heaviest places (site, canyon, forest) reach 200,000 to 211,000 triangles; standing, forest reaches 270,000. **None of this has been measured on a phone.**

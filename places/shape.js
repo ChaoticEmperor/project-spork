@@ -47,7 +47,7 @@ export class Shape {
     for (let i = 0, j = 0; i < P.length; i += 3, j += 4) {
       v.set(P[i], P[i + 1] + lift, P[i + 2]); const h = v.y; v.applyMatrix4(m); n.set(N[i], N[i + 1], N[i + 2]).applyQuaternion(q); S.p.push(v.x, v.y, v.z);
       if (o.round) { n.multiplyScalar(0.35); const x = v.x - o.round[0], y = v.y - o.round[1], z = v.z - o.round[2], l = hypot(x, y, z) || 1; n.x += x / l; n.y += y / l + 0.25; n.z += z / l; n.normalize(); }
-      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, foot < 1 ? shade * (foot + (1 - foot) * T[j + 1]) : shade); S.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3], lid);
+      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, foot < 1 ? shade * (foot + (1 - foot) * T[j + 1]) : shade); S.f.push(glow, tint ? 1 : 0, sway && o.swing ? sway * clamp(o.swing(P[i], h, P[i + 2])) : sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : o.swing ? -0.25 : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3], lid);
     }
     return this;
   }

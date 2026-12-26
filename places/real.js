@@ -15,9 +15,10 @@ import { tone, madeOf } from './shape.js';
 import { Corners } from './bake.js';
 import { Glow } from './glow.js';
 import * as shade from './shade.js';
+import { Trace } from './trace.js';
 
-// side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 }, lean: { side: 384, dots: 1, shadow: 1024, grass: [52, 4, 0], glow: false, mirror: 0.2, lean: true } };      // lean: the last step before Simple, only Auto goes there
+// side: dots of a material picture · prints: dots along one edge of the picture of his footprints (trace.js) · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
+export const LEVELS = { high: { side: 512, prints: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, prints: 256, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 }, lean: { side: 384, prints: 256, dots: 1, shadow: 1024, grass: [52, 4, 0], glow: false, mirror: 0.2, lean: true } };      // lean: the last step before Simple, only Auto goes there
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple', lean: 'Phone, lighter' };
 const LAYER = Object.values(STUFF).map((s) => s.layer), EARTHY = new Set(['soil', 'sand', 'gravel', 'litter', 'moss', 'snow', 'straw', 'grass'].map(number)), FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
@@ -48,6 +49,7 @@ export class Real {
       ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uTable: { value: new THREE.DataTexture(new Float32Array(shade.TABLE * 5 * 4), shade.TABLE, 5, THREE.RGBAFormat, THREE.FloatType) }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
       uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uG: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector3()) }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
     };
+    this.trace = new Trace(this.u);
     // his own light: the same sun once more with nothing but its shadow
     const him = this.him = new THREE.DirectionalLight('#ffffff', 0), k = him.shadow; him.castShadow = true; k.mapSize.setScalar(512); k.bias = -0.0008; k.normalBias = 0.012; k.radius = 2; Object.assign(k.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 16 }); him.visible = false; S.add(him, him.target);
     const turn = (light, who) => { const s = light.shadow, old = s.updateMatrices; s.updateMatrices = function (l) { if (scene.real) scene.real.cast(who); old.call(s, l); }; }; turn(scene.sun, 'place'); turn(him, 'him');
@@ -73,10 +75,12 @@ export class Real {
   }
   setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
   stop() {
-    this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
+    this.trace.stop(); this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
     const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;
   }
   resize(sh, n) { if (sh.mapSize.x === n) return; sh.mapSize.setScalar(n); sh.map?.dispose(); sh.map = null; }
+  /** what he leaves behind and what gives way to him, once per picture (trace.js) */
+  tread(hero, dt) { this.trace.frame(hero, this.place, dt, this.level.prints); }
   /** the recipe has changed: the sea may lie at another height, the paints stay */
   fresh() { this.u.uSea.value = -99; this.lit = false; }
 
@@ -117,10 +121,15 @@ export class Real {
 
   // ── the things ──
   meshes(K, made, far, room) {
-    const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
+    const g = this.#bends(far ? made.far : made), cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
     if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), all = new Set(kind.filter((x, i) => i % 3 !== 1)), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, flow = K.real?.flow ?? 0; this.wants(all); const spin = !!K.real?.spin, split = !!K.real?.split, key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${flow} ${gems} ${spin} ${split}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, flow, gems, spin, split }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !clear; if (clear) M.renderOrder = K.real?.soft ? 4 : 2; const leafy = M.geometry === g.leaves; if (!clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !clear && K.stage !== 'paths' && K.stage !== 'small' && K.real?.mirror !== false) M.layers.enable(MIRROR); }); return out;
+  }
+  // a tree bends as a whole: nothing but bark (and fruit) with leaves on it, taller than 2 m. Marked in fx.w, which only walls use otherwise
+  #bends(g) {
+    if (!g.body || !g.leaves || g.bends !== undefined) return g; const L = g.leaves.attributes.position.array, k = g.body.attributes.kind.array, bark = ['bark', 'palmtrunk', 'skin'].map(number); let top = 0; for (let i = 1; i < L.length; i += 3) top = max(top, L[i]);
+    g.bends = top > 2 && !k.some((x, i) => i % 3 === 0 && !bark.includes(x)); if (g.bends) for (const G of [g.body, g.leaves]) { const f = G.attributes.fx.array; for (let i = 3; i < f.length; i += 4) f[i] = -1; } return g;
   }
   /** a box is wood here and stone there: so each stretched thing carries its own material */
   made(b) {
@@ -146,7 +155,7 @@ export class Real {
     for (const b of this.host.batches?.values() ?? []) for (const M of b.all) M.castShadow = who === 'him' ? false : M.userData.cast ?? M.castShadow; if (this.host.land) this.host.land.castShadow = who !== 'him' && !!this.place?.world.ground?.shadow;
     for (const p of this.view.people) { p.casts ??= [...p.limbs.values(), ...p.smooth].flatMap((g) => { const L = []; g.traverse((o) => { if (o.isMesh && o.castShadow) L.push(o); }); return L; }); for (const o of p.casts) o.castShadow = who !== 'place'; }
   }
-  wide() { this.host.dirty = true; }
+  wide(on) { if (on) this.trace.stop(); this.host.dirty = true; }
 
   // ── every picture ──
   before(camera) {

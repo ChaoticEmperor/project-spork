@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { SKY } from './air.js';
 import { NAMES, number } from './stuff.js';
 import { LAVA, CRYSTAL } from './looks-3.js';
+import { GUST } from './wind.js';
+import { BRUSH, WADE, PRINTS } from './trace.js';
 
 const N = NAMES.length, chunk = THREE.ShaderChunk;
 export const cost = { lean: false };                           // the cheaper Phone (LEVELS.lean in real.js): 4 reads instead of 9 for the soft shadow of the place
@@ -48,12 +50,26 @@ const from = chunk.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), 
 if (from < 0 || to < 0) throw new Error('Three.js has changed: shade.js cannot find the loop over the sun');
 const LIGHTS = chunk.lights_fragment_begin.slice(0, from) + SUN + chunk.lights_fragment_begin.slice(to);
 
+// What moves by itself (wind.js) and what gives way to him (trace.js). fx.z = how freely a corner swings, fx.w below 0 = a tree that bends as a whole, trunk and crown alike (real.js, #bends).
+// Everything leans the way the wind blows, whichever way the thing itself is turned: so a gust can be seen running over a field
 const WIND = /* glsl */`
   #ifdef USE_INSTANCING
-  if (sway > 0.0) { float a = uTime * 1.6 + instanceMatrix[3].x * 0.5 + instanceMatrix[3].z * 0.3; float gust = 0.6 + 0.5 * sin(uTime * 0.37 + instanceMatrix[3].x * 0.11 + instanceMatrix[3].z * 0.07); transformed.x += sway * gust * 0.09 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)); transformed.z += sway * gust * 0.05 * cos(a * 1.3);
-    #ifdef LEAF
-    transformed += normal * sway * gust * 0.025 * sin(uTime * 5.0 + position.x * 9.0 + position.z * 7.0 + instanceMatrix[3].x);
+  if (sway > 0.0 || fx.w < -0.5) {
+    vec3 foot = instanceMatrix[3].xyz, here = mat3(instanceMatrix) * transformed, scale2 = max(vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)), 1e-6);
+    float gust = gustAt(foot.xz), a = uTime * 1.6 + foot.x * 0.5 + foot.z * 0.3, front = gustFront(foot.xz), high = max(0.0, here.y);
+    #ifndef LEAF
+    if (vStuff == CLOTH && fx.w != 0.0) { // cloth is tied along one edge and bellies away from the wind, with folds running through it
+      float across = dot(uWind.xy, instanceMatrix[2].xz) / sqrt(scale2.z); transformed.z += sway * (gust * (0.24 * across + 0.05 * sin(a)) + (0.02 + 0.075 * gust) * sin(position.x * 5.0 + position.y * 2.5 - uTime * (4.0 + 1.5 * uWind.z) + foot.x + foot.z));
+    } else
     #endif
+    {
+      vec2 push = uWind.xy * (sway * gust * (0.11 + 0.12 * front) + (fx.w < -0.5 ? 0.04 * high * high / (high + 6.0) * gust * (0.75 + 0.35 * sin(a * 0.8)) : 0.0)) + sway * gust * vec2(0.065 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)), 0.04 * cos(a * 1.3)); float down = 0.0;
+      if (sway > 0.0 && uTrack.z > 0.5) { vec3 b = brushed(foot.xz + 0.5 * here.xz); float reach = min(0.5, 0.85 * abs(here.y)) * min(1.0, sway * 2.2) * smoothstep(1.7, 1.0, abs(foot.y + here.y - uFocus.y)); push += b.xy * reach; down = reach * (0.5 * dot(b.xy, b.xy) + 0.7 * b.z); }
+      transformed += vec3(push.x, -down, push.y) * mat3(instanceMatrix) / scale2;
+      #ifdef LEAF
+      transformed += normal * (0.01 + 0.02 * sway) * gust * sin(uTime * 5.0 + position.x * 9.0 + position.z * 7.0 + foot.x); vCol *= 1.0 + 0.55 * min(sway, 0.7) * min(gust, 1.0) * front;      // bent leaves show their pale side
+      #endif
+    }
   }
   vec4 spot = modelMatrix * instanceMatrix * vec4(transformed, 1.0); vBase = spot.y - instanceMatrix[3].y;
   #else
@@ -123,7 +139,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
-      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}];\n${LAND}`],
+      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}]; uniform vec3 uFocus; const int CLOTH = ${number('cloth')};\n${LAND}${GUST}${BRUSH}`],
     ['#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       #if defined(SPIN) && defined(USE_INSTANCING)
       float half1 = fract(sin(dot(instanceMatrix[3].xz, vec2(39.35, 11.14))) * 317.7) < 0.5 ? -1.0 : 1.0; objectNormal.xz *= half1;      // every other one stands the other way round: four pieces of wall look like eight
@@ -151,6 +167,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
   ], [
     ['#include <common>', `#include <common>\n${SHARED}
       varying vec4 vSoil; varying vec3 vCol; varying float vGlow, vCut, vShade, vTorn; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
+      #ifdef HOLE
+      uniform vec4 uTrack; ${PRINTS}
+      #endif
       ${rooms ? ROOM : ''}${gems ? CRYSTAL : ''}`],
     ['#include <clipping_planes_fragment>', `
       #ifdef CUT
@@ -175,11 +194,15 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       float lid = 0.0; vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); if (vLid >= 0) { // moss or snow on what looks upward, thicker in the hollows
         vec4 L = uA[vLid]; vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); vec2 q = vW.xz * L.y; vec4 a = textureGrad(uColour, vec3(q, L.x), dx * L.y, dy * L.y), r = textureGrad(uRelief, vec3(q, L.x), dx * L.y, dy * L.y);
         lid = smoothstep(-0.1, 0.12, (up.y - 0.62) * 1.3 + 0.5 * stain + 0.45 * (a.a - 0.5) - 0.3 * (rel.b - 0.5) + LIDS[vLid].a); paint = mix(paint, LIDS[vLid].rgb * mix(vec3(1.0), a.rgb * uC[vLid].rgb, uC[vLid].w), lid); rel = mix(rel, r, lid); }
+      float soaked = 0.0;
+      #ifdef HOLE
+      if (uTrack.z > 1.5) { soaked = printAt(vW.xz, length(vec4(dx, dy)) * 0.7, false).in1 * smoothstep(0.8, 0.95, (vec4(normalize(vNormal), 0.0) * viewMatrix).y); paint *= 1.0 - 0.5 * soaked; }      // he comes out of the water and leaves wet soles on stone and wood (trace.js)
+      #endif
       diffuseColor.rgb = paint; float glowing = vGlow * uGlow;
       ${soft ? `{ float e = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec2 q = (vW.xz + (vW.y + uTime * ${flow.toFixed(2)}) * ${flow ? 'vec2(0.25, 0.35)' : 'vec2(0.7, 1.1)'}) * ${(soft === 1 ? 0.35 : soft).toFixed(3)}; float wisp = noise3(q) + 0.55 * noise3(q.yx * 2.9 + 0.3);
         diffuseColor.a *= smoothstep(0.2, 1.05, e + ${flow || soft >= 0.5 ? '0.5' : '0.75'} * wisp) * clamp((length(vViewPosition) - 0.9) / 2.4, 0.0, 1.0); diffuseColor.rgb = vCol; rel = vec4(0.5, 0.5, 0.5, 1.0); }` : ''}`],
     ['#include <color_fragment>', ''],
-    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5);'],
+    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5); roughnessFactor = mix(roughnessFactor, 0.25, 0.7 * soaked);'],
     ['#include <metalnessmap_fragment>', 'float metalnessFactor = B.z * (1.0 - dirt);'],
     ['#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal); float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
       #ifdef DOUBLE_SIDED
@@ -223,7 +246,7 @@ export function sieve(m, on) { m.alphaToCoverage = !!on; m.blending = on ? THREE
 
 export function leaf(u) {
   return patch(sieve(std({ side: THREE.DoubleSide }), true), 'leaf', u, [
-    ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;'],
+    ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec3 uFocus; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;' + GUST + BRUSH],
     ['#include <begin_vertex>', `#include <begin_vertex>
       float sway = fx.z; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vUv3 = vec3(tex.xy, kind.x);
       #ifdef USE_INSTANCING_COLOR
@@ -270,7 +293,7 @@ export function land(u) {
   return patch(std({}), 'land', u, [
     ['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;'],
   ], [
-    ['#include <common>', `#include <common>\n${SHARED}${LAND}
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}${WADE}${PRINTS}
       uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
       #ifdef MIRROR
       uniform sampler2D uMirror; uniform vec2 uScreen;
@@ -306,6 +329,9 @@ export function land(u) {
       // wet: near the water, in the rain, in puddles. Water darkens what drinks it, fills the low spots and makes them a mirror
       float over = vW.y - uSea, soak = max(k.wet, smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42, soak * step(0.3, k.rough)); k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
       if (uRain > 0.0 && film > 0.05) { float t = uTime * 1.3; k.n += film * uRain * 0.35 * (rings(vW.xz * 4.0, t).xy + rings(vW.zx * 5.3 + 0.5, t * 1.17 + 0.4).yx); }
+      if (uTrack.z > 0.5 && from == 0) { // he walks (trace.js)
+        if (film > 0.05) { vec3 r = wade(vW.xz); k.n += film * 0.5 * r.xy; k.c += film * 0.05 * max(0.0, r.z); }
+        Print q = printAt(vW.xz, length(vec4(dX.xz, dY.xz)) * 0.7, true); if (q.in1 + q.wall + q.lip > 0.004) { vec4 D = DENT[q.kind]; float dry = 1.0 - film; k.n += dry * (D.x * (0.45 * q.lip - q.wall) * q.out1 + 0.35 * D.x * q.ribs * q.along); k.c *= mix(vec3(1.0), q.kind == 3 ? vec3(0.74, 0.82, 0.9) : vec3(1.0 - D.y), dry * q.in1) * (1.0 + 0.12 * dry * q.lip); k.deep *= 1.0 - dry * (0.3 * q.wall + 0.2 * q.in1) * step(0.5, D.x); k.rough = mix(k.rough, 0.22, D.w * q.in1 * dry); } }
       if (over < 0.0) { float t = uTime * 0.035; vec2 q = vW.xz * 0.42; float ca = min(texture(uColour, vec3(q + t, 17.0)).r, texture(uColour, vec3(q * 1.31 - t * 1.2 + 0.3, 17.0)).r) * 2.5; k.c *= 1.0 + (ca * 1.5 - 0.5) * smoothstep(0.0, -0.12, over) * smoothstep(-2.5, -0.4, over) * uSunE.g * 0.35; }      // the net of light on the bottom
       if (uMarks > 0.5 && max(abs(vW.x), abs(vW.z)) < 15.0) { float lock = texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).b; if (fract((vW.x + vW.z) * 1.4) < 0.5) k.c = mix(k.c, vec3(0.9, 0.45, 0.03), lock); }
       diffuseColor.rgb = k.c;`],
@@ -329,14 +355,14 @@ export function water(u, w, own) {
     ['#include <begin_vertex>', `#include <begin_vertex>
       vec2 wp = (modelMatrix * vec4(position, 1.0)).xz; transformed.y += uWave * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9)); vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;`],
   ], [
-    ['#include <common>', `#include <common>\n${SHARED}${LAND}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow; uniform float uOpen;
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}${WADE}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow; uniform float uOpen;
       vec3 ripple(vec2 p) { vec4 a = texture(uRelief, vec3(p, 17.0)); return vec3(a.xy * 2.0 - 1.0, a.b); }`],
     ['#include <clipping_planes_fragment>', `
       float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05, wn = noise3(vW.xz * 0.011 + t * 0.02); vec2 bent = 9.0 * vec2(wn, noise3(vW.zx * 0.017 + 0.3));      // the picture is pushed about, or its repeat shows as stripes far out
-      vec3 r1 = ripple((vW.xz + bent * 0.3) * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple((vW.xz * mat2(0.83, 0.56, -0.56, 0.83) + bent) * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * wn) * smoothstep(0.0, 0.12, depth + 0.03);
+      vec3 wave = wade(vW.xz), r1 = ripple((vW.xz + bent * 0.3) * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple((vW.xz * mat2(0.83, 0.56, -0.56, 0.83) + bent) * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * wn) * smoothstep(0.0, 0.12, depth + 0.03) + 0.6 * wave.xy;
       vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * uWater.z)); float murk = 1.0 - exp(-depth * uWater.y);
       // foam: where it runs out on the shore, a line that comes and goes, torn by noise
-      float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam, 0.0, 1.0);
+      float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam + 0.2 * wave.z * step(0.0, wave.z), 0.0, 1.0);
       diffuseColor.rgb = mix(body * murk, vec3(0.82), foam); float seeThrough = (1.0 - murk);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.07 + 0.0035 * min(far, 60.0), 0.9, foam);'],
     ['#include <normal_fragment_begin>', 'vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz); float faceDirection = 1.0;'],
@@ -367,7 +393,7 @@ export function person(mat, u) {
 /** short grass round the middle of attention. side: tufts along one edge of the patch, blades per tuft, fine: 1 or 3 triangles per blade */
 export function grass(u, own) {
   const m = patch(std({ side: THREE.DoubleSide }), 'grass', { ...u, ...own }, [
-    ['#include <common>', `#include <common>\nuniform float uTime, uStep, uTall, uGrow; uniform int uSide; uniform vec2 uMid; uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform vec3 uG[${PAINTS}]; uniform sampler2D uCorners; varying vec3 vW, vCol; varying float vBase;\n${LAND}
+    ['#include <common>', `#include <common>\nuniform float uTime, uStep, uTall, uGrow; uniform int uSide; uniform vec2 uMid; uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform vec3 uG[${PAINTS}]; uniform sampler2D uCorners; varying vec3 vW, vCol; varying float vBase;\n${LAND}${GUST}${BRUSH}
       float r1(vec2 p, float s) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973) + s * 0.317); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`],
     ['#include <begin_vertex>', `
       vec2 cell = floor(uMid / uStep) + vec2(float(gl_InstanceID % uSide), float(gl_InstanceID / uSide)) - 0.5 * float(uSide); float blade = floor(position.z + 0.5); vec2 at = (cell + vec2(r1(cell, 1.0), r1(cell, 2.0))) * uStep, k = vec2(r1(cell, 3.0 + blade), r1(cell, 23.0 + blade)); vec3 transformed = vec3(0.0); vW = vec3(0.0); vBase = 0.0; vCol = vec3(0.0);
@@ -376,9 +402,9 @@ export function grass(u, own) {
         int id = int(texelFetch(uLand, ivec2(clamp((at + 15.0) / uCell + 0.5 + 1.5 * (vec2(r1(cell, 83.0 + blade), r1(cell, 103.0 + blade)) - 0.5), vec2(0.0), vec2(uCorner - 1.0))), 0).r + 0.5);      // (asked a little beside the blade: so grass gets thinner towards a path and does not stop at a line)
          float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
         float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.012) tall *= 0.0;
-        float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
-        if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
-        vCol = uG[id] * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);
+        float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float gust = 0.0, front = 0.0; vec2 blown = vec2(0.0); float trod = 0.0; if (tall > 0.0) { gust = gustAt(at); front = gustFront(at); vec3 b = brushed(at); blown = uWind.xy * gust * (0.34 + 0.34 * front) + b.xy * 1.1; trod = b.z; tall *= 1.0 - min(0.8, 0.3 * dot(b.xy, b.xy) + 0.7 * b.z); } float lean = (0.25 + 0.55 * k.y) * t * t + 0.1 * t * gust * sin(uTime * 2.3 + at.x * 1.3 + at.y * 0.9 + k.x * 6.0);
+        if (tall > 0.0) { vec2 tip = d * lean + blown * t * t; transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + tip.x * tall, y - 0.01 + t * tall / sqrt(1.0 + 0.5 * dot(blown, blown)), at.y - d.x * w * (1.0 - t * 0.85) + tip.y * tall); } vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
+        vCol = uG[id] * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t) * (1.0 + 0.42 * t * min(gust, 1.0) * front) * (1.0 - 0.4 * trod);
       }`],
     ['#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0.0, 1.0, 0.0);'],
   ], [

@@ -15,6 +15,7 @@ import { SIZE, HALF, clamp, ease, lerp, hash, hypot, step } from './kit.js';
 import { makeKind } from './model.js';
 import { Real, LEVELS } from './real.js';
 import { makeReal } from './shape.js';
+import { wind, gust, GUST } from './wind.js';
 
 export const STAGES = [['ground', 'The ground', 1.1], ['paths', 'Water and paths', 1.3], ['big', 'Big things', 2.2], ['small', 'Small things', 1.9], ['light', 'Light', 1.6]];
 export const GROWTH = STAGES.reduce((a, s) => a + s[2], 0);
@@ -29,7 +30,7 @@ export class Scene {
     this.hemi = S.children.find((o) => o.isHemisphereLight); this.sun = view.sun; this.sky = view.sky;
     view.movers = [];                                         // (the game fills this with the yard's own moving things)
     this.root = new THREE.Group(); S.add(this.root);
-    this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uPush: { value: new THREE.Vector4(0, 0, 0, 0) } };
     // the shared materials. Lambert is the cheap one: a phone has to fill its whole screen with it
     this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 }, 'CUT');      // (offset: where a wall and the side of a floor share one plane, the wall is always seen)
     this.dirt = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -48,7 +49,7 @@ export class Scene {
     if (flag) mat.defines = { [flag]: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.u);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fx; uniform float uTime; varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fx; uniform float uTime; uniform vec4 uPush; ' + GUST + ' varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
         .replace('#include <color_vertex>', `vColor = vec4(color, 1.0); vGlow = fx.x; vCut = fx.w;
           #ifdef USE_INSTANCING_COLOR
           vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, fx.y);
@@ -58,7 +59,11 @@ export class Scene {
           if (fx.w > 1.5) transformed.y += 0.04 / length(instanceMatrix[1].xyz);     // (see model.js)
           #endif
           #ifdef USE_INSTANCING
-          if (fx.z > 0.0) { float a = uTime * 1.6 + instanceMatrix[3].x * 0.5 + instanceMatrix[3].z * 0.3; transformed.x += fx.z * 0.10 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)); transformed.z += fx.z * 0.05 * cos(a * 1.3); }
+          if (fx.z > 0.0) { // the wind (wind.js), and a push away from the one point where he stands
+            vec3 foot = instanceMatrix[3].xyz, here = mat3(instanceMatrix) * transformed, k2 = max(vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)), 1e-6);
+            float a = uTime * 1.6 + foot.x * 0.5 + foot.z * 0.3, blow = gustAt(foot.xz); vec2 push = uWind.xy * fx.z * blow * (0.09 + 0.07 * gustFront(foot.xz)) + fx.z * blow * vec2(0.07 * (sin(a) + 0.4 * sin(a * 2.7 + position.y)), 0.04 * cos(a * 1.3));
+            vec2 d = foot.xz + here.xz * 0.5 - uPush.xz; float l = length(d) + 0.001, near = uPush.w * smoothstep(0.62, 0.12, l) * smoothstep(1.7, 1.0, abs(foot.y + here.y - uPush.y)), reach = min(0.45, 0.85 * abs(here.y)) * min(1.0, fx.z * 2.2) * near;
+            transformed += vec3(push.x + d.x / l * reach, -0.4 * reach, push.y + d.y / l * reach) * mat3(instanceMatrix) / k2; }
           vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
           #else
           vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -87,7 +92,7 @@ export class Scene {
   show(place) {
     this.close(); this.place = place; const level = place.world.real && LEVELS[this.level]; if (level) { this.engine ??= new Real(this); this.real = this.engine; this.real.start(place, level); } else this.engine?.stop();
     this.batches = new Map(); this.shapes = new Map(); this.signs = []; this.extra = []; this.t = 0;
-    place.onchange = (change) => this.update(change);
+    place.onchange = (change) => this.update(change); const w = wind(place); this.u.uWind.value.set(w.x, w.z, w.strong, w.fast);
     if (place.world.ground) this.#ground();
     this.#sheets(); this.#fill(); this.#light(1);
     this.dirty = true;
@@ -222,10 +227,12 @@ export class Scene {
     }
   }
   #tone(o, K) { if (this.real) return this.real.tone(o, K, c); return c.set(o.colour ?? '#ffffff').multiplyScalar(o.hand || !K.tints || K.unit ? 1 : 0.92 + 0.16 * o.dice); }
+  /** he walks: footprints and bent grass (trace.js), or at Simple only one point that pushes plants away */
+  tread(hero, dt) { const p = hero.pelvis.p; if (this.real) this.real.tread(hero, dt); else if (Number.isFinite(p.x + p.z)) this.u.uPush.value.set(p.x, hero.groundY, p.z, 1); }
   /** a loose or driven thing: put its picture where physics says it is */
   follow(o, t, r) { const w = this.where.get(o.id); if (!w) return; const s = o.s ?? [1, 1, 1], k = o.size; w[0].mesh.setMatrixAt(w[1], m.compose(v.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), s3.set(s[0] * k, s[1] * k, s[2] * k))); w[0].mesh.instanceMatrix.needsUpdate = true; for (const m of w[0].all) m.frustumCulled = false; if (this.real) this.dirty = true; }
   /** where a thing with `move` is at time t → matrix */
-  moved(o, K, t, out = m) { Object.assign(move, { x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 }); K.move(t, o, move); const k = o.size * move.size, s = o.s ?? [1, 1, 1], [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x + move.x, o.top + move.y, o.z + move.z), q.setFromEuler(e.set(a + move.tip, o.turn + move.turn, b + move.roll, 'YXZ')), s3.set(s[0] * k, s[1] * k, s[2] * k)); }
+  moved(o, K, t, out = m) { Object.assign(move, { x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 }); K.move(t, o, move, gust(t, this.place, o.x, o.z)); const k = o.size * move.size, s = o.s ?? [1, 1, 1], [a, b] = o.lean ?? [0, 0]; return out.compose(v.set(o.x + move.x, o.top + move.y, o.z + move.z), q.setFromEuler(e.set(a + move.tip, o.turn + move.turn, b + move.roll, 'YXZ')), s3.set(s[0] * k, s[1] * k, s[2] * k)); }
 
   // ── light ──────────────────────────────────────────────────────────────────
   // k: 0 = plain drawing-board light … 1 = the place's own
@@ -270,7 +277,7 @@ export class Scene {
   // shadows: the whole place once and then only when something changes, or a small sharp patch that follows him
   wide(on) {
     // in the doll's house walls are cut at knee height. While he walks they stay whole (the eye comes inside, main.js), and smaller things that hide him open up
-    this.walking = !on; this.u.uKnee.value = on ? 0.9 : 99; for (const M of [this.solid, this.cutaway]) { M.defines = { ...(M === this.cutaway ? { CUT: 1 } : {}), ...(on ? {} : { HOLE: 1 }) }; M.needsUpdate = true; }
+    this.walking = !on; this.u.uPush.value.w = 0; this.u.uKnee.value = on ? 0.9 : 99; for (const M of [this.solid, this.cutaway]) { M.defines = { ...(M === this.cutaway ? { CUT: 1 } : {}), ...(on ? {} : { HOLE: 1 }) }; M.needsUpdate = true; }
     if (this.real) return this.real.wide(on); const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03;  this.dirty = true; }
   before(camera) {
     if (this.real) return this.real.before(camera);
