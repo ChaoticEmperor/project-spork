@@ -107,6 +107,7 @@ export class Stalk {
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing') {
+      rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       if (this.t >= K.both) {
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
         if (this.stop) { rate = 0; if (b.balance.margin > 0.03 && vel.length() < C.still) { this.#rest(); return true; } if (b.balance.margin < -0.03) return this.#leave('stop'); }
@@ -220,7 +221,8 @@ export class Stalk {
     for (const c of L.sole) {
       c.load = max(0.001, load * (c.sz < 0 ? 1 - off : L.hit < 0 ? max(0.02, smooth(L.down)) : 1));
       c.mu = this.N.state === 'swing' ? C.grip : 0.8;                 // one sole can hardly be kept from spinning on the spot. Asked for more than it can give, it turns under him
-      if (L.peel && c.sz > 0) c.p.set(c.sx * SOLE.half, -ANKLE_H, lerp(SOLE.toe, 0.19, off)).applyQuaternion(L.foot.q).add(L.ankle);
+      if (L.peel < 1e-3) { const w = this.way[L.i], z = c.sz < 0 ? -SOLE.heel : SOLE.toe, x = c.sx * C.half; c.p.set(L.ankle.x + sin(w) * z + cos(w) * x, L.ankle.y - ANKLE_H, L.ankle.z + cos(w) * z - sin(w) * x); }
+      if (L.peel && c.sz > 0) c.p.set(c.sx * C.half, -ANKLE_H, lerp(SOLE.toe, 0.19, off)).applyQuaternion(L.foot.q).add(L.ankle);
       muscles.contacts.push(c);
     }
     v1.set(sin(b.heading), 0, cos(b.heading)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
@@ -245,7 +247,7 @@ export class Stalk {
     if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;
     glide(P.p, P.v, P.a, L.target, 0, T, dt, 'x', C.footAcc); glide(P.p, P.v, P.a, L.target, 0, T, dt, 'z', C.footAcc);
-    if (rise > 0.03) { v4.y = max(L.target.y, L.lift.y) + K.lift; glide(P.p, P.v, P.a, v4, 0, rise, dt, 'y', C.footAcc); }
+    if (rise > 0.03) { v4.y = max(L.target.y + K.lift, L.lift.y + 0.01); glide(P.p, P.v, P.a, v4, 0, rise, dt, 'y', C.footAcc); }
     else if (L.s < 0.92) { v4.y = L.target.y + 0.004; glide(P.p, P.v, P.a, v4, -C.land, max((0.94 - L.s) * Tsw, 0.04), dt, 'y', C.footAcc); }
     else { P.v.y = -C.land; P.p.y += P.v.y * dt; P.a.y = 0; }
     // the knee comes round to the front bit by bit. A bent leg that turns about its own length at once throws hips and chest round the other way

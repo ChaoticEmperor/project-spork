@@ -515,8 +515,8 @@ export const SNEAK = {
     { v: 0.95, step: 0.62, both: 0.20, lift: 0.08, h: 0.66 },
   ],
   trust: 0.08,                                 // a foot that has just landed may carry him fully after this time (s)
-  press: [0.0, 0.12], inside: 0.015,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
-  heel: -0.045, toe: 0.14, side: 0.028,        // …and never further than this (m)
+  press: [0.0, 0.12], inside: 0.02,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
+  heel: -0.045, toe: 0.14, side: 0.035, half: 0.038,        // …and never further than this (m)
   pull: 4,                                     // how quickly a fall that is off comes back (1/s)
   wide: 0.18, closest: 0.11, widest: 0.42, least: 0.08, longest: 0.72, rest: 0.42,     // feet this far apart; the closest and widest a foothold may be; shortest and longest step; how far ahead the last foot lands when he stops (m)
   ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
@@ -530,6 +530,7 @@ export const SNEAK = {
   passes: 16,                                  // extra solver passes, as in CROUCH: with none the one sole that carries him creeps round by 30° in half a second, although it never slides
   hold: 40,                                    // how firmly the ankle keeps a flat sole level (N·m/rad). As firmly as in a walk (300) it moves the pressure by up to 2 cm all by itself, and that is all the room there is
   grip: 0.5,                                   // on one foot he counts on no more grip than this
+  follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 export const QUIET = { ...SNEAK, on: false };
