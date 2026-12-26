@@ -124,8 +124,8 @@ export class Stalk {
   clock() {
     const { b, g } = this;
     if (!this.on) {
-      // Just handed over: he plans no faster than he really goes. Told to go ahead while he was sinking back, the quick steps carried the rear foot past him to the front, and he fell backwards over it, faster and faster
-      if (this.shaky > 0) { this.shaky -= dt; b.speed = min(b.speed, max(0, b.balance.vel.dot(b.fwd)) + this.now.shaky[1]); }
+      // Just handed over: he plans no faster than he really goes. Told to go ahead while he was sinking back, the quick steps carried the rear foot past him to the front, and he fell backwards over it, faster and faster. (Not over broken ground: there he needs the push)
+      if (this.shaky > 0 && !(b.rough > 0)) { this.shaky -= dt; b.speed = min(b.speed, max(0, b.balance.vel.dot(b.fwd)) + this.now.shaky[1]); }
       this.rests = false; this.#wants(); if (!this.on) return false;
     }
     if (!this.may) return this.#leave('fits');
@@ -218,7 +218,7 @@ export class Stalk {
   #wants() {
     const { b, g } = this, C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
     // Both feet on the floor again, his fall between them, and slow? Then there is nothing to wait for. Left to the quick steps, the rear foot went although his weight was not over the front one yet, and he fell back
-    if (C.again[0] < 1 && this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && b.balance.vel.dot(b.fwd) > -C.again[3] && this.#feet) {
+    if (this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && b.balance.vel.dot(b.fwd) > -C.again[3] && this.#feet) {
       const [A, B] = g.legs, F = v1.copy(A.ankle).sub(B.ankle).dot(b.fwd) > 0 ? A : B, l = v1.copy(b.balance.icp).sub(F.ankle).dot(b.left) * F.side;
       if (l < C.again[2]) { this.#begin(F, true); return; }
     }
