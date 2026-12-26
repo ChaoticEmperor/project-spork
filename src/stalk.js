@@ -147,7 +147,7 @@ export class Stalk {
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1)) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1) || !halts && this.held > C.outFor && l < -C.outBy && S.touch) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
