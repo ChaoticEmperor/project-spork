@@ -15,13 +15,13 @@ const NIGHT = ['#1a2536', '#101a2a', '#0a1220', '#070d18'];                    /
 export function atHour(world, light, hour) {
   const air = world.real?.air ?? {}; if (!hour || !hasHours(world)) return { light, air };
   const [az] = air.sun ?? light.sun?.slice(2) ?? [235, 40], rain = !!world.real.rain, day = { ...air, own: 0, sky: undefined, sunColour: undefined, sunlight: 1, skylight: max(1.4, air.own ? 1.5 : air.skylight ?? 1.5), light: 1, exposure: air.exposure, clouds: air.own ? 0.5 : air.clouds, grey: rain ? 0.75 : air.grey ?? 0, haze: air.own ? 2 : air.haze ?? 1.3 }, F = air.fog ?? [8, 140, 14]; let o;
-  if (hour === 'morning') o = { ...day, sun: [az - 118, 15], haze: day.haze + 0.7, light: 0.82, grey: day.grey * 0.8, fog: [F[0] * 0.7, F[1] * 0.72, F[2] * 0.8] };      // the sun on the other side, mist in the low places
+  if (hour === 'morning') o = { ...day, sun: [az - 118, 19], haze: day.haze + 0.7, light: 0.82, grey: day.grey * 0.8, fog: [F[0] * 0.7, F[1] * 0.72, F[2] * 0.8] };      // the sun on the other side, mist in the low places
   else if (hour === 'noon') o = { ...day, sun: [az + (az > 180 ? -30 : 30), 64], haze: max(0.5, day.haze * 0.7), light: 1.04, grey: day.grey * 0.7, fog: [F[0] * 1.3, F[1] * 1.35, F[2]] };
-  else if (hour === 'evening') o = { ...day, sun: [az + 22, 9], haze: day.haze + 0.5, light: 0.62, grey: day.grey * 0.7, clouds: max(0.45, day.clouds ?? 0), sunlight: 1.2, fog: [F[0], F[1] * 0.85, F[2]] };
-  else o = { ...day, own: 1, sky: NIGHT, sun: [az - 24, 44], sunColour: '#9db8e8', light: 0.17, sunlight: 0.62, skylight: 1.15, grey: 0, clouds: 0, haze: 1.3, fog: [F[0], F[1] * 0.9, F[2]] };
+  else if (hour === 'evening') o = { ...day, sun: [az + 22, 11], haze: day.haze + 0.5, light: 0.62, grey: day.grey * 0.7, clouds: max(0.45, day.clouds ?? 0), sunlight: 1.2, fog: [F[0], F[1] * 0.85, F[2]] };
+  else o = { ...day, own: 1, sky: NIGHT, sun: [az - 24, 44], sunColour: '#9db8e8', light: 0.36, sunlight: 0.7, skylight: 1.9, grey: 0, clouds: 0, haze: 1.3, fog: [F[0], F[1] * 0.9, F[2]] };
   // lamps: hardly anything at noon, everything at night. What a dark place had already stays
-  const k = hour === 'night' ? 1 : hour === 'evening' ? 0.75 : 0.35; o.glow = max(air.glow ?? 1.2, hour === 'night' ? 1.5 : 0) * (hour === 'noon' ? 0.85 : 1); o.rooms = (air.rooms ?? 1) * clamp(k + 0.1, 0, 1); o.lamp = (air.lamp ?? 0.25) * k;
+  const k = hour === 'night' ? 1 : hour === 'evening' ? 0.75 : 0.35; o.glow = max(air.glow ?? 1.2, hour === 'night' ? 2.2 : 0) * (hour === 'noon' ? 0.85 : 1); o.rooms = hour === 'night' ? max(2.2, air.rooms ?? 1) : (air.rooms ?? 1) * clamp(k + 0.1, 0, 1); o.lamp = (air.lamp ?? 0.25) * k;
   return { light: { ...light, stars: hour === 'night' && !rain ? max(1, light.stars ?? 0) : 0 }, air: o };
 }
 /** how bright all of it is, compared with the design: the simple look has its own brightness and only needs to know by how much */
-export const howBright = (air, design) => min(1.2, ((air.light ?? 1) / (design?.light ?? 1)) ** 0.7);
+export const howBright = (air, design) => min(1.7, ((air.light ?? 1) / (design?.light ?? 1)) ** 0.7);

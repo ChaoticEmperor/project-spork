@@ -51,8 +51,8 @@ const DOME = /* glsl */`precision highp sampler2DArray;
     }
     if (uDisc > 0.0) c += uSunLight * (uBake > 0.5 ? 0.0 : 30.0 * smoothstep(0.99985, 0.99992, s) + 0.25 * pow(s, 900.0));
     if (d.y < 0.0 && uBelow > 0.0 && uBake < 0.5) { // a sea of cloud far below, for places without ground: heaps in the sun, blue hollows between them
-      vec2 p = (cameraPosition.xz + d.xz / (0.05 - d.y) * uBelow) * 0.0028 + uTime * 0.0004, q = normalize(uSunDir.xz + 1e-5) * 0.022; float k = puff(p) + 0.35 * puff(p * 3.1 + 0.4), up = k - puff(p + q) - 0.35 * puff(p * 3.1 + 0.4 + q * 2.0), top = smoothstep(-0.55, 0.5, k);
-      vec3 heap = mix(uZenith * vec3(0.6, 0.64, 0.7) + 0.05, uSunLight * 0.2 + uZenith * 0.5, clamp(top * 0.75 + 0.55 * up, 0.0, 1.0)); c = mix(c, heap, smoothstep(0.0, 0.32, -d.y)); }
+      vec2 p = (cameraPosition.xz + d.xz / (0.05 - d.y) * uBelow) * 0.0028 + uTime * 0.0004, q = normalize(uSunDir.xz + 1e-5) * 0.022; float k = puff(p) + 0.35 * puff(p * 3.1 + 0.4), up = k - puff(p + q) - 0.35 * puff(p * 3.1 + 0.4 + q * 2.0), top = smoothstep(-0.2, 0.62, k);
+      vec3 heap = mix(uZenith * vec3(0.42, 0.68, 1.0), uSunLight * 0.21 + uZenith * 0.5, clamp(top * 0.85 + 0.5 * up * top, 0.0, 1.0)); c = mix(c, heap, smoothstep(0.0, 0.2, -d.y)); }
     if (d.y < 0.0) c = mix(c, uGround, smoothstep(0.0, -0.12, d.y) * uBake);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>

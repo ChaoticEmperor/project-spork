@@ -65,7 +65,7 @@ export class Real {
     this.u.uLeaves.value = leaves(); if (!this.corners) { this.corners = new Corners(R, this.u); this.u.uCorners.value = this.corners.picture; }
     if (!this.on) {
       this.on = true; const H = this.host; H.hemi.visible = false; H.sky.visible = false; this.him.visible = true; H.scene.add(this.air.dome); R.toneMapping = THREE.ACESFilmicToneMapping; this.dots = R.getPixelRatio();
-      const sh = H.sun.shadow; sh.autoUpdate = false; sh.bias = -0.0005; sh.normalBias = 0.05; sh.radius = 2.2; this.resize(sh, level.shadow); Object.assign(sh.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 120 }); sh.camera.updateProjectionMatrix();
+      const sh = H.sun.shadow; sh.autoUpdate = false; sh.radius = 2.2; this.resize(sh, level.shadow);
     }
     this.mirror = this.look.mirror ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null; this.u.uMirror.value = this.mirror?.texture ?? null; this.mirrorMat ??= shade.mirrored(this.u);
     this.land = this.mats[this.mirror ? 'land mirror' : 'land'] ??= shade.land(this.u); if (this.mirror) this.land.defines.MIRROR = 1; this.glow = level.glow ? this.glow ?? new Glow(R) : null;
@@ -76,7 +76,7 @@ export class Real {
   setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
   stop() {
     this.trace.stop(); this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
-    const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;
+    const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.camera.up.set(0, 1, 0); this.framed = null; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;
   }
   resize(sh, n) { if (sh.mapSize.x === n) return; sh.mapSize.setScalar(n); sh.map?.dispose(); sh.map = null; }
   /** what he leaves behind and what gives way to him, once per picture (trace.js) */
@@ -145,7 +145,7 @@ export class Real {
   // ── light ──
   light(k) {
     const H = this.host, a = this.air; if (!this.lit) { this.lit = true; const { light, air: s } = H.lightNow(); this.quiet(() => a.make(light, s)); H.scene.environment = a.env; this.u.uSunE.value.copy(a.sunE).multiplyScalar(1 / Math.PI); this.lamp = s.lamp ?? 0.25; this.u.uLamp.value = s.glow ?? 1.2; this.u.uLampRoom.value = s.rooms ?? 1; this.u.uSoft.value.set(...a.skyE.map((e) => e / Math.PI * 0.6)); H.scene.fog.near = 40; H.scene.fog.far = 900; }
-    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); H.sunDir.copy(a.sunDir); H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
+    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); if (H.sunDir.distanceToSquared(a.sunDir) > 1e-9) { H.sunDir.copy(a.sunDir); this.framed = null; H.dirty = true; } if (this.framed !== this.place) { this.framed = this.place; this.frame(); } H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
   }
   quiet(f) { const R = this.renderer, r = R.render; R.render = R.plain; try { f(); } finally { R.render = r; } }
   grown(k) { if (this.grass) this.grass.material.userData.grow = k; this.growth = k; }
@@ -155,7 +155,19 @@ export class Real {
     for (const b of this.host.batches?.values() ?? []) for (const M of b.all) M.castShadow = who === 'him' ? false : M.userData.cast ?? M.castShadow; if (this.host.land) this.host.land.castShadow = who !== 'him' && !!this.place?.world.ground?.shadow;
     for (const p of this.view.people) { p.casts ??= [...p.limbs.values(), ...p.smooth].flatMap((g) => { const L = []; g.traverse((o) => { if (o.isMesh && o.castShadow) L.push(o); }); return L; }); for (const o of p.casts) o.castShadow = who !== 'place'; }
   }
-  wide(on) { if (on) this.trace.stop(); this.host.dirty = true; }
+  wide(on) { if (on) this.trace.stop(); this.frame(); this.host.dirty = true; }
+  /** what the big shadow picture covers. From above: 48 m, also the land around. While he walks: just the 30 m and a little, turned so that it fits as tightly as the sun allows.
+   *  That gives 1.5 to 1.9 cm per dot instead of 2.3 and costs nothing: it is still drawn once, for a frame that would follow him had to be drawn again and again, and shadows would appear in front of him */
+  frame() {
+    const H = this.host, sh = H.sun.shadow, k = sh.camera, D = H.sunDir; if (!this.place) return; k.up.set(0, 1, 0); sh.bias = -0.0005; sh.normalBias = 0.05; let box = [-24, 24, -24, 24], z = [1, 120];
+    if (H.walking) {
+      const P = this.place, x0 = new THREE.Vector3(D.z, 0, -D.x).normalize(), y0 = new THREE.Vector3().crossVectors(D, x0), pts = []; let lo = 0, hi = 0; if (P.world.ground) for (const h of P.H) { if (h < lo) lo = h; if (h > hi) hi = h; } else { lo = -3; for (const o of P.things) if (Math.abs(o.x) < HALF && Math.abs(o.z) < HALF && o.stage !== 'light' && o.top < 8) hi = max(hi, o.top); }
+      for (const x of [-16.5, 16.5]) for (const y of [lo, hi + 2]) for (const z of [-16.5, 16.5]) { v.set(x, y, z); pts.push([v.dot(x0), v.dot(y0)]); }
+      let best = null; for (let t = 0; t < Math.PI / 2; t += 0.02) { const a = Math.cos(t), b = Math.sin(t), q = [1e9, -1e9, 1e9, -1e9]; for (const [x, y] of pts) { const u = x * a + y * b, w = y * a - x * b; q[0] = min(q[0], u); q[1] = max(q[1], u); q[2] = min(q[2], w); q[3] = max(q[3], w); } const wide = max(q[1] - q[0], q[3] - q[2]); if (!best || wide < best[0]) best = [wide, q, a, b]; }
+      const [wide, q, a, b] = best; box = q; k.up.copy(y0).multiplyScalar(a).addScaledVector(x0, -b); z = [15, 105]; sh.bias = -0.00035; sh.normalBias = 0.035; this.dotSize = wide / sh.mapSize.x;
+    } else this.dotSize = 48 / sh.mapSize.x;
+    Object.assign(k, { left: box[0], right: box[1], bottom: box[2], top: box[3], near: z[0], far: z[1] }); k.updateProjectionMatrix();
+  }
 
   // ── every picture ──
   before(camera) {

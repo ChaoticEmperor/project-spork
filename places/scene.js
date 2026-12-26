@@ -36,8 +36,7 @@ export class Scene {
     // the shared materials. Lambert is the cheap one: a phone has to fill its whole screen with it
     this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 }, 'CUT');      // (offset: where a wall and the side of a floor share one plane, the wall is always seen)
     this.dirt = this.#paint({}, 'LAND');
-    const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
-    this.sunDir = new THREE.Vector3(0, 1, 0);
+    this.sunDir = new THREE.Vector3(0, 1, 0); const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
     // everything passes through here just before it is drawn, also the pictures view.frame() makes while he walks
     const draw = this.draw = R.plain = R.render.bind(R); R.render = (scene, camera) => { if (scene !== this.scene) return draw(scene, camera); this.before(camera); if (this.real) this.real.render(scene, camera); else draw(scene, camera); };
     this.level = 'simple';
@@ -103,7 +102,7 @@ export class Scene {
     place.onchange = (change) => this.update(change); const w = wind(place); this.u.uWind.value.set(w.x, w.z, w.strong, w.fast);
     if (place.world.ground) this.#ground();
     this.#sheets(); this.#fill(); this.#light(1);
-    this.dirty = true;
+    if (!this.real) this.#frame(!this.walking); this.dirty = true;
   }
   close() {
     if (!this.place) return; this.place.onchange = () => {};
@@ -252,7 +251,7 @@ export class Scene {
   /** the time of day: '' (as made) | morning | noon | evening | night. The sky is worked out once */
   setHour(hour) {
     if (hour === this.hour) return; this.hour = hour; const P = this.place; if (!P) return; this.plain.lit = false; if (this.real) { this.real.lit = false; this.real.dark = true; }
-    for (const o of this.extra) { this.root.remove(o); o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.real?.fresh(); this.#sheets(); this.#light(1); this.sorted = null; this.dirty = true; if (this.real) this.real.stale = true;
+    for (const o of this.extra) { this.root.remove(o); o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.real?.fresh(); this.#sheets(); this.#light(1); this.sorted = null; if (!this.real) this.#frame(!this.walking); this.dirty = true; if (this.real) this.real.stale = true;
   }
   // k: 0 = plain drawing-board light … 1 = the place's own
   #light(k) {
@@ -292,7 +291,8 @@ export class Scene {
   wide(on) {
     // in the doll's house walls are cut at knee height. While he walks they stay whole (the eye comes inside, main.js), and smaller things that hide him open up
     this.walking = !on; this.u.uPush.value.w = 0; this.u.uKnee.value = on ? 0.9 : 99; for (const M of [this.solid, this.cutaway]) { M.defines = { ...(M === this.cutaway ? { CUT: 1 } : {}), ...(on ? {} : { HOLE: 1 }) }; M.needsUpdate = true; }
-    if (this.real) return this.real.wide(on); const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03;  this.dirty = true; }
+    if (this.real) return this.real.wide(on); this.#frame(on); }
+  #frame(on) { const s = on ? (this.sunDir.y < 0.4 ? 30 : 23) : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; this.dirty = true; }
   before(camera) {
     if (this.real) return this.real.before(camera);
     if (this.walking && this.place) this.#near(this.view.focus.x, this.view.focus.z);

@@ -35,7 +35,7 @@ const SUN = /* glsl */`
     #else
     #define SOFT_SHADOW shadow9
     #endif
-    sunSeen = SOFT_SHADOW(directionalShadowMap[0], ds.shadowMapSize, vDirectionalShadowCoord[0].xyz + vec3(0.0, 0.0, ds.shadowBias));
+    sunSeen = SOFT_SHADOW(directionalShadowMap[0], ds.shadowMapSize, vDirectionalShadowCoord[0].xyz + vec3(0.0, 0.0, ds.shadowBias)); { vec2 e = abs(vDirectionalShadowCoord[0].xy - 0.5); sunSeen = mix(sunSeen, 1.0, smoothstep(0.44, 0.5, max(e.x, e.y))); }      // where the picture of the shadows ends they fade out, or a low sun draws a line across the land
     #if NUM_DIR_LIGHT_SHADOWS > 1
     vec3 him = vDirectionalShadowCoord[1].xyz; if (him.x > 0.0 && him.x < 1.0 && him.y > 0.0 && him.y < 1.0) { ds = directionalLightShadows[1]; sunSeen *= mix(1.0, shadow4(directionalShadowMap[1], ds.shadowMapSize, him + vec3(0.0, 0.0, ds.shadowBias)), ds.shadowIntensity); }
     #endif
