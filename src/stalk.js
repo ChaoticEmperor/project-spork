@@ -186,17 +186,24 @@ export class Stalk {
     for (const L of [S, N]) {
       const down = !(L === N && up), planted = down && L.air < 0.02; L.floating = down && !planted;
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = planted;
-      if (planted) this.#stand(L, L === S ? (this.first ? 1 : smooth(0.05 + 0.95 * u * 1.5)) : 1 - 0.97 * smooth((u - 0.45) / 0.55), L === N ? u : 0);
+      if (planted) this.#stand(L, L === S ? (this.first ? 1 : min(1, 0.1 + this.t / C.trust)) : 1 - 0.97 * smooth((u - 0.65) / 0.35), L === N ? u : 0);
       else { rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1); for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } if (down) g.reachDown(L); else this.#swing(L); }
     }
   }
 
-  // Both feet down: any spot between the two soles
+  // Both feet down: the spot nearest to p that lies between the two soles. A foot up on its toes has only its toes to give, and one that is about to leave counts less and less
   #between(p) {
-    const { S, N, at, b } = this, C = this.style, a = this.#on(N, 0, 0, v1), s = this.#on(S, 0, 0, v2).sub(a), n = max(0.01, s.lengthSq()), d = p.sub(a), w = d.dot(b.fwd), lo = C.heel, hi = C.toe;
-    // the point on the line between the ankles that suits both wishes, then along and across the sole as far as it goes
-    const mid = (lo + hi) / 2, k = clamp(((w - mid) * s.dot(b.fwd) + C.sideFirst * d.dot(b.left) * s.dot(b.left)) / max(1e-4, s.dot(b.fwd) ** 2 + C.sideFirst * s.dot(b.left) ** 2), 0, 1), along = clamp(w - k * s.dot(b.fwd), lo, hi), aside = clamp(d.dot(b.left) - k * s.dot(b.left), -C.side, C.side);
-    return p.copy(a).addScaledVector(s, k).addScaledVector(b.fwd, along).addScaledVector(b.left, aside);
+    const { S, N, K, b } = this, C = this.style, gone = smooth((this.t / K.both - 0.65) / 0.35), w = sqrt(C.sideFirst), pts = [], put = (L, x, y) => { this.#on(L, x, y, v1); pts.push([v1.dot(b.fwd), v1.dot(b.left) * w]); };
+    for (const x of [C.heel, C.toe]) for (const y of [-C.side, C.side]) put(S, x, y);
+    const only = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w), up = smooth(N.peel / 0.06);
+    if (gone < 1) { for (const x of [lerp(C.heel, 0.13, up), lerp(C.toe, 0.17, up)]) for (const y of [-C.side, C.side]) put(N, x, y); const both = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w); only[0] = lerp(both[0], only[0], gone); only[1] = lerp(both[1], only[1], gone); }
+    return p.set(0, 0, 0).addScaledVector(b.fwd, only[0]).addScaledVector(b.left, only[1] / w);
+  }
+  #nearest(pts, x, y) {
+    const cross = (o, a, c) => (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0]), half = (l) => { const h = []; for (const p of l) { while (h.length > 1 && cross(h.at(-2), h.at(-1), p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+    const l = [...pts].sort((a, c) => a[0] - c[0] || a[1] - c[1]), H = half(l).concat(half(l.reverse())); let best = 1e9, out = [x, y], inside = true;
+    H.forEach((a, i) => { const c = H[(i + 1) % H.length]; if (cross(a, c, [x, y]) >= 0) return; inside = false; const dx = c[0] - a[0], dy = c[1] - a[1], k = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1), q = [a[0] + dx * k, a[1] + dy * k], d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < best) { best = d; out = q; } });
+    return inside ? [x, y] : out;
   }
 
   // A foot on the floor. It comes down softly from the heel, and its heel comes up again once he is past it, or when the ankle bends no further
@@ -219,7 +226,7 @@ export class Stalk {
     v1.set(sin(b.heading), 0, cos(b.heading)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
     twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik);
     rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], b.crouch), lerp(6, CROUCH.knee[1], b.crouch));
-    rig.holdWorld(L.foot, q1, ANKLE.stiffness, ANKLE.damping);
+    rig.holdWorld(L.foot, q1, L.down < 1 ? ANKLE.stiffness : C.hold, ANKLE.damping);
   }
 
   #lift(L) {
@@ -239,7 +246,7 @@ export class Stalk {
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;
     glide(P.p, P.v, P.a, L.target, 0, T, dt, 'x', C.footAcc); glide(P.p, P.v, P.a, L.target, 0, T, dt, 'z', C.footAcc);
     if (rise > 0.03) { v4.y = max(L.target.y, L.lift.y) + K.lift; glide(P.p, P.v, P.a, v4, 0, rise, dt, 'y', C.footAcc); }
-    else if (tr > 0.03) { v4.y = L.target.y + 0.004; glide(P.p, P.v, P.a, v4, -C.land, max(tr, 0.05), dt, 'y', C.footAcc); }
+    else if (L.s < 0.92) { v4.y = L.target.y + 0.004; glide(P.p, P.v, P.a, v4, -C.land, max((0.94 - L.s) * Tsw, 0.04), dt, 'y', C.footAcc); }
     else { P.v.y = -C.land; P.p.y += P.v.y * dt; P.a.y = 0; }
     // the knee comes round to the front bit by bit. A bent leg that turns about its own length at once throws hips and chest round the other way
     const turn = smooth(L.s / 0.7), kn = L.kneeOut * (1 - turn); g.aimLeg(L, v3.copy(b.fwd).multiplyScalar(cos(kn)).addScaledVector(b.left, sin(kn)));
