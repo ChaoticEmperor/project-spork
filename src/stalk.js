@@ -83,24 +83,28 @@ export class Stalk {
 
   // Where must his fall be at time t, so that it is right at the end of the step? The pendulum law run backwards along the timetable
   #fall(t, out) {
-    const { K } = this, w = this.b.balance.omega, D = K.both, T = K.step; this.#ending(out);
-    const part = (a, z) => { if (z - a < 1e-5) return; const pa = this.#press(a, v1), pz = this.#press(z, v2), e = exp(-w * (z - a)); pz.sub(pa).multiplyScalar(1 / ((z - a) * w)); // pz = drift of the pressure ÷ ω
-      out.multiplyScalar(e).addScaledVector(pa, 1 - e).addScaledVector(pz, 1 - e * (1 + w * (z - a))); };
-    if (t > T) { this.#press(T, v1); return out.sub(v1).multiplyScalar(exp(w * (t - T))).add(v1); }      // (overdue: he falls on)
-    if (t < D) { part(D, T); part(max(t, 0), D); if (t < 0) part(t, 0); } else part(t, T);
+    const { K } = this, D = K.both, T = K.step; this.#ending(out);
+    if (t > T) { this.#press(T, v1); return out.sub(v1).multiplyScalar(exp(this.b.balance.omega * (t - T))).add(v1); }      // (overdue: he falls on)
+    if (t < D) { this.#before(out, this.#press(D, v1), this.#press(T, v2), T - D); this.#before(out, this.#press(max(t, 0), v1), this.#press(D, v2), D - max(t, 0)); if (t < 0) this.#before(out, this.#press(0, v1), v2.copy(v1), -t); }
+    else this.#before(out, this.#press(t, v1), this.#press(T, v2), T - t);
     return out;
   }
+  // xi = his fall at the end of a stretch of s seconds, in which the pressure goes evenly from a to z → his fall at its beginning. (z is used up)
+  #before(xi, a, z, s) { if (s < 1e-5) return xi; const w = this.b.balance.omega, e = exp(-w * s); z.sub(a).multiplyScalar(1 / (s * w)); return xi.multiplyScalar(e).addScaledVector(a, 1 - e).addScaledVector(z, 1 - e * (1 + w * s)); }
 
-  // His fall at the moment the next foot lands. Going on: as in a walk that repeats itself. Stopping: between the two feet
+  // His fall at the moment the next foot lands. Going on: right for the step after that. Stopping: between the two feet
   #ending(out) {
     const { S, N, K, at, fwd, left } = this, C = this.style, w = this.b.balance.omega, W = this.wide = this.stop ? C.rest[1] : C.wide, L = this.long = this.stop || clamp(this.v * K.step, C.least, this.first ? C.start : C.longest);
     if (this.stop) return out.copy(at[S.i]).addScaledVector(fwd, L * 0.5 + 0.05).addScaledVector(left, N.side * W / 2).setY(0);
     // The step after this one has its own length and pace, for he may be speeding up. Planned as if all steps were like this one, his weight came too late for the next
-    const Kn = row(this.now.table, this.v, this.next), D = Kn.both, T = Kn.step, Ln = clamp(this.v * T, C.least, C.longest), E = exp(-w * T), Ed = exp(-w * D), [p, q] = C.press, m2 = (q - p) / (T - D) / w;
-    const from = (L) => { const p0 = q - L, m1 = (p - p0) / D / w; return p0 + m1 - Ed * (p + m1) + Ed * (p + m2) - E * (q + m2) + E * Ln; };      // seen from the foot that lands, L ahead of the one before; …the rest repeats itself
-    const x = from(L) + E * from(Ln) / (1 - E);
-    const I = C.inside, n = (2 * I - W) / D / w, y0 = W - I, y = (y0 + n - Ed * (I + n) + (Ed - E) * I + E * W) / (1 + E);       // sideways, + = towards the other foot
-    return out.copy(at[S.i]).addScaledVector(fwd, L + x).addScaledVector(left, N.side * (W - y)).setY(0);
+    const Kn = row(this.now.table, this.v, this.next), D = Kn.both, T = Kn.step, Ln = clamp(this.v * T, C.least, C.longest), E = exp(-w * T), Ed = exp(-w * D), [p, q] = C.press, s = N.side, co = cos(C.toeOut), si = sin(C.toeOut);
+    // from there on all steps are alike: ahead (x) and to the side of the free foot (y), seen from the foot that has landed. A foot turned outward takes the pressure outward with it
+    const start = (a, c, d, z) => { const m1 = (c - a) / D / w, m2 = (d - c) / (T - D) / w; return a + m1 - Ed * (c + m1) + Ed * (c + m2) - E * (d + m2) + E * z; };
+    const x = start(q * co - Ln, p * co, q * co, Ln) / (1 - E), I = (u) => C.inside - u * si, y = start(W - I(q), I(p), I(q), W) / (1 + E);
+    // the next step itself: from the toes of the foot that stands now, wherever it points
+    const foot = v4.copy(at[S.i]).addScaledVector(fwd, L).addScaledVector(left, s * W).setY(0), on = (u, o) => o.copy(foot).addScaledVector(fwd, u * co).addScaledVector(left, -s * I(u));
+    out.copy(foot).addScaledVector(fwd, Ln + x).addScaledVector(left, -s * (W - y));
+    this.#before(out, on(p, v1), on(q, v2), T - D); on(p, v2); return this.#before(out, this.#on(S, q, C.inside, v1), v2, D);
   }
 
   // ── once per tick, instead of the walking clock. → true if he stalks ─────────
