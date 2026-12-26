@@ -523,7 +523,7 @@ export const SNEAK = {
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.05, 0.10, 0.30, 0.45, 0.10],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
-  speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
+  speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   turn: 0.45, twist: 0.3, turnRate: 1.2,       // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s)
   push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.7, swing: 0.06,           // arm swing, resting bend of the elbow (rad), and how far the chest turns with each step (rad)
@@ -549,7 +549,7 @@ export const QUIET = { ...SNEAK,
     { v: 0.7, step: 0.82, both: 0.24, lift: 0.09, h: 0.81 },
     { v: 1.0, step: 0.75, both: 0.20, lift: 0.10, h: 0.80 },
   ],
-  lean: 0.58, arm: 0.3, elbow: 0.9, start: 0.5, speedUp: 1,
+  lean: 0.58, arm: 0.3, elbow: 0.9, start: 0.5, speedUp: 1.8,
 };
 
 // Falling and getting up

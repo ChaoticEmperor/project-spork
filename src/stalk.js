@@ -113,7 +113,7 @@ export class Stalk {
     if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
     if (!this.fits && !(b.low && b.wish < 0.05 && !g.leap)) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
-    this.#turn(); this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
+    this.#turn(); this.v += clamp(b.speed - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
     if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
@@ -210,7 +210,8 @@ export class Stalk {
     const want = this.want;
     if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, C.lies).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
-    if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], x = d.x * sin(w) + d.z * cos(w), y = d.x * cos(w) - d.z * sin(w), X1 = clamp(x, C.heel, C.toe), Y = clamp(y, -C.side, C.side); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
+    // (a sole is narrow. What he cannot get sideways must not cost him his way forward, so forward is worked out last)
+    if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], off = wrap(w - b.heading), Y = clamp(d.x * cos(w) - d.z * sin(w), -C.side, C.side), X1 = clamp((d.dot(b.fwd) + Y * sin(off)) / cos(off), C.heel, C.toe); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
     else this.#between(want);
     want.y = 0; g.want.copy(want);
     acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6);
