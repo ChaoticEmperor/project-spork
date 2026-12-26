@@ -645,7 +645,7 @@ export const ACT = {
   tilt: 3, tiltOne: 1, yaw: [1, 3],                        // how much an upright trunk matters against keeping his balance: on two feet, on one; the same for not being spun round
   ankle: [80, 3],                              // how firmly the ankles hold the soles flat by themselves (N·m/rad, N·m·s/rad)
   over: [-0.028, 0.014, -0.02, 0.10],           // his weight is over one foot when his fall is here: sideways from and to (− = on the inner side, for beyond the outer edge nothing can bring him back), along the sole from and to (m)
-  calm: 0.15, start: 0.42, settle: 0.12,      // slower than this (m/s), with his fall this far inside his soles (m) and weight on both feet for so long (s) he stands still enough to begin
+  calm: 0.15, start: 0.035, settle: 0.12,      // slower than this (m/s), with his fall this far inside his soles (m) and weight on both feet for so long (s) he stands still enough to begin
   trouble: 0.4, lostTwo: 0.02, lostOne: 0.045, lostStep: 0.13, // breaks off when he is this much in trouble, or his fall is this far outside his soles: on two feet, on one, beside the line to the foot that is just coming down (m)
   sway: 0.45,                                  // how fast his fall may move from foot to foot (m/s). Asked for more, the shift takes longer
   learn: 0.25, learnMost: 0.6,                 // how fast he notices that the floor pushes him differently than planned (s), and the most he allows for it (m/s²)
