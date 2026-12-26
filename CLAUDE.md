@@ -18,6 +18,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/stairs.mjs up|down|both <runs> <first seed> [shapes|yard|kerb|slant|run|stop|turn|one]` stairs: which foot on which stair, falls, lean, what the steady hand does
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
+- `node test/stop.mjs 24` stops and starts: seconds, metres, extra steps · `node test/cut.mjs 24 1 crouch,jump` a stop out of a run cut short at a random moment by something else, falls per kind
 - `test/page.py` drives the real page in headless Chrome
 
 ## Rules
@@ -48,7 +49,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why whatever looks worse plays again on fresh seeds before it counts.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 - A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
-- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
+- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`). Tried again with the firm stop: 9 falls in 144 with a wait of 0.05, 0 in 288 with 0.14.
 - 24 sprints that all start and stop at the same time are one sprint, 24 times. Vary the moment of starting and letting go.
 - In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
@@ -73,6 +74,31 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Speed that swings slowly up and down for ever: the learned shift (`learn` in the run table) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
 - One leg swinging high and the other low is a limp: a yes/no choice per step (`foldSway`) that a little sway can flip.
 - The look score measures against real people, the comparison page against a stylised clip. They disagree on the run: the clip bends the swinging knee to 150°, people to about 120°. Say which one you follow.
+- How hard he can brake is weight on the foot × how far the foot is ahead of him ÷ his height, about 3 m/s² at a run. Only a foot that is down brakes: no long flight, land it on time (a leg asked to reach too far hangs in the air until he sits), push early in the stance.
+- Toes must come up early when he brakes too, or they catch the floor with the foot still 20 cm up.
+- Rolling on while he stops is no speed error: the learned drift correction sent him backwards after nearly every stop.
+- After a hard stop he is deep in his knees: come up slowly, in `stand()` as well, or his feet lose their weight and he steps again (`Gait.low`).
+- Up on the toes of one front foot he brakes hardest but falls sideways, and lifting a foot then costs a wide side step. With both feet down brake just enough (`STAND.brake`).
+- The stick comes back while he still stops: the foot in the air lands first, then he goes (`finishing()` in `src/gait.js`). Asked to push off at once, that foot shot out in front and he sat down backwards.
+- Never hurry a step more than the leg can swing (`#legRate`). The clock asked for 0.9 m in 0.17 s: the foot lagged, shot past its spot and threw him over. Most falls when tapping the stick came from that. Lending the leg a runner's strength for it made him fall more (26 in 600 against 9).
+- A foot that brushes the floor on its way forward has not landed (`landSlow`, `foldCaught`), or he puts his weight on a foot that is still flying.
+- The last foot of a stop has to land outside the spot he is falling to (`stopOut`). Where a walk puts it, he falls on past it.
+- Rolling on in a stop is meant. Counted as sliding, it switched off the relaxed swing, and he kicked the braking foot up to knee height (`#swing`, `slip`).
+- The firm stop is for stopping only (`firm`). Turning back at a run with its numbers he fell 7 times in 96, with the old ones never.
+- What limits a stop is tipping over, not grip: brake = push of the floor × how far the pressure lies ahead of his weight ÷ its height. A leg reaches about 0.45 m, plus the toes. A small model of one landing gives 2.1 to 2.8 m/s at the very most, over about 0.5 m. So from a run he needs one braking step first, and from a sprint three or four.
+- A braking foot that leaves again gives the rest of its brake away. So once he is slow enough it stays (`halt.js`), and the other one closes up beside it.
+- A foot in front and to the side brakes him AND pushes him over to the other side. So the foot he stops on lands a little further out (`HALT.wider`) and throws him towards the other one first. If that one lands more than 0.25 m ahead while he is still quick, the first one must come along at once.
+- The pendulum law creeps up to its goal. A stop needs a real brake until he stands, and that must end just short of the middle of his feet: too early and he tips back over his heels.
+- The hard stop needs room and a straight line (`#mayBrake` in `src/gait.js`). With a wall close ahead, out of a bend, sliding sideways or with crouch pressed he stops the old careful way: one switch, `gait.soft`, turns off all of the new braking at once. A foot 0.5 m ahead is no use once the wall has taken his speed.
+- Two wishes for lower hips are never added up. Deep in his knees from the stop AND told to crouch he was asked for 0.25 m of hip height and dropped straight through his legs (7 falls in 96, then 1). Take the lower of the two.
+- Crouch pressed while a braking foot is about to land, or while both feet stop him: that comes first, 0.2 s or so (`committed`). Else the foot is pulled back under him in the air.
+- Whatever belongs to setting off needs an end. In a tight circle he walks, always wants more speed than he has, and so counted as "just setting off" for ever: leaning in like that he tripped over his own feet (`WALK.goFor`).
+- Turning a tight circle the feet come round fast and toes first. The rule "that foot only brushes the floor" is for going straight (`WALK.landTurn`).
+- A test that turns back every 1.2 s fits a whole number of steps, so he hits the same moment of the step again and again and a tiny change at the start shifts all falls. Turn at random moments as well before you believe a difference (`revAny`).
+- To see whether a change really leaves a movement alone, run the old and the new version on the same seed and look for the first tick that differs. Turning back at a run was the same to the last digit once the setting-off numbers were equal.
+- Do not jump off while his weight is still behind his feet from braking: he landed on his back 6 times in 64 (`Halt.back` waits for it).
+- Reversing every 1.2 s always hits the same moment of a start. Vary the time as well, or one bad moment looks like a trend.
+- Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
@@ -102,9 +128,10 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - For a jump his weight must be over the toes and between both feet at take-off, and he lands where his fall ends, not under his hips. That took the 4 steps after a landing down to about 1.
 
 ## State (25 December 2026, evening)
-Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
+Falls on seeds from 20301 on: walking 1 in 222, running 0 in 246, hard stick play 10 in 480, obstacles 10 in 360, letting go of a sprint at a random moment 0 in 192, tapping the stick at running strength 4 in 500. `npm test` all well. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.35 / 3.3 / 4.8 m/s in about 0.85 / 1.05 / 1.65 s and 0.65 / 2.05 / 4.6 m, and his first foot is up 0.26 s after the stick (`test/stop.mjs`). Steered at a walk his weight swings past the new way by about 7°.
 
 ## Next
+- The hard stop: pushing the stick again while he is still stopping makes him fall in about 4 of 100 (the old soft stop: under 1). He starts off with low hips, his chest still leaning back. `node test/cut.mjs 48 101 walk,side,on,back` shows it.
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp at full stick, turning round half-way on stairs (about 1 in 9 falls), stairs of 25 cm tread going down. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
 - Steady hand: climbing stairs and kerbs (`climb.js`) allows it 0.4 (`support.climbHand`) and it carries about 2% of his weight. Bars, broken ground, and stairs he crosses with the ordinary walk (steeper than about 32° to his way, or after a stumble) still use `roughHand` 0.75. Smooth ramps need only 0.2 (`slopeHand`). The bar on the screen shows what the hand really does, not what it may do.
 - `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.

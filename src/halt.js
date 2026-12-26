@@ -1,0 +1,108 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// halt.js — the end of a stop out of a run: he plants one foot well out in front and STAYS on it, the other foot
+// comes down beside it a moment later, the knees take up the rest, and he stands.
+//
+// Taking one step after the other is a poor way to stop: every braking foot has to leave again while the body still
+// moves, and in the air nothing brakes at all. A foot that stays takes away 2 to 2.5 m/s at once. What sets the limit is
+// not grip but tipping over: brake = push of the floor × how far the pressure lies in front of the centre of mass ÷ its height.
+// So he can only do this once he is slow enough. Before that he takes braking steps as ever (gait.js #slowDown).
+// This file only plans: whether, where the second foot goes, and how hard to brake and to give in the knees. gait.js lets the legs do it.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3 } from 'three';
+import { HALT as T, RUN, SIZE, PHYSICS } from './config.js';
+import { clamp, lerp, smooth, min, max, abs, sqrt } from './util.js';
+
+const v1 = new Vector3(), v2 = new Vector3(), g = PHYSICS.gravity;
+
+export class Halt {
+  constructor(body) {
+    this.b = body; this.on = false;
+    this.S = this.N = null;                    // the planted foot, and the one that closes up beside it
+    this.last = -9; this.time = this.swing = this.low = 0;     // since the foot came down (s), how long the other one takes (s), and the lowest the hips got (m)
+    this.spot = new Vector3(); this.press = new Vector3(); this.acc = new Vector3();
+  }
+
+  // This foot has just come down out of a run, braking. Is he slow enough, and the foot far enough ahead, to stay on it?
+  wants(L, later = false) {
+    const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
+    return b.gait.running && b.gait.firm && b.braking && b.wish < RUN.stopBelow && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
+      && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
+  }
+
+  start(L) {
+    const { b } = this, G = b.gait;
+    this.on = true; this.S = L; this.N = G.legs[1 - L.i]; this.time = 0; this.low = 0; this.again = false;
+    G.running = false; G.pick(); G.phase = L.i ? 0.5 : 0; this.swing = 0; this.#place(T.quick);
+    this.#send();
+  }
+  // Off with the second foot, as fast as a leg can
+  #send() {
+    const { N } = this;
+    this.swing = clamp(2 * sqrt(v1.copy(this.spot).sub(this.N.ankle).setY(0).length() / T.legAcc), T.quick, T.slow);
+    N.s = 0; N.late = 0; N.lift.copy(N.ankle); N.out = 0; N.fold = null;
+  }
+  stop() { this.on = false; this.last = this.b.time; this.b.gait.low = clamp(this.b.gait.now.h - this.b.pelvisY, 0, 0.45); this.b.muscles.legInertia = this.b.gait.G.legInertia ?? 0; }
+
+  // The second foot: beside the first one, shoulder wide, and as far ahead of it as his fall still reaches
+  #place(t) {
+    const { b, S, N } = this, xi = b.balance.predict(this.press.copy(S.ankle).addScaledVector(b.fwd, SIZE.SOLE.toe), t, v2).sub(S.ankle);
+    const on = clamp(xi.dot(b.fwd) - T.catch, T.behind, T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
+    this.spot.copy(S.ankle).addScaledVector(b.fwd, on).addScaledVector(b.left, N.side * wide);
+  }
+
+  // Still braking, or his weight still behind his feet from it? A jump off that would throw him onto his back: it waits until he is over them (0.2 s or so)
+  get back() {
+    const { b } = this; if (this.on) return true;
+    if (b.mode !== 'stand' || abs(b.time - this.last) > 0.6) return false;
+    if (b.input.jump) b.gait.settle = 0;
+    const [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) > T.jumpFrom;
+  }
+
+  // Every tick: is it over, one way or the other? Else plan the push. Returns false once somebody else has to take over
+  tick() {
+    const { b, S, N } = this, { com, vel, icp, omega } = b.balance, { fwd, left } = b, both = N.state !== 'swing', go = vel.dot(fwd);
+    this.time += b.dt;
+    if (!both) this.#place(max(0.03, (1 - N.s) * this.swing));
+    const F = both && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > 0 ? N : S, R = both ? (F === S ? N : S) : S, past = v1.copy(icp).sub(F.ankle).dot(fwd) - SIZE.SOLE.toe;
+    if (both) {
+      if (vel.length() < T.done && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); return false; }
+      // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
+      // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
+      if (!this.again && F === N && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > T.close && go > T.closeFrom) { this.again = true; this.S = N; this.N = S; b.gait.letGo(S); this.#place(T.quick); this.#send(); return this.tick(); }
+      if (b.wish > 0.05 || b.gait.soft || b.alert > 0 || past > T.lost && this.time > this.swing + 0.05 || b.balance.margin < -T.lost && go < 0.4 || this.time > 1.2) return this.#walkOn();
+    } else if (N.s > 2.2 || v1.copy(com).sub(S.ankle).dot(fwd) > 0.3) return this.#walkOn();
+
+    // where he should come to rest, and the pressure that gets his balance point there: beyond it, up to the tips of the toes
+    const rest = v1.copy(S.ankle); const O = both ? N.ankle : this.spot, gap = v2.copy(O).sub(S.ankle).dot(fwd), aside = v2.dot(left);
+    // (feet not level? Then most of his weight ends over the one in front: that is the only one whose toes can still brake him)
+    rest.addScaledVector(left, aside * (both ? clamp(0.5 + gap * T.front, 0.3, 0.75) : T.toward)); if (both) rest.addScaledVector(fwd, gap * 0.5);
+    rest.addScaledVector(fwd, T.middle);
+    const p = this.press.copy(icp).addScaledVector(v2.copy(icp).sub(rest), T.firm);
+    // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds
+    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - T.short, brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
+    const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / (omega * omega)), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
+    const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
+    p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));
+
+    // the knees: one even brake down to the lowest point, then hold. Coming up at once would take the weight off the feet just when they need it
+    const y = b.pelvisY, vy = b.pelvis.v.y;
+    let up;
+    if (!this.low) { up = clamp(vy * vy / (2 * max(0.02, y - T.low)) + 4, 5, T.give); if (vy > -0.08) this.low = clamp(y, T.low - 0.12, 0.93); }
+    else { this.low += clamp(T.low - this.low, 0, T.rise * clamp(1.5 - go, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
+    const k = (g + up) / max(0.5, com.y - b.groundY);
+    this.acc.set(k * (com.x - p.x), up, k * (com.z - p.z));
+    // the chest swings forward a little while he brakes: that much more push than the feet alone allow
+    const u = clamp(go / 2, 0, 1); this.acc.addScaledVector(fwd, -T.swing * smooth(u) * (past > 0 ? 1 : 0));
+
+    b.over.lean = lerp(T.rest, T.lean, u); b.over.hips = T.hips; b.over.kp = T.trunkKp; b.over.kd = T.trunkKd; b.over.cap = 140;
+    b.over.arms = (A, P) => { P.arm(A, lerp(0.05, -T.arms, u), lerp(0.15, 0.3, u), lerp(0.3, 0.75, u), 90, 18); return true; };
+    return true;
+  }
+
+  // Still too fast, pushed, or he wants to be off again: the walking clock takes the next step
+  #walkOn() {
+    const { b } = this; this.stop(); b.gait.ran = b.gait.went = true;
+    b.speed = clamp(b.wish > 0.05 ? b.balance.vel.dot(b.fwd) : 0, 0, 2); b.vDes.copy(b.fwd).multiplyScalar(b.speed);
+    b.gait.startStepping(); return false;
+  }
+}
