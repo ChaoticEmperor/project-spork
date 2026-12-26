@@ -86,7 +86,7 @@ export class Real {
   #paints() {
     const { uP, uQ, uG } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
       const r = p.real ?? (p.extra ? EARTH_REAL[p.name] : null) ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); if (r.bladeColour) c.set(r.bladeColour); uG.value[i].set(c.r, c.g, c.b); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
-      uQ.value[i].set(p.hot ? -4 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, r.high ?? 0);
+      uQ.value[i].set(p.hot ? -4 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, (r.high ?? 0) + (r.layers ? 10 : 0));
     });
   }
   ground([i0, k0, i1, k1], all, edge, reach) {

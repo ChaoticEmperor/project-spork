@@ -17,6 +17,7 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `stuff.js` | 24 material pictures drawn by the graphics chip, and the list of materials by name |
 | `shape.js` | the seen shapes: same words as `model.js`, but round, with normals, edges and real sizes |
 | `leaves.js` | 12 leaf pictures, and trees, palms, ferns, bushes, tufts built from them |
+| `looks-1.js` | more seen shapes for `real.make`: skins over rings, animals, cactus, roofs, windows, wheels, bamboo, creepers, ice, heaps; `wild` = the common rock, grass and bush as real ones |
 | `shade.js` | the shaders: things, leaves, ground, water, grass |
 | `bake.js`, `glow.js` | the dark of corners, once per place · bloom, only at High |
 | `walk.js` | physics and the crash dummy, only while he walks |
@@ -61,6 +62,7 @@ Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours
 - The paints every place offers to the owner's hand (snow, ice, lava, stones, meadow, the plain colours) have their materials in one list, `EARTH_REAL` in `real.js`. Do not repeat them in a place.
 - `blades` 0..1 share of short grass that grows on it. `wet` 0..1: over 0.35 puddles form in the low spots of the picture, 1 is a puddle. `steep: 'bank'` = name of the paint that shows where it is too steep. `high` -0.3..0.3: which one lies on top at a border.
 - Borders between paints are made by the shader: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
+- `layers: true`: rock laid down in thin bands by height (canyon walls, a cliff). Walls of earth and rock get their picture from the side by themselves.
 - A paint without `real` gets a material by its name (`GUESS` in `real.js`).
 
 ### 3. A kind of thing
@@ -68,7 +70,7 @@ Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours
 barrel: { …, make: …, real: { stuff: { tint: 'metal', '#b07a52': 'boards' }, tints: ['#77736b', …], colours: { … }, top: 'moss' } }
 ```
 - `stuff`: one name for all of it, or colour → name; `tint` is the part with the thing's own colour, `all` the rest. `tints`: the true colours, in the same order as the old `tints`. A colour chosen by the owner's hand stays.
-- `top`: 'moss' | 'snow' | 'sand' | 'litter' | 'soil' settles on what looks upward.
+- `top`: 'moss' | 'patchy' (moss on about half of it: steps, paving) | 'snow' | 'sand' | 'litter' | 'soil' settles on what looks upward.
 - `mirror: false`: not drawn in the wet street (far houses).
 - The foot of everything takes the colour of the ground it stands on by itself. Materials with `wear: 0` (plastic, cloth, steel) stay clean.
 - `hide: true` leaves out what the new look does better (painted foam, fake reflections). `far: true` + `make(b, d, v, far)`: outside the 30 m the far version is drawn. `shadow`, `dark: false` (throws no darkness on the ground), `spill: false`, `pure: true` (colours as they are).
@@ -80,7 +82,7 @@ A kind every place has (`glass`, `box` …) can be given another seen shape in o
 - `letters(b, 'TEXT', height, colour, { at, turn, bold })` writes with strokes, capitals and digits only: two triangles per stroke, so keep it short on things that stand there fifty times.
 - Rooms without a sky: `air.own: 1` with a dark horizon and a bright top. If the lowest colour is black, every upright wall is black too, because it gets its light from the side (`metro.js`).
 
-Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss straw roof ice lava palmtrunk skin room`. From `looks-2.js`: `weathered corrugated glazed floorboards smalltiles terrazzo oldconcrete finegravel wallpaint`; one with `from` borrows the picture of another material at another size and gloss and costs no memory. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
+Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss patchy straw roof ice lava palmtrunk skin room`. From `looks-2.js`: `weathered corrugated glazed floorboards smalltiles terrazzo oldconcrete finegravel wallpaint`; one with `from` borrows the picture of another material at another size and gloss and costs no memory. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
 
 ### 4. Weather
 `weather: { …, real: { … } }`: other numbers for the new look only. `thin: true` makes streaks that turn to the eye (rain: `size: [0.006, 0.4]`, `opacity: 0.3`, up to 1600). `flat: true` are pointed leaves, each a little different. Whatever comes close to the eye fades out.

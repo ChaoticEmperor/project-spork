@@ -19,12 +19,13 @@ export const LAYERS = 26 + OWN.length;
 const S = (layer, size, bump, rough, o = {}) => ({ layer, size, bump, rough, metal: 0, wear: 0.4, vary: 1, grain: false, ...o });
 export const STUFF = {
   plain: S(9, 1.6, 0.25, [0.55, 0.8], { vary: 0.45 }),            // whatever nobody named: matt, a little uneven
-  grass: S(0, 1.0, 1, [0.75, 1]), soil: S(1, 1.7, 1, [0.8, 1]), sand: S(2, 1.9, 0.8, [0.8, 1]), rock: S(3, 2.2, 1, [0.6, 0.95]), gravel: S(4, 1.3, 1, [0.6, 0.95]), snow: S(5, 2.4, 0.7, [0.45, 0.85]),
+  grass: S(0, 1.0, 1, [0.75, 1]), soil: S(1, 1.7, 1, [0.8, 1]), sand: S(2, 1.9, 0.8, [0.8, 1]), rock: S(3, 2.2, 1, [0.6, 0.95]), gravel: S(4, 1.3, 1, [0.6, 0.95]), snow: S(5, 2.4, 0.7, [0.45, 0.85], { wear: 0 }),
   bark: S(6, 0.9, 1, [0.8, 1], { grain: true, wear: 0.2 }), wood: S(7, 1.1, 0.7, [0.55, 0.85], { grain: true, wear: 0.7 }), lacquer: S(7, 1.1, 0.25, [0.22, 0.4], { grain: true, wear: 0.35, vary: 0.8 }), painted: S(7, 1.1, 0.5, [0.45, 0.7], { grain: true, wear: 0.9, vary: 0.45 }),
   boards: S(20, 1.2, 1, [0.6, 0.9], { grain: true, wear: 0.5 }), brick: S(8, 0.96, 1, [0.75, 0.95]), plaster: S(9, 2.2, 0.8, [0.75, 0.95], { wear: 0.6 }), concrete: S(10, 2.4, 0.8, [0.65, 0.95], { wear: 0.6 }),
   metal: S(11, 1.2, 0.6, [0.3, 0.55], { wear: 0.8 }), steel: S(11, 1.2, 0.5, [0.25, 0.5], { metal: 1, wear: 0 }), plastic: S(11, 1, 0.15, [0.28, 0.42], { vary: 0.3, wear: 0 }), rust: S(12, 1.1, 1, [0.65, 1]),
   cloth: S(13, 0.2, 0.6, [0.8, 1], { wear: 0 }), tiles: S(14, 1.2, 1, [0.35, 0.75]), asphalt: S(15, 1.4, 1, [0.7, 0.95]), litter: S(16, 1.15, 1, [0.7, 1]), moss: S(19, 0.55, 1, [0.85, 1]), straw: S(21, 0.8, 1, [0.75, 1], { grain: true }), roof: S(22, 1.2, 1, [0.6, 0.9]), ice: S(23, 3, 0.6, [0.12, 0.42]),
   skin: S(5, 0.5, 0.12, [0.4, 0.6], { vary: 0.4, wear: 0 }),       // fruit, shells, wax: smooth and a bit glossy
+  patchy: S(19, 0.55, 1, [0.85, 1]),                                // moss, but as a `top` it covers only about half: for stone that people walk on
   lava: S(24, 2.6, 1, [0.7, 1]),                                     // dark crust, glowing cracks: needs `glow` or `hot` on the paint
   palmtrunk: S(25, 0.95, 1, [0.8, 1], { wear: 0.1 }),              // rings of old leaves, across the trunk
   room: S(9, 1, 0, [0.08, 0.08], { vary: 0, wear: 0 }),            // a window with a room behind it (scene draws the room, there is no picture)
