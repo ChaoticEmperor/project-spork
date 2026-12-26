@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -51,13 +51,18 @@ export class Stalk {
   sets() {
     const { b, g } = this, C = this.style;
     // Still up, and told to sneak off? First down, that takes a quarter of a second, and then off. Stepping off meanwhile he began with ten hasty little steps
-    if (C.on && b.low && b.crouch <= C.from && b.wish > 0.05 && !(b.rough > 0) && !(b.alert > 0) && !b.aim && !b.input.strafe && !b.rest.busy && b.balance.margin > 0.02) { b.speed = min(b.speed, 0.05); return true; }
-    if (!this.fits || b.wish < 0.05 || !g.legs.every((L) => L.touch) || g.legs.some((L) => L.state === 'swing') || b.balance.margin < 0.01) return false;
+    // The same with a foot in the air, on its way back for the deep crouch: it lands first. Made the first step of a walk it was the beginning of ten hasty ones, too
+    const near = b.rest.busy ? b.balance.margin > -C.goWait[1] : (b.crouch <= C.from || this.waited < C.goWait[0] && !this.#feet) && b.balance.margin > 0.02;
+    if (C.on && b.low && b.wish > 0.05 && !(b.rough > 0) && !(b.alert > 0) && !b.aim && !b.input.strafe && near) { this.waited += dt; b.speed = min(b.speed, 0.05); return true; }
+    this.waited = 0;
+    if (!this.fits || b.wish < 0.05 || !this.#feet) return false;
     const [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), ahead = e.dot(b.fwd), wide = e.dot(b.left);
-    if (wide < 0.1 || wide > C.stance || abs(ahead) > 0.6) return false;
     const F = abs(ahead) > 0.05 ? (ahead > 0 ? A : B) : v2.copy(b.balance.icp).sub(B.ankle).dot(b.left) > wide / 2 ? A : B;
     b.mode = 'walk'; b.rest.step = null; g.down = g.stepOut = g.running = false; g.waits = g.hold = 0; g.setOff = null; this.#begin(F, true); return true;
   }
+
+  // Do his feet stand so that he can go off from here?
+  get #feet() { const { b, g } = this, [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), wide = e.dot(b.left); return b.balance.margin >= 0.01 && [A, B].every((L) => L.touch && L.state !== 'swing') && wide >= 0.1 && wide <= this.wanted.stance && abs(e.dot(b.fwd)) <= 0.6; }
 
   #begin(S, stood) {
     const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
