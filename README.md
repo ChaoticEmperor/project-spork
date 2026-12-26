@@ -108,6 +108,17 @@ An action is a short list of goals in `ACTIONS` (`config.js`): "this fist to tha
 4. A `gate` stops the clock until something is really so: no foot leaves the floor before his weight is off it.
 5. Shoved, off balance, or you push the stick? The action gives way at once. If a foot is in the air, it comes down where he is falling to.
 
+What went wrong while these moves were built, so you need not find it again:
+
+- **Steer his fall, not his weight.** Plan the weight itself from foot to foot and the new foot has to brake it from beyond its own edge. He topples.
+- **Slow weight shifts need soft ankle and knee springs.** The stiff ones are not in the plan and push him sideways by 25 to 30 N.
+- **A heel that rises too fast hops.** The floor can push a foot but not pull it down.
+- **Give a leg a goal it can only reach stretched.** The first kick aimed at a point 0.64 m from the hip. The leg is 0.85 m long, so the plan itself asked for a bent knee.
+- **Plan a kick as a leg moves:** how far it has swung up and how long it is, seen from the hip (`leg: true`). In a straight line the foot runs right past the hip, and there the knee folds up and flicks open.
+- **The knee points ahead of the leg, not ahead of him.** As soon as a leg rises above level, "always forward" flips the knee over and the hips spin round.
+- **Never straighten the trunk while a leg comes down.** Both turn him the same way, the floor has to hold against it, and that pushes him onto his heel.
+- **A stretched arm is too heavy to throw with.** The chest stays behind and the hips spin the wrong way. Keep the elbow bent while the chest turns (`chest: true`) and shoot the arm out last.
+
 A new action is one more entry in `ACTIONS`. `node test/actions.mjs 12 myaction` plays it from a stand, after a stop, shoved, broken off by the stick and twice in a row. `none` instead of a name shows how often he falls in the same situations without any action.
 
 ## Bones and muscles
