@@ -51,7 +51,7 @@ export class Stalk {
   }
 
   #begin(S, stood) {
-    const { b, g } = this; this.on = true; this.stop = this.halt = this.rests = false; this.first = stood; this.why = '';
+    const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
     this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd));
     for (const L of g.legs) { L.state = 'stance'; this.#mark(L); if (!stood) L.pitch = 0; }
     this.#take(S);
@@ -61,7 +61,7 @@ export class Stalk {
   // S has come down (or is the one he goes over first): a new step begins
   #take(S) {
     const { g } = this; this.S = S; this.N = g.legs[1 - S.i]; this.t = this.held = 0; this.off.set(0, 0, 0);
-    this.stop = this.b.wish < 0.05;
+    this.stop = 0;
     row(this.style.table, this.v, this.K);
   }
 
@@ -87,8 +87,8 @@ export class Stalk {
 
   // His fall at the moment the next foot lands. Going on: as in a walk that repeats itself. Stopping: between the two feet
   #ending(out) {
-    const { S, N, K, b, at } = this, C = this.style, w = b.balance.omega, T = K.step, D = K.both, L = this.long = this.stop ? C.rest : max(C.least, this.v * T), W = C.wide, E = exp(-w * T), Ed = exp(-w * D);
-    if (this.stop) return out.copy(at[S.i]).addScaledVector(b.fwd, L * 0.5 + 0.03).addScaledVector(b.left, N.side * W / 2).setY(0);
+    const { S, N, K, b, at } = this, C = this.style, w = b.balance.omega, T = K.step, D = K.both, L = this.long = this.stop || max(C.least, this.v * T), W = this.wide = this.stop ? C.rest[1] : C.wide, E = exp(-w * T), Ed = exp(-w * D);
+    if (this.stop) return out.copy(at[S.i]).addScaledVector(b.fwd, L * 0.5 + 0.05).addScaledVector(b.left, N.side * W / 2).setY(0);
     // one step of the timetable, seen from the foot that lands: L ahead of and W beside the one before
     const m1 = (C.press[0] - C.press[1] + L) / D / w, m2 = (C.press[1] - C.press[0]) / (T - D) / w, p0 = C.press[1] - L;
     const x = (p0 + m1 - Ed * (C.press[0] + m1) + Ed * (C.press[0] + m2) - E * (C.press[1] + m2) + E * L) / (1 - E);
@@ -103,13 +103,14 @@ export class Stalk {
     if (!this.fits && !(b.low && b.wish < 0.05 && !(b.alert > 0))) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
     this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
-    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish < 0.05;
+    // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
+    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
-      this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01);
-      if (this.halt) { if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); return true; }
+      this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < C.rest[2]);
+      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       if (this.t >= K.both) {
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
@@ -248,7 +249,7 @@ export class Stalk {
   // The free foot: up, slowly past the other one, and down with hardly any speed. It lands where his fall will need it
   #swing(L) {
     const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = K.step - K.both, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
-    const x = clamp(this.long + m.dot(b.fwd), -0.25, C.longest), y = clamp(C.wide + m.dot(b.left) * L.side, C.closest, C.widest);
+    const x = clamp(this.long + m.dot(b.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(b.left) * L.side, C.closest, C.widest);
     v4.copy(this.at[S.i]).addScaledVector(b.fwd, x).addScaledVector(b.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
     if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;

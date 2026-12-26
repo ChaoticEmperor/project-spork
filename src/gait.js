@@ -377,6 +377,7 @@ export class Gait {
   footTwist() { return max(...this.legs.map((L) => this.b.rest.twist(L))); }
 
   canStop() {
+    if (this.ways.stalk.on) return false;                         // (he comes to rest in his own way there)
     const { legs, b } = this;
     // getting down: as soon as the leading foot is out in front and he is between his feet, he has arrived
     if (this.apart > 0 && legs.every((L) => L.state !== 'swing' && L.touch) && (abs(this.uneven()) < CROUCH.near && b.balance.margin > -0.01 || b.pelvisY > CROUCH.dropFrom && b.balance.margin > 0.03 && b.balance.vel.length() < CROUCH.still && !(b.rough > 0))) return true;
