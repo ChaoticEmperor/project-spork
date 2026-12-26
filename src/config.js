@@ -304,7 +304,7 @@ export const HALT = {
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
   bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
-  commit: 0.6,                                 // crouch pressed while a braking foot is further through its swing than this (share)? It lands first
+  commit: 0.6, finish: 3.4,                    // jump or crouch pressed while a braking foot is further through its swing than this (share)? It lands first. And slower than `finish` (m/s) he stops first and crouches then
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)
@@ -322,7 +322,7 @@ export const HALT = {
   heightKp: 90, heightKd: 19,
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
-  jumpFrom: 0.02,                              // asked to jump, he first gets his weight this close behind the middle of his ankles (m)
+  jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   done: 0.2, lost: 0.08,                       // standing below this speed (m/s). His fall ends this far beyond his toes: one more step
 };

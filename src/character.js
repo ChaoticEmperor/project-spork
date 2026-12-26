@@ -147,7 +147,7 @@ export class Character {
     const { input, dt } = this; if (this.mode !== 'stand') this.gait.soon = false;
     this.aim = input.aim;
     // letting himself drop takes both feet and all his weight: told to come up again half-way, he first arrives and then comes up
-    this.ducks = input.crouch && !this.gait.committed;                    // half-way through a hard braking step or stop? That comes first (0.2 s or so)
+    this.ducks = input.crouch && !this.gait.stopping;                     // half-way through a hard stop? That comes first (0.5 s or so)
     this.low = this.ducks || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
     // still on the way out of a walk or a run? Then he only ducks, and goes all the way down once he stands: folded up deep he has no legs left to stop with
     const duck = this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
@@ -265,7 +265,7 @@ export class Character {
     const landing = this.mode === 'walk' && !gait.running && !gait.leap && this.speed < 0.1 && this.wanted < 0.05 && balance.vel.length() < 0.8 && !gait.canStop()
       || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.patience && this.wanted < 0.05 && balance.vel.length() > JUMP.still;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
-    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();

@@ -218,13 +218,13 @@ export class Gait {
     now.step = stand + hop; now.duty = stand / (2 * now.step);
   }
 
-  // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, or going down into a crouch he runs out the careful way instead: feet under him, no long braking step.
+  // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, going down into a crouch or taking off for a jump he runs out the careful way instead: feet under him, no long braking step.
   // Once careful, he stays careful until he stands or wants to be off again
   #mayBrake() {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
     if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.ducks || b.crouch > 0 || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.soft = b.ducks || b.crouch > 0 || !!this.leap || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -499,8 +499,10 @@ export class Gait {
     return clamp(1 - lag * 12, 0.08, 1);
   }
 
-  // A braking foot about to land, or both feet already stopping him. Going down into a crouch now would pull that foot back under him, and he drops onto it
+  // A braking foot about to land, or both feet already stopping him: that comes first. A jump now would pull the foot back under him, and he drops onto it
   get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
+  // A crouch waits until he has stopped, once the first braking foot has done its work and he is slow enough to manage in a step or two. (His hips go down for that anyway)
+  get stopping() { return this.committed || this.running && this.firm && this.brakes > 0 && this.b.balance.vel.dot(this.b.fwd) < HALT.finish; }
 
   // The stick comes back while he is still stopping. The foot in the air is on its way to brake him, and the leg is swung for that: change the plan
   // now and it shoots out in front, with nothing under him to push off from. So that foot lands first, then he goes.

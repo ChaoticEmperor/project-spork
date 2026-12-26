@@ -25,7 +25,7 @@ export class Halt {
   // This foot has just come down out of a run, braking. Is he slow enough, and the foot far enough ahead, to stay on it?
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
-    return b.gait.running && b.gait.firm && b.braking && b.wish < RUN.stopBelow && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.input.crouch && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
+    return b.gait.running && b.gait.firm && b.braking && b.wish < RUN.stopBelow && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
       && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
 

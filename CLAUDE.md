@@ -89,6 +89,11 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A braking foot that leaves again gives the rest of its brake away. So once he is slow enough it stays (`halt.js`), and the other one closes up beside it.
 - A foot in front and to the side brakes him AND pushes him over to the other side. So the foot he stops on lands a little further out (`HALT.wider`) and throws him towards the other one first. If that one lands more than 0.25 m ahead while he is still quick, the first one must come along at once.
 - The pendulum law creeps up to its goal. A stop needs a real brake until he stands, and that must end just short of the middle of his feet: too early and he tips back over his heels.
+- The hard stop needs room and a straight line (`#mayBrake` in `src/gait.js`). With a wall close ahead, out of a bend, sliding sideways or with crouch pressed he stops the old careful way: one switch, `gait.soft`, turns off all of the new braking at once. A foot 0.5 m ahead is no use once the wall has taken his speed.
+- Two wishes for lower hips are never added up. Deep in his knees from the stop AND told to crouch he was asked for 0.25 m of hip height and dropped straight through his legs (7 falls in 96, then 1). Take the lower of the two.
+- Crouch pressed while a braking foot is about to land, or while both feet stop him: that comes first, 0.2 s or so (`committed`). Else the foot is pulled back under him in the air.
+- Whatever belongs to setting off needs an end. In a tight circle he walks, always wants more speed than he has, and so counted as "just setting off" for ever: leaning in like that he tripped over his own feet (`WALK.goFor`).
+- Turning a tight circle the feet come round fast and toes first. The rule "that foot only brushes the floor" is for going straight (`WALK.landTurn`).
 - Do not jump off while his weight is still behind his feet from braking: he landed on his back 6 times in 64 (`Halt.back` waits for it).
 - Reversing every 1.2 s always hits the same moment of a start. Vary the time as well, or one bad moment looks like a trend.
 - Test starts after a short stand too, with the feet side by side: caring less about a steady chest looked harmless and fell in 7 of 400. `node test/stop.mjs` measures stops and starts.
