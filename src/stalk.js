@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = 0;
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = this.shaky = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -123,7 +123,11 @@ export class Stalk {
   // ── once per tick, instead of the walking clock. → true if he stalks ─────────
   clock() {
     const { b, g } = this;
-    if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
+    if (!this.on) {
+      // Just handed over: he plans no faster than he really goes. Told to go ahead while he was sinking back, the quick steps carried the rear foot past him to the front, and he fell backwards over it, faster and faster
+      if (this.shaky > 0) { this.shaky -= dt; b.speed = min(b.speed, max(0, b.balance.vel.dot(b.fwd)) + this.now.shaky[1]); }
+      this.rests = false; this.#wants(); if (!this.on) return false;
+    }
     if (!this.may) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance, halts = b.wish < 0.05 || this.hop;
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
@@ -193,7 +197,7 @@ export class Stalk {
 
   // Over to the quick steps, in the middle of whatever he is doing
   #leave(why) {
-    const { g, b, S, N, K } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; this.why = why;
+    const { g, b, S, N, K } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; this.why = why; this.shaky = this.now.shaky[0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
     const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
     g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
@@ -214,7 +218,7 @@ export class Stalk {
   #wants() {
     const { b, g } = this, C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
     // Both feet on the floor again, his fall between them, and slow? Then there is nothing to wait for. Left to the quick steps, the rear foot went although his weight was not over the front one yet, and he fell back
-    if (C.again[0] < 1 && this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && this.#feet) {
+    if (C.again[0] < 1 && this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && b.balance.vel.dot(b.fwd) > -C.again[3] && this.#feet) {
       const [A, B] = g.legs, F = v1.copy(A.ankle).sub(B.ankle).dot(b.fwd) > 0 ? A : B, l = v1.copy(b.balance.icp).sub(F.ankle).dot(b.left) * F.side;
       if (l < C.again[2]) { this.#begin(F, true); return; }
     }
