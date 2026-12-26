@@ -68,6 +68,8 @@ export class Gait {
     this.even = false; this.bigs = 0; this.twist = 0;    // running: may the legs swing in the big, folded way? Does the leg whose turn it is do so (0 to 1, eased)? And how far he had to turn lately (rad)
     this.trim = 0; this.asked = 0;      // running: learned shift of the landing spot (m), and the speed asked for at the last step
     this.hSmooth = SIZE.HIP; this.hRate = 0;
+    this.sets = 0;                      // …is the quick start setting the stride right now (1), or the quick steps that catch him after it (2)?
+    this.first = 0;                     // …and the foot that takes it
     this.fresh = false;                 // walking: the first step out of standing still
     this.leap = null;                   // set by the jump skill: { v } = take-off speed for the next stance
     this.level = false;                 // standing: do both feet stand on the same level?
@@ -183,6 +185,10 @@ export class Gait {
     if (Q.k > 0 && !this.running) { now.arm = lerp(now.arm, START.arm, Q.k * Q.hard); now.elbow = lerp(now.elbow, START.elbow, Q.k * Q.hard); }
     if (Q.k > 0) now.lean = lerp(now.lean, max(now.lean, lerp(...START.chest, Q.hard)), Q.k);
     if ((Q.on || Q.rush > 0) && !this.running) { now.step = Q.back ? START.backTime : Q.near ? lerp(...START.near, Q.hard) : lerp(...START.step, Q.hard); now.duty = lerp(...START.duty, Q.hard); W.Mtilt = lerp(...START.tilt, Q.hard); if (!Q.on) now.step *= START.catch; }
+    // The quick start and the ordinary walk stand for different shares of the stride. Changing over with a foot in the air, keep how far that foot has swung. With only the share changed,
+    // the clock took a foot that had just left the floor for one that had landed, and then lifted the other one, the one that carried him
+    const sets = this.running ? 0 : Q.on ? 1 : Q.rush > 0 ? 2 : 0, up = sets !== this.sets && !this.running ? this.legs.find((L) => L.state === 'swing') : null; this.sets = sets;
+    if (up) this.#clockTo(up.i, min(now.duty + up.s * (1 - now.duty), 1 - 1e-4));
     const side = this.running ? 0 : abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? lerp(G.narrowEven, 1, this.brisk) : G.narrow), side * now.step + 0.12 * min(1, side * 5), this.ways.width());
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
@@ -346,14 +352,22 @@ export class Gait {
     // One foot ahead and off he goes: the foot behind first has to push the body over the one in front, or the first step has no speed and comes to nothing
     const O = legs[1 - i], gap = v3.copy(O.ankle).sub(legs[i].ankle).dot(b.fwd);
     this.setOff = !urgent && this.eager > 0 && gap > 0.08 ? legs[i] : null; if (this.setOff) this.hold = STAND.push;
-    const L = !urgent ? this.launch.begin(legs[i]) : null; if (L) { i = L.i; this.setOff = null; this.hold = lerp(...START.hold, this.launch.hard); if (this.launch.back) this.hold = 0; } else this.launch.on = false;
+    this.launch.on = false; const L = !urgent ? this.#launch(legs[i]) : null; if (L) i = L.i;
     this.running = false; this.ways.start(legs[i], !free); this.pick();
-    this.fresh = !urgent; this.calm *= WALK.goCalm;
-    this.phase = frac((urgent ? now.duty : L ? 0.4999 : 0.5) + (i ? 0.5 : 0));
-    for (const L of legs) { L.state = 'stance'; L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
+    this.fresh = !urgent; this.calm *= WALK.goCalm; this.first = i;
+    this.#clockTo(i, urgent ? now.duty : L ? 0.4999 : 0.5);
+    for (const L of legs) L.state = 'stance';
     this.hSmooth = b.pelvisY; this.hRate = b.pelvis.v.y;
     this.climb.begins(legs[1 - i], legs[i], true);                            // standing in front of a stair: the very first step climbs
   }
+
+  // Set off with the quick start, if he may. Returns the foot that goes first
+  #launch(L) {
+    const N = this.launch.begin(L); if (!N) return null;
+    this.setOff = null; this.hold = this.launch.back ? START.sure : lerp(...START.hold, this.launch.hard); return N;
+  }
+  // foot i is this far through its stride
+  #clockTo(i, at) { this.phase = frac(at + (i ? 0.5 : 0)); for (const L of this.legs) L.phase = frac(this.phase + (L.i ? 0.5 : 0)); }
 
   // This foot has just landed out of a turn on the spot, and he walks on: the clock starts right here, with the other foot next
   walkOn(L, now = false) {
@@ -398,6 +412,11 @@ export class Gait {
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
     if (this.setOff) { const S = legs[1 - this.setOff.i], far = v1.copy(b.balance.icp).sub(S.ankle).dot(b.fwd); if (far > (STAND.over) || this.hold <= dt || !(this.eager > 0)) { this.setOff = null; this.hold = 0; } }
+    // A thumb needs a moment to slide out, and he sets off at the first touch. As long as both feet are down he may still change his mind about how: the quick start after all, or a harder one
+    if (this.fresh && legs.every((L) => L.state === 'stance')) {
+      if (this.launch.on && this.launch.circles) { this.launch.on = false; this.hold = WALK.goHold; this.pick(); this.#clockTo(this.first, 0.5); }      // …and is the stick going round? Then the careful start, before a foot has left the floor
+      else if (this.launch.later()) { const L = this.#launch(legs[this.first]); if (L) { this.first = L.i; this.pick(); this.#clockTo(L.i, 0.4999); } }
+    }
     this.ways.wait(); if (this.launch.waits()) this.hold = max(this.hold, 2 * dt);
     if (this.hold > 0) this.hold -= dt;
     else if (flight) {

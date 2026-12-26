@@ -18,16 +18,22 @@ export class Launch {
     const { b, ways } = this.g;
     return START.on && b.wish > START.from && !(b.rough > 0 || b.alert > 0) && !(b.crouch > 0) && !ways.on && b.turnLeft < START.turn && b.balance.vel.length() < START.still && b.trouble < START.trouble && this.swung < START.swung && !b.skills.vault.pending;
   }
+  // the stick is on its way round
+  get circles() { return this.swung > START.circling; }
+  // the stick was pushed further out since he made up his mind (and not yet one foot back already)?
+  later() { return !this.circles && !this.back && !(this.rush > 0) && (!this.on || this.#strength() > this.hard + 0.15) && this.may(); }
   // Returns the foot that goes first. One foot ahead already? Then the one behind drives him, for it is the one that has his weight ahead of it.
   // The front foot takes a short step meanwhile
   // Feet side by side and he wants to run? Then one foot goes back first, as everybody does it: from under his weight there is nothing to push off from
   begin(L) {
     const { g } = this, { b, legs } = g; this.on = this.may(); this.time = this.rush = 0; this.back = this.near = false; if (!this.on) return null; this.way = atan2(b.input.move.x, b.input.move.z);
-    this.hard = clamp((b.wish - START.walk) / (START.run - START.walk), 0, 1);
+    this.hard = this.#strength();
     const R = legs[legs[0].ankle.dot(b.fwd) < legs[1].ankle.dot(b.fwd) ? 0 : 1], far = b.balance.com.dot(b.fwd) - R.ankle.dot(b.fwd);
     if (this.hard > 0.3 && far < START.backFrom) { this.back = true; return abs(legs[0].ankle.dot(b.fwd) - legs[1].ankle.dot(b.fwd)) < 0.04 ? L : R; }
     this.near = far > START.frontFrom; this.drives = R; return this.near ? legs[1 - R.i] : L;
   }
+  // 0 = he sets off into a walk, 1 = into a run
+  #strength() { return clamp((this.g.b.wish - START.walk) / (START.run - START.walk), 0, 1); }
   // how much of all this still counts: the nearer he is to the speed he wants, the more he walks as ever
   get share() { const { b } = this.g; return this.back ? 1 : clamp((START.till - b.balance.vel.dot(b.fwd) / b.wish) / lerp(...START.blend, this.hard), 0, 1); }
   // the foot that is to push is still on its way down? Wait for it
@@ -44,16 +50,15 @@ export class Launch {
     const { b } = this.g, M = b.input.move, stick = M.lengthSq() > 0.01 ? atan2(M.x, M.z) : null;
     this.swung = this.swung * (1 - dt / START.calm) + (stick === null || this.stick === null ? 0 : abs(wrap(stick - this.stick))); this.stick = stick;      // how far the stick has swung round lately (rad)
     // steering while he sets off? Then he has to push sideways too, and all this forward push throws him off his feet: at once the careful start again
-    const steers = stick !== null && abs(wrap(stick - this.way)) > START.steer; if (steers) this.on = false;
-    if (this.on) { this.time += dt; if (this.time > START.time || b.balance.vel.dot(b.fwd) > START.till * b.wish || b.wish < START.from * 0.5 || b.rough > 0 || b.alert > 0 || b.crouch > 0 || b.turnLeft > START.turn * 1.4 || b.trouble > START.trouble * 2 || b.mode !== 'walk') this.on = false; }
+    const steers = stick !== null && abs(wrap(stick - this.way)) > START.steer || !!b.aim || b.input.strafe; if (steers) this.on = false;         // (with Aim he goes one way and faces another: the same)
+    if (this.on) { this.hard = max(this.hard, this.#strength()); this.time += dt; if (this.time > START.time || b.balance.vel.dot(b.fwd) > START.till * b.wish || b.wish < START.from * 0.5 || b.rough > 0 || b.alert > 0 || b.crouch > 0 || b.turnLeft > START.turn * 1.4 || b.trouble > START.trouble * 2 || b.mode !== 'walk') this.on = false; }
     this.k += clamp((this.on ? 1 : 0) - this.k, -dt / (steers ? START.quit : START.fade), dt / START.lean);
   }
-  // Let go in the middle of it? He leans far ahead of the foot he stands on by now, and nobody can stop out of that. So he first catches himself:
-  // he goes on at the speed he has until `rush` more feet are down, and only then he stops. Returns the speed to go for
-  rolls(wish) {
-    const { b } = this.g; if (wish > START.from * 0.5 || b.mode !== 'walk' || b.input.crouch) { this.rush = 0; return wish; }
+  // Let go in the middle of it? His weight is ahead of the foot he stands on by now. So the next foot comes down quickly, and out in front, where he is falling to:
+  // that is an ordinary stop, only with a quicker step. (He used to go on for three more steps at walking speed. A short tap then carried him more than a metre)
+  letGo(wish) {
+    const { b } = this.g; if (wish > START.from * 0.5 || b.mode !== 'walk' || b.input.crouch) { this.rush = 0; return; }
     if (this.on || this.k > 0.5 && !this.rush) { this.rush = START.rush; this.on = false; this.k = min(this.k, 0.49); }
-    return this.rush > 0 ? clamp(b.balance.vel.dot(b.fwd), 0.5, START.roll) : wish;
   }
   // wanted push forward (m/s²)
   get push() { const { b } = this.g; return lerp(...START.push, this.hard) * clamp((b.wish - b.balance.vel.dot(b.fwd)) / 0.5, 0, 1); }
