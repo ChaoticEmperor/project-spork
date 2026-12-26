@@ -137,8 +137,8 @@ export class Posture {
     // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
     const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
     // How he carries his arms. A walk and a run are two styles: change over within a few steps, or the arms fling out at the first running step
-    const S = this.style, first = !S.arm, k = first ? 1 : 0.5 * b.dt / 0.15, run = b.gait.running, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
-    to('arm', now.arm * 0.75); to('back', run ? now.back : lerp(G.armBack, CROUCH.armFwd, b.crouch)); to('out', run ? now.out : lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
+    const S = this.style, first = !S.arm, k = first ? 1 : 0.5 * b.dt / 0.15, run = b.gait.running, quiet = b.gait.ways.stalk.on ? b.gait.ways.stalk.style : null, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
+    to('arm', now.arm * 0.75); to('back', run ? now.back : quiet?.armFwd ?? lerp(G.armBack, CROUCH.armFwd, b.crouch)); to('out', run ? now.out : quiet?.armOut ?? lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
     // The arm follows the thigh through a soft copy of its swing (x, v, a). Told where to be, how fast AND how hard to speed up, it really gets there.
     // Without the last part it flew on past the mark, most of all at the first running steps: the upper arm level behind him
     // Both thighs far up in front, as when he brakes low? That is no swing: only what one has more than the other counts, or both fists fly up to his face
