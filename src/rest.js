@@ -21,6 +21,7 @@ export class Rest {
     this.sight = null; this.away = false;   // …or a moving thing he follows with his eyes; away = a glance away from who he is with
     this.step = null; this.stepTime = 0;    // the leg that takes an easy step, and for how long he has been at it (s)
     this.time = 0; this.settled = false;    // settled = he has taken the one step that sorts out his feet
+    this.asked = false;                     // an action needs one foot ahead (actions.js): that one step, now
   }
 
   dice() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return (this.seed >> 8) / 0x7fffff; }
@@ -34,7 +35,7 @@ export class Rest {
     const { b } = this, dt = b.dt, on = b.mode === 'stand' && this.idle && b.time > 0.3;
     if (b.mode !== 'stand') this.settled = this.settled && b.speed < 0.05;
     this.ease = clamp(this.ease + (on ? S.ease[0] : -S.ease[1]) * dt, 0, 1); this.k = smooth(this.ease);
-    if (this.wantsStep) { this.settled = true; this.step = b.gait.legs[this.long ? (this.front > 0 ? 1 : 0) : this.dice() < 0.5 ? 0 : 1]; this.stepTime = 0; }
+    if (this.wantsStep) { this.settled = true; this.asked = false; this.step = b.gait.legs[this.long ? (this.front > 0 ? 1 : 0) : this.dice() < 0.5 ? 0 : 1]; this.stepTime = 0; }
     if (this.step && !on && !this.busy) this.step = null;                        // not lifted yet, and something else is wanted: never mind
     if (this.step) this.stepTime += dt;
     if (this.ease <= 0) { this.weight = this.goal = 0.5; this.rate = 0; this.shiftIn = 1 + this.dice(); this.lookIn = 1.5; this.yaw = this.nod = 0; this.sight = null; this.away = false; this.time = 0; return; }
@@ -88,5 +89,6 @@ export class Rest {
   // Feet side by side like a soldier: after a moment, one easy step puts that right. Only one: he does not fidget.
   // Up again out of a deep crouch his feet are still far apart: the one behind comes along
   get long() { const [A, B] = this.b.gait.legs, w = (A.ankle.x - B.ankle.x) * this.b.left.x + (A.ankle.z - B.ankle.z) * this.b.left.z; return this.idle && this.front !== 0 && (this.apart > S.ahead + S.long || w > S.wide + S.long * 1.5) && this.b.pelvisY > S.up && this.b.balance.margin > 0.02 && this.b.balance.vel.length() < 0.15; }
-  get wantsStep() { return !this.b.actions.on && (this.b.mode === 'stand' && !this.step && this.k > 0.1 && this.long || !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3); }
+  get wantsStep() { return !this.b.actions.on && (this.b.mode === 'stand' && !this.step && this.k > 0.1 && this.long || this.asked && this.idle && this.b.balance.vel.length() < 0.1
+    || !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3); }
 }

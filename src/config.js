@@ -703,6 +703,7 @@ export const ACT = {
   lands: 80,                                   // …and has landed once the floor pushes back this hard (N)
   knee: [150, 8, 60],                          // how firmly a kneeling leg keeps its knee in front (N·m/rad, N·m·s/rad), and with how much at most (N·m)
   kneeBelow: 0.7,                              // with the hips lower than this (m) a knee on the floor carries him too
+  level: 0.07,                                   // to kneel or kick one foot must be at least this far ahead of the other (m)
   patience: 2.5,                                 // asked for while he is busy: he still does it within this time (s)
   palm: [0.016, 0.085, 0.040],                 // half of a palm with its fingers: thickness, length, width (m)
   ballFor: 8, ballsMost: 4, ballDrag: 1.2,     // seconds until a thrown ball is tidied away, how many may lie about, and how fast a rolling one slows down (1/s)
