@@ -12,8 +12,10 @@
 // A new material: draw it in `picture()` under a new number, add a line to STUFF. Nothing else.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { MORE } from './looks-2.js';
 
-export const LAYERS = 26;
+const OWN = Object.values(MORE).filter((m) => m.glsl);          // materials of looks-2.js that bring a picture of their own: they get the layers after these 26
+export const LAYERS = 26 + OWN.length;
 const S = (layer, size, bump, rough, o = {}) => ({ layer, size, bump, rough, metal: 0, wear: 0.4, vary: 1, grain: false, ...o });
 export const STUFF = {
   plain: S(9, 1.6, 0.25, [0.55, 0.8], { vary: 0.45 }),            // whatever nobody named: matt, a little uneven
@@ -28,6 +30,7 @@ export const STUFF = {
   room: S(9, 1, 0, [0.08, 0.08], { vary: 0, wear: 0 }),            // a window with a room behind it (scene draws the room, there is no picture)
   waves: S(17, 3, 1, [0.05, 0.1]), noise: S(18, 8, 0, [1, 1]),
 };
+for (const [n, { from, glsl, deep, size, bump, rough, ...o }] of Object.entries(MORE)) STUFF[n] = S(glsl ? 26 + OWN.indexOf(MORE[n]) : STUFF[from].layer, size, bump, rough, o);
 export const NAMES = Object.keys(STUFF), number = (name) => { const i = NAMES.indexOf(name); if (i < 0) throw new Error(`there is no material called "${name}"`); return i; };
 
 const NOISE = /* glsl */`
@@ -128,6 +131,7 @@ const PICTURE = /* glsl */`
     } else if (id == 25) { // trunk of a palm: the scars of old leaves, not quite level, not equally far apart
       float w = fbm(uv, ivec2(3, 4), 4, 3), y = uv.y * 9.0 + 0.55 * w, f = fract(y), n = rnd(wrap(ivec2(0, int(floor(y))), ivec2(1, 9)), 4), fib = bumps(uv * vec2(70.0, 9.0), ivec2(70, 9), 21), split = smoothstep(0.0, 0.05, abs(bumps(uv * vec2(14.0, 9.0), ivec2(14, 9), 27)) + 0.02), line = smoothstep(0.0, 0.16, f) * smoothstep(1.0, 0.93, f);
       h = (0.35 + 0.3 * f * (0.5 + 0.5 * n) + 0.12 * fib + 0.14 * w) * mix(0.55, 1.0, line) * mix(0.75, 1.0, split); c = mix(vec3(0.5, 0.45, 0.4), vec3(1.14, 1.1, 1.04), smoothstep(0.12, 0.6, h)) * (0.86 + 0.28 * n) * (1.0 + 0.25 * fib);
+    ${OWN.map((m, i) => `} else if (id == ${26 + i}) { ${m.glsl}`).join('\n    ')}
     } else { // ice: white cracks in clear blue, scratches
       vec2 q = uv + 0.07 * vec2(fbm(uv, ivec2(3), 4, 1), fbm(uv, ivec2(3), 4, 5)); vec4 k = cells(q * 3.0, ivec2(3), 7, 1.0), k2 = cells(q * 7.0, ivec2(7), 17, 1.0); float a = fbm(uv, ivec2(3), 5, 9), cr = 1.0 - smoothstep(0.0, 0.03, k.y - k.x), c2 = 1.0 - smoothstep(0.0, 0.02, k2.y - k2.x), s = strokes(uv, ivec2(20, 3), 2, 60, 0.05).x; h = 0.6 - 0.2 * cr - 0.07 * c2 - 0.06 * s + 0.08 * a; c = mix(vec3(0.72, 0.86, 0.95), vec3(1.05), clamp(a + 0.4, 0.0, 1.0)) + 0.75 * cr + 0.3 * c2 + 0.2 * s;
     }
@@ -135,7 +139,7 @@ const PICTURE = /* glsl */`
   }`;
 
 // how deep the relief of each layer is, in metres, and for how many metres one picture stands: together they give the slopes
-const DEEP = [0.05, 0.03, 0.022, 0.09, 0.05, 0.12, 0.035, 0.004, 0.02, 0.01, 0.014, 0.006, 0.012, 0.003, 0.018, 0.0045, 0.03, 0.22, 0, 0.04, 0.014, 0.02, 0.05, 0.03, 0.07, 0.022];
+const DEEP = [0.05, 0.03, 0.022, 0.09, 0.05, 0.12, 0.035, 0.004, 0.02, 0.01, 0.014, 0.006, 0.012, 0.003, 0.018, 0.0045, 0.03, 0.22, 0, 0.04, 0.014, 0.02, 0.05, 0.03, 0.07, 0.022, ...OWN.map((m) => m.deep)];
 const WIDE = Array.from({ length: LAYERS }, (_, i) => Object.values(STUFF).find((s) => s.layer === i)?.size ?? 1.2);
 
 let made = null;

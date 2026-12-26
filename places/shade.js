@@ -15,7 +15,7 @@ import { SKY } from './air.js';
 import { NAMES, number } from './stuff.js';
 
 const N = NAMES.length, chunk = THREE.ShaderChunk;
-export const PAINTS = 40;                                     // so many paints fit into the table of the ground
+export const PAINTS = 26;                                     // so many paints fit into the table of the ground: a place may have 14 of its own, 12 are the same everywhere. (It was 40. Many phones hand a shader only 224 numbers of four, and these tables take most of them)
 
 // one sun, two shadows: replaces the loop over directional lights
 const SUN = /* glsl */`
