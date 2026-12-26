@@ -89,6 +89,8 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Toes right in front of the next stair: draw the foot back before it goes up, with room to spare, for a foot follows its path a little late.
 - Do not start climbing out of a stumble or half-way through a turn, and hand over to the ordinary walk early (`CLIMB.lost`), while its quick steps can still catch him.
 - Going down never plan the longest steps: they end on the edge.
+- Getting down into a crouch is a drop: hardly any weight on the feet, so the rear foot can slip back meanwhile. Every wait on the way down needs a way out. He waited half-way for a rear heel that was never allowed to rise (`CROUCH.heelApart` must stay below `apart` − `near`).
+- For a jump his weight must be over the toes and between both feet at take-off, and he lands where his fall ends, not under his hips. That took the 4 steps after a landing down to about 1.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
