@@ -350,8 +350,8 @@ export const START = {
   frontFrom: 0.08, near: [0.3, 0.22], first: -0.06,    // a foot this far behind him already (m)? Then it pushes and the front one goes first: a short step (s), that lands at most this far behind where it stood (m, − = behind)
   step: [0.4, 0.3], duty: [0.6, 0.5],          // the other first steps: time (s), and share of the stride a foot stands
   behind: [0, 0.13], blend: [0.35, 0.35],      // they land this far behind his weight (m). The nearer he is to `till`, the more they go where they always go: fading over this share of his speed
-  rush: 1, catch: 0.85,                      // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
-  runFrom: 0.8, runLead: 0.18,                // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
+  rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
+  runFrom: 0.8, runLead: 0.18,                 // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
   runDuty: 0.5, runDutyTill: 2, boost: 3.5,    // the first running steps hardly leave the floor, for in the air he cannot push: share of the stride a foot stands, back to normal over so many m/s; and how hard he speeds up there (m/s², later RUN.pushMost)
   // the body
   h: [0.96, 0.93], tilt: [5, 4],               // hips a little lower, so that the rear leg reaches back further (m); how much a steady trunk matters
