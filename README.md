@@ -178,6 +178,7 @@ node test/gate.mjs --quick              # worse than the last commit? A few minu
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
 node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
 node test/ways.mjs                      # backwards, sideways, sneaking: how steady is he?
+node test/sneak.mjs                     # sneak and quiet walk: rhythm, soft feet, turning, stopping, shoves
 node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
