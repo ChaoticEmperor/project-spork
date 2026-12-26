@@ -89,7 +89,7 @@ const SHARED = /* glsl */`
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
 // the colour of what settles on things, and how eagerly it does
-const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
+const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], patchy: [0.055, 0.075, 0.02, -0.62], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
 const HOLE = /* glsl */`
   #ifdef HOLE
   if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
@@ -239,19 +239,27 @@ export function land(u) {
       uniform sampler2D uMirror; uniform vec2 uScreen;
       #endif
       struct Coat { vec3 c; float h; vec2 n; float rough, deep, wet; };
+      float layered = 0.0, layerLod = 0.0;
       Coat coat(int p, vec2 xz, vec2 dx, vec2 dy, float big) { // one material of the ground at one spot
         vec4 P = uP[p]; int s = int(P.w + 0.5); vec4 A = uA[s], B = uB[s], C = uC[s]; Coat o; vec2 at = xz * A.y; vec4 a = textureGrad(uColour, vec3(at, A.x), dx * A.y, dy * A.y), r = textureGrad(uRelief, vec3(at, A.x), dx * A.y, dy * A.y);
         vec3 wide = textureGrad(uColour, vec3(at.yx * 0.171 + 0.37, A.x), dx.yx * A.y * 0.171, dy.yx * A.y * 0.171).rgb;                                 // the same picture six times as large breaks the repeat
-        o.c = P.rgb * mix(vec3(1.0), a.rgb * C.rgb, C.w) * mix(vec3(1.0), wide * C.rgb, 0.45 * C.w) * (1.0 + 0.3 * big); o.h = a.a; o.n = (r.xy * 2.0 - 1.0) * A.z; o.rough = mix(B.y, B.x, r.b); o.deep = r.a; o.wet = uQ[p].y; return o;
+        o.c = P.rgb * mix(vec3(1.0), a.rgb * C.rgb, C.w) * mix(vec3(1.0), wide * C.rgb, 0.45 * C.w) * (1.0 + 0.3 * big); o.h = a.a; o.n = (r.xy * 2.0 - 1.0) * A.z; o.rough = mix(B.y, B.x, r.b); o.deep = r.a; o.wet = uQ[p].y;
+        if (uQ[p].w > 5.0) { // rock laid down in layers: thin bands by height, hard ones light and sticking out, soft ones dark and washed out (layers: true on the paint)
+          float y = (vW.y + 0.16 * big + 0.05 * a.a) * 0.3, s = textureLod(uColour, vec3(0.31, y, 18.0), layerLod).r * 2.5 - 1.0, t = textureLod(uColour, vec3(0.31, y + 0.012, 18.0), layerLod).r * 2.5 - 1.0;
+          o.c *= mix(vec3(0.6, 0.53, 0.52), vec3(1.32, 1.36, 1.36), smoothstep(-0.55, 0.55, s)); o.n.y += (s - t) * 1.6 * layered; o.deep *= 0.72 + 0.28 * smoothstep(-0.4, 0.1, s); }
+        return o;
       }
+      float high(int p) { return uQ[p].w > 5.0 ? uQ[p].w - 10.0 : uQ[p].w; }
       vec3 rings(vec2 p, float t) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p) - 0.5; float k = fract(sin(dot(vec2(c), vec2(12.9, 78.2))) * 437.5), s = fract(t + k), r = length(f + 0.3 * vec2(k - 0.5, fract(k * 7.0) - 0.5)); float w = sin((r - s * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(r - s * 0.42)) * (1.0 - s); return vec3(normalize(f + 1e-4) * w, 0.0); }`],
     ['#include <clipping_planes_fragment>', `
-      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); vec4 id, w = landAt(vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz), id);
+      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec3 dX = dFdx(vW), dY = dFdy(vW); vec4 id, w = landAt(vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz), id);
       // which paint has the largest share here, and which comes second?
       vec4 sum = w + vec4(id.y == id.x ? w.y : 0.0, id.x == id.y ? w.x : 0.0, id.x == id.z ? w.x : 0.0, id.x == id.w ? w.x : 0.0) + vec4(id.z == id.x ? w.z : 0.0, id.z == id.y ? w.z : 0.0, id.y == id.z ? w.y : 0.0, id.y == id.w ? w.y : 0.0) + vec4(id.w == id.x ? w.w : 0.0, id.w == id.y ? w.w : 0.0, id.w == id.z ? w.w : 0.0, id.z == id.w ? w.z : 0.0);
       float m = max(max(sum.x, sum.y), max(sum.z, sum.w)), one = sum.x == m ? id.x : sum.y == m ? id.y : sum.z == m ? id.z : id.w; vec4 rest = sum * vec4(notEqual(id, vec4(one))); float m2 = max(max(rest.x, rest.y), max(rest.z, rest.w)), two = m2 <= 0.0 ? one : rest.x == m2 ? id.x : rest.y == m2 ? id.y : rest.z == m2 ? id.z : id.w;
       int p1 = int(one + 0.5), p2 = int(two + 0.5); vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
-      Coat k = coat(p1, vW.xz, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, vW.xz, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.09, t = smoothstep(-soft, soft, (m2 + 0.55 * q.h + uQ[p2].w) - (m + 0.55 * k.h + uQ[p1].w)); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
+      // a wall of earth or rock: its picture is laid on from the side, or it would be drawn out into long streaks
+      vec3 side = abs(up); int from = max(side.x, side.z) > side.y * (1.0 + 0.35 * n2) ? (side.x > side.z * (1.0 + 0.4 * nz) ? 1 : 2) : 0; vec2 spot = from == 1 ? vW.zy : from == 2 ? vW.xy : vW.xz, dx = from == 1 ? dX.zy : from == 2 ? dX.xy : dX.xz, dy = from == 1 ? dY.zy : from == 2 ? dY.xy : dY.xz; layered = from == 0 ? 0.0 : 1.0; layerLod = log2(max(1.0, max(abs(dX.y), abs(dY.y)) * 115.0));
+      Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.09, t = smoothstep(-soft, soft, (m2 + 0.55 * q.h + high(p2)) - (m + 0.55 * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
       // wet: near the water, in the rain, in puddles. Water darkens what drinks it, fills the low spots and makes them a mirror
       float over = vW.y - uSea, soak = max(k.wet, smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42, soak * step(0.3, k.rough)); k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
       if (uRain > 0.0 && film > 0.05) { float t = uTime * 1.3; k.n += film * uRain * 0.35 * (rings(vW.xz * 4.0, t).xy + rings(vW.zx * 5.3 + 0.5, t * 1.17 + 0.4).yx); }
@@ -259,7 +267,7 @@ export function land(u) {
       if (uMarks > 0.5 && max(abs(vW.x), abs(vW.z)) < 15.0) { float lock = texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).b; if (fract((vW.x + vW.z) * 1.4) < 0.5) k.c = mix(k.c, vec3(0.9, 0.45, 0.03), lock); }
       diffuseColor.rgb = k.c;`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = k.rough;'],
-    ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0; vec3 Tx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), Tz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz); normal = normalize(normal + Tx * k.n.x + Tz * k.n.y);'],
+    ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0; vec3 Tx = normalize((viewMatrix * vec4(from == 1 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), 0.0)).xyz), Tz = normalize((viewMatrix * vec4(from == 0 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), 0.0)).xyz); normal = normalize(normal + Tx * k.n.x + Tz * k.n.y);'],
     ['#include <normal_fragment_maps>', 'float seen = k.deep * corners(vW, up);'],
     ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * 2.2 * (1.0 - k.h) * (1.0 - k.h) * uGlow : vec3(0.0);'],
     ['#include <lights_fragment_begin>', LIGHTS],
