@@ -59,7 +59,7 @@ export class Gait {
     this.brisk = 1;                     // running: 1 = short quick steps (a turn, a shove, the first steps), 0 = long bouncing ones
     this.calm = 0;                      // walking: 1 = relaxed, 0 = careful
     this.eager = 0;                     // walking: 1 = he wants to go but hardly moves yet
-    this.ending = this.went = this.ran = this.firm = this.soft = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
+    this.ending = this.went = this.ran = this.firm = this.soft = this.hasty = false; this.dip = this.settle = this.ended = 0;                // walking: he wants to stand but still rolls on
                                         // (went = he was on his way somewhere, ran = he comes out of a run, firm = running: he brakes to a stop)
     this.boost = 0; this.back = 0;      // running: how hard he is speeding up right now (m/s²), and how much further back his foot lands for it (m)
     this.halt = 0; this.brakes = 0;     // running: how hard he is braking right now (m/s²), and how many feet have come down since he began
@@ -261,9 +261,10 @@ export class Gait {
   // Once careful, he stays careful until he stands or wants to be off again. (The bend counts only when he lets go. A braking foot pushes him aside too, and loosening the leg that is on its way out in front then made him sit down on it)
   #mayBrake() {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
-    if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
+    if (b.wish > 0.3 || b.mode === 'stand') this.soft = this.hasty = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && !this.firm && (this.boost > HALT.pushing || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.hasty = this.running && !this.firm && this.boost > HALT.pushing;       // (still speeding up? Only this one step is a careful one, see #touchDown)
+    this.soft = this.hasty || b.ducks || b.crouch > 0 || !!this.leap || this.running && !this.firm && (abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -645,6 +646,7 @@ export class Gait {
 
   #touchDown(L) {
     const { b, G, bias } = this;
+    if (this.hasty && this.boost < HALT.pushing) this.soft = this.hasty = false;    // let go in the first quick steps, the hard push has faded and a foot is down: from here on he may brake hard after all. (He used to roll on for 2 m after a short tap)
     this.launch.landed(); L.state = 'stance'; L.s = 0; L.air = 0; L.peel = 0; this.flying = this.fresh = false; L.ground = null;
     v2.set(0, 0, 1).applyQuaternion(L.foot.q); L.hit = -asin(clamp(v2.y, -1, 1)); L.down = 0;   // pitch at touch-down (− = heel first)
     // Landed low, or still much too slow and the foot hardly in front of him, after a turn, a shove or a stumble? First come up with quick steps. Bouncing off out of deep knees he flew too long, the foot came down too close under him, and he dived over it
