@@ -157,6 +157,9 @@ export class Gait {
     if (b.crouch > 0 && b.rest.busy) this.lead = -b.rest.step.side;
     else if (abs(ahead) > 0.08 && (b.mode === 'stand' || b.speed > 0.15)) this.lead = ahead > 0 ? 1 : -1;
     if (this.running) {
+      // Turning back, he comes to a stop on this very foot? The braking step was planned short, so that the body does not run past the foot. Now it stays where it is, and there is no push for a flight either:
+      // lifted early, the next foot was still up with its toes hanging, touched with the tips and gave way, and he dropped to the floor. So this foot stands its whole time
+      if (!this.leap) this.quick = max(this.quick, clamp((G.stopStill[0] - b.balance.vel.length()) / G.stopStill[1], 0, 1));
       this.#speedUp(); this.#slowDown(); this.#corner();
       // in the air the length of the step is settled: change it now and the clock jumps, and the foot that just left is suddenly "overdue"
       const air = this.airStep;
@@ -176,11 +179,11 @@ export class Gait {
     const side = this.running ? 0 : abs(b.vDes.dot(b.left));
     this.stepWidth = max(lerp(G.width[0], G.width[1], clamp((v - T[0].v) / 2, 0, 1)) * (this.running ? lerp(G.narrowEven, 1, this.brisk) : G.narrow), side * now.step + 0.12 * min(1, side * 5));
     // velocity to step for: turned ahead (a step only takes effect when it lands) plus the learned correction
-    this.vCmd.copy(b.vDes).applyAxisAngle(UP, this.running ? 0 : b.wanted > RUN_FROM ? b.headingRate * now.step * 1.5 : clamp(b.headingRate * now.step * 1.5, -b.turnLeft, b.turnLeft))   // (never further than the turn that is left, or his weight swings past the new way)
+    this.vCmd.copy(b.vDes).applyAxisAngle(UP, this.running || b.back ? 0 : b.wanted > RUN_FROM ? b.headingRate * now.step * 1.5 : clamp(b.headingRate * now.step * 1.5, -b.turnLeft, b.turnLeft))   // (never further than the turn that is left, or his weight swings past the new way. Running back the way he came, the wish is fixed to the floor and does not turn with him)
      
       .addScaledVector(b.fwd, this.bias.z + (this.running ? 0 : (this.gain + G.extra) * max(0, b.vDes.dot(b.fwd)) + (b.rough > 0 || b.wanted > RUN_FROM ? 0 : WALK.chase * clamp((WALK.strollTill - b.speed) / 0.2, 0, 1) * clamp(b.vDes.dot(b.fwd) - this.pace, 0, 0.6)))).addScaledVector(b.left, this.bias.x);
     // turning while he is still setting off: the side step has to fit the speed he HAS, not the one he dreams of, or he steps far out and falls the other way
-    if (!this.running && b.wish > RUN_FROM && !b.about) this.vCmd.addScaledVector(b.left, -max(0, b.vDes.dot(b.fwd) - max(0, b.balance.vel.dot(b.fwd))) * sin(b.headingRate * now.step * 1.5));
+    if (!this.running && b.wish > RUN_FROM && !b.about && !b.back) this.vCmd.addScaledVector(b.left, -max(0, b.vDes.dot(b.fwd) - max(0, b.balance.vel.dot(b.fwd))) * sin(b.headingRate * now.step * 1.5));
   }
 
   // Running with a long flying bounce (0) or with short, quick steps close to the ground (1)? In the air nobody can push himself round a corner or
