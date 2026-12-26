@@ -42,10 +42,10 @@ export class Stalk {
 
   // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
   sets() {
-    const { b, g } = this;
+    const { b, g } = this, C = this.style;
     if (!this.fits || b.wish < 0.05 || !g.legs.every((L) => L.touch) || g.legs.some((L) => L.state === 'swing') || b.balance.margin < 0.01) return false;
     const [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), ahead = e.dot(b.fwd), wide = e.dot(b.left);
-    if (wide < 0.1 || wide > SNEAK.widest || abs(ahead) > 0.6) return false;
+    if (wide < 0.1 || wide > C.stance || abs(ahead) > 0.6) return false;
     const F = abs(ahead) > 0.05 ? (ahead > 0 ? A : B) : v2.copy(b.balance.icp).sub(B.ankle).dot(b.left) > wide / 2 ? A : B;
     b.mode = 'walk'; b.rest.step = null; g.down = g.stepOut = g.running = false; g.waits = g.hold = 0; g.setOff = null; this.#begin(F, true); return true;
   }
@@ -113,8 +113,9 @@ export class Stalk {
       if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       if (this.t >= K.both) {
+        const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        if (f > C.ready[0] && f < C.ready[1] && l < C.ready[2] && l > -C.ready[3] && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] - ease && f < C.ready[1] + ease && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
       N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;

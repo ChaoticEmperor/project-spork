@@ -512,14 +512,15 @@ export const SNEAK = {
   table: [
     { v: 0.0, step: 1.1, both: 0.40, lift: 0.07, h: 0.60 },
     { v: 0.55, step: 1.0, both: 0.34, lift: 0.08, h: 0.61 },
-    { v: 0.95, step: 0.62, both: 0.20, lift: 0.08, h: 0.66 },
+    { v: 0.95, step: 0.70, both: 0.22, lift: 0.08, h: 0.66 },
   ],
   trust: 0.08,                                 // a foot that has just landed may carry him fully after this time (s)
-  press: [0.0, 0.14], inside: 0.02,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
+  press: [0.0, 0.14], inside: 0.015,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
   heel: -0.045, toe: 0.15, side: 0.035, half: 0.038,        // …and never further than this (m)
   pull: 4,                                     // how quickly a fall that is off comes back (1/s)
   wide: 0.18, closest: 0.11, widest: 0.42, least: 0.08, longest: 0.72, rest: [0.26, 0.24, 0.45],     // feet this far apart; the closest and widest a foothold may be; shortest and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
-  ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
+  ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9, ease: 0.15,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
+  stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
