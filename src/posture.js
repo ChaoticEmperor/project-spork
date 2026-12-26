@@ -31,7 +31,7 @@ export class Posture {
     const run = b.gait.running, brisk = b.gait.brisk, hipTurn = run ? now.hips * (1 - brisk) : G.twistHips, swingC = (run ? lerp(now.chest, G.twistChest, brisk) : G.twistChest) * (1 - b.crouch);
     const yawP = hipTurn * moving * c, yawC = swingC * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = swingC * slope * twist, sneak = CROUCH.swing * b.crouch;
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = swingC * slope * twist, sneak = b.gait.ways.stalk.on ? b.gait.ways.stalk.style.swing : CROUCH.swing * b.crouch;
     // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
     const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;

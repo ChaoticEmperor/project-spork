@@ -526,15 +526,15 @@ export const SNEAK = {
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   turn: 0.45, twist: 0.3, turnRate: 1.2,       // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s)
   push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
-  arm: 0.3, elbow: 0.45,
+  arm: 0.3, elbow: 0.7, swing: 0.06,           // arm swing, resting bend of the elbow (rad), and how far the chest turns with each step (rad)
   ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
   footAcc: 40, top: 0.45, land: 0.08, strike: -0.12, toeOut: 0.12,   // free foot: strongest push (m/s²), highest at this share of its way, its speed when it touches (m/s), heel first by this angle, turned out by this (rad)
   passes: 16,                                  // extra solver passes, as in CROUCH: with none the one sole that carries him creeps round by 30° in half a second, although it never slides
   hold: 40,                                    // how firmly the ankle keeps a flat sole level (N·m/rad). As firmly as in a walk (300) it moves the pressure by up to 2 cm all by itself, and that is all the room there is
   grip: 0.5,                                   // on one foot he counts on no more grip than this
   follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
-  lies: 0.03,                                  // …and his weight lies this far ahead of the middle (m): once the rear heel is up, only its toes are left behind him
-  hush: 9,                                     // how firmly he is held at rest after a sneak (1/s), see `pull`
+  knee: [60, 8],                               // resting, the knees are kept pointing forward this firmly (N·m/rad, N·m·s/rad)
+  lies: 0, restH: 0.60,                        // at rest his weight lies this far ahead of the middle between his feet, and his hips are this high (m)
   rush: [0.03, 15, 0.8],                       // falling to the side of the free foot by more than this (m), that foot hurries: this much per metre, at most this much faster
   answer: 1,                                   // how fully the foothold answers for what the sole could not put right
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there

@@ -121,7 +121,7 @@ export class Stalk {
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
       this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < C.rest[2]);
-      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); return true; }
+      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
       if (f > C.ready[1] && this.t > K.both * 0.4 && l > -C.ready[3] - 0.02 && S.touch) this.#lift(N);
@@ -179,8 +179,13 @@ export class Stalk {
     if (!up) { S.state = 'stance'; N.state = 'stance'; }
     return false;
   }
-  // Resting after a sneak his feet stand on a narrow line, and there the soft hold of an ordinary crouch let him drift off within a second: so hold him more firmly there
-  steady(acc, mid) { if (!this.rests) return; mid.addScaledVector(this.b.fwd, this.style.lies); const { com, icp, omega } = this.b.balance; v1.copy(icp).sub(mid).setY(0).multiplyScalar(1 + this.style.hush / omega).add(mid); acc.set(com.x - v1.x, 0, com.z - v1.z).multiplyScalar(omega * omega); }
+  // At rest after a sneak he goes on standing the way he came to a stop, on both soles, only a little lower. (The ordinary crouch stands on the toes of
+  // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
+  resting() {
+    const { b, g } = this; if (!this.rests) return false;
+    if (!b.low || g.apart === 0 && b.standTime > 0.1 || b.actions.stance) { this.rests = false; return false; }
+    this.halt = true; this.t = this.K.both; this.K.h = this.now.restH; g.down = g.stepOut = g.soon = false; g.want.copy(b.balance.com); this.drive(); return true;
+  }
   #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
 
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
@@ -203,7 +208,7 @@ export class Stalk {
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;
-    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.03).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, TOE), 0.5).addScaledVector(b.fwd, C.lies).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
+    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, C.lies).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
     if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], x = d.x * sin(w) + d.z * cos(w), y = d.x * cos(w) - d.z * sin(w), X1 = clamp(x, C.heel, C.toe), Y = clamp(y, -C.side, C.side); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
     else this.#between(want);
@@ -247,7 +252,7 @@ export class Stalk {
     const { b } = this, C = this.style, { muscles, rig } = b, T = muscles.targets[L.foot.i], was = L.peel; T.tip = 0;
     // how far the ankle is bent, read off the joint itself: a foot that points another way than the hips gets to the stop sooner, and jammed there it throws him forward
     const bent = -2 * asin(clamp(q3.copy(L.shin.q).conjugate().multiply(L.foot.q).x * (q3.w < 0 ? -1 : 1), -1, 1)), now = -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1));
-    const stiff = clamp(now + bent - (L === this.N ? C.ankleBack : C.ankle), 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
+    const stiff = clamp(now + bent - (L === this.N && !this.halt ? C.ankleBack : C.ankle), 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
     L.peel = max(0, was + clamp(goal - was, -4 * dt, 4 * dt)); if (L.peel < 1e-3) L.peel = 0;
     L.down = min(1, L.down + dt / C.footDown);
     q1.setFromAxisAngle(UP, this.way[L.i]); const off = smooth(L.peel / 0.06), hit = L.peel ? 0 : min(0, L.hit) * (1 - smooth(L.down));
@@ -264,7 +269,7 @@ export class Stalk {
     }
     v1.set(sin(b.heading), 0, cos(b.heading)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
     twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik);
-    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], b.crouch), lerp(6, CROUCH.knee[1], b.crouch));
+    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), ...(this.rests ? C.knee : [lerp(140, CROUCH.knee[0], b.crouch), lerp(6, CROUCH.knee[1], b.crouch)]));       // (on the move loosely, a bent leg turns the hips along with its knee. Resting for seconds the knees would drift apart)
     rig.holdWorld(L.foot, q1, L.down < 1 ? ANKLE.stiffness : C.hold, ANKLE.damping);
   }
 

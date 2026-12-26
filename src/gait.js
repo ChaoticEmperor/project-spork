@@ -620,6 +620,7 @@ export class Gait {
   // Standing still on both feet: keep the centre of mass over the middle of the soles, or, relaxed, more over one of them.
   stand(shift = 0, sink = null) {
     if (this.b.pivot.on) return this.#turnRound();
+    if (this.ways.stalk.resting()) return;                       // at rest after a sneak (stalk.js)
     const { legs, b } = this, { muscles, balance } = b, { com, vel } = balance, { rest } = b, step = rest.step;
     // relaxed (k): the weight wanders from leg to leg, and the balance point drifts a little. The muscles are told how fast it should move, or they brake every shift
     const R = legs[this.lead > 0 ? 1 : 0], F = legs[1 - R.i];
@@ -651,7 +652,6 @@ export class Gait {
     if (act) { mid.copy(act.mid); goX = act.v.x * balance.omega / 9; goZ = act.v.z * balance.omega / 9; this.stepOut = false; muscles.legInertia = 0; muscles.weights.Myaw = ACT.yaw[b.actions.air ? 1 : 0]; muscles.weights.Mtilt = b.actions.air ? ACT.tiltOne : ACT.tilt; }
     acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z)); if (act) acc.sub(act.off);
     if (this.waits > 0 && this.ways.low) this.ways.leanOver(acc, R, F);
-    if (this.apart > 0 && !soon && !getDown) this.ways.stalk.steady(acc, mid);
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
     let low = 0; for (const L of legs) { const d = b.groundY - b.terrain.height(L.ankle.x, L.ankle.z, L.ankle.y + 0.05, b.groundY); if (L !== step && d > 0.015 && d < 0.25) low = max(low, d); }
