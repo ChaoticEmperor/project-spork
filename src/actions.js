@@ -87,7 +87,7 @@ export class Actions {
     this.goals = [];
     for (const g of A.goals) for (let k = 0; k <= (g.again ?? 0); k++) {
       const every = g.every ?? g.by - g.from, from = g.from + k * every, by = g.by + k * every, add = (what, to, more) => this.goals.push({ what, from, by, to, speed: null, ...more }), odd = (x) => (Array.isArray(x?.[0]) ? x[k % x.length] : x);
-      if (g.hand) for (const i of g.hand === 'both' ? [0, 1] : [side(g.hand)]) add('hand' + i, odd(g.to), { speed: odd(g.speed), floor: g.floor, elbow: g.elbow, firm: g.firm, free: g.free, claps: g.claps && k % 2 === 1 });
+      if (g.hand) for (const i of g.hand === 'both' ? [0, 1] : [side(g.hand)]) add('hand' + i, odd(g.to), { speed: odd(g.speed), floor: g.floor, chest: g.chest, elbow: g.elbow, firm: g.firm, free: g.free, claps: g.claps && k % 2 === 1 });
       if (g.foot) add('foot', g.to, { i: side(g.foot), speed: g.speed, down: g.down, leg: g.leg, pitch: g.pitch ?? 0 });
       if (g.turn) { const s = g.toward ? (side(g.toward) ? -1 : 1) : 1; [['hips', 0], ['chest', 1]].forEach(([w, n]) => this.goals.push({ what: w, from: from + n * ACT.lag, by: by - (1 - n) * ACT.lag, to: [g.turn[n] * s] })); }   // hips first, chest after them. + = away from the side named in `toward`
       for (const w of [...LEGS, 'lean', 'bow']) if (g[w] !== undefined) add(w, [odd([].concat(g[w]).length > 1 ? g[w].map((x) => [x]) : [g[w]])[0]], { brisk: g.brisk });
@@ -248,7 +248,11 @@ export class Actions {
       if (g.floor) { // a point on the floor: seen from the shoulders it moves as he goes down
         const mid = v1.copy(this.spot[0]).add(this.spot[1]).multiplyScalar(0.5); mid.y = b.groundY; mid.add(this.#out(g.to, s, v2)).sub(O); to = this.#in(mid, s, a.to ??= []); end = this.#in(v2.copy(Ov).negate(), s, a.end ??= []);
       }
-      this.#run(a.p, g, to, end); this.#run(a.e, { ...g, by: g.from + 0.7 * (g.by - g.from), speed: null }, g.elbow ?? ACT.elbow, null);
+      if (g.chest) { // a point that turns along with the chest: the trunk throws, and the arm is carried round by it. Its speed is that of the turning chest
+        const yaw = yawOf(b.chest.q) - b.heading, sn = Math.sin(yaw) * s, cs = Math.cos(yaw), spin = b.chest.w.y * s, [x, y, z] = g.to, [u, v, w] = g.speed ?? [0, 0, 0]; to = a.to ??= []; end = a.end ??= [];
+        to[0] = x * cs + z * sn; to[1] = y; to[2] = z * cs - x * sn; end[0] = u * cs + w * sn + spin * to[2]; end[1] = v; end[2] = w * cs - u * sn - spin * to[0];
+      }
+      this.#run(a.p, g, to, end, g.chest ? 0.05 : 0); this.#run(a.e, { ...g, by: g.from + 0.7 * (g.by - g.from), speed: null }, g.elbow ?? ACT.elbow, null);
       // blocked, or carried along by something? The plan waits for the hand
       v1.copy(HAND).applyQuaternion(F.q).add(F.p).sub(O); const real = this.#in(v1, s, a.real ??= []), far = hypot(real[0] - a.p.x[0], real[1] - a.p.x[1], real[2] - a.p.x[2]);
       if (far > ACT.leash) for (let k = 0; k < 3; k++) a.p.x[k] += (real[k] - a.p.x[k]) * (1 - ACT.leash / far);
@@ -381,7 +385,7 @@ export class Actions {
   }
   #letGo() { const { ball } = this; if (!ball?.joint) return; this.b.world.removeImpulseJoint(ball.joint, true); ball.joint = null; const v = ball.body.linvel(); ball.left = { v: hypot(v.x, v.y, v.z), up: v.y, clock: this.clock }; ball.age = 0; this.b.events.push({ type: 'throw' }); }
   #dropBall() { if (this.ball?.joint) this.#letGo(); }
-  // It leaves the hand where the hand is fastest: a moment after that he could only slow it down
+  // It leaves the hand in front of him, where the hand is fastest: a moment after that he could only slow it down
   ballTick() {
     for (const o of [...this.balls]) if (!o.joint) {
       o.age += dt; const v = o.body.linvel();
@@ -390,7 +394,7 @@ export class Actions {
       if (o.age > ACT.ballFor) this.#tidy(o);
     }
     const { ball } = this; if (!ball?.joint) return;
-    const v = ball.body.linvel(), f = v.x * this.b.fwd.x + v.z * this.b.fwd.z; if (this.clock > ball.at - 0.08) { if (f < ball.best - 0.05 || this.clock > ball.at + 0.12) this.#letGo(); else ball.best = max(ball.best, f); }
+    const v = ball.body.linvel(), f = v.x * this.b.fwd.x + v.z * this.b.fwd.z, t = ball.body.translation(), far = v1.set(t.x, t.y, t.z).sub(this.b.chest.p).dot(this.b.fwd); if (this.clock > ball.at - 0.08 && far > 0.12 || this.clock > ball.at + 0.12) { if (f < ball.best - 0.05 || this.clock > ball.at + 0.12) this.#letGo(); else ball.best = max(ball.best, f); }
   }
   #tidy(o) { this.b.world.removeRigidBody(o.body); this.balls.splice(this.balls.indexOf(o), 1); if (this.ball === o) this.ball = null; }
 }

@@ -554,7 +554,7 @@ export const ACT = {
 
 // The actions themselves. Every line is one GOAL, from … by are seconds:
 //   hand  left, right, front, rear or both → `to` a point seen from the middle between his shoulders [out to that side, up, ahead] (m), arriving at `speed` [m/s].
-//         floor: true → the point is seen from the middle between his feet instead. free: true → the arm hangs and swings as usual again. elbow: where the elbow points
+//         floor: true → the point is seen from the middle between his feet instead. chest: true → the point turns along with the chest. free: true → the arm hangs and swings as usual again. elbow: where the elbow points
 //   turn  [hips, chest] (rad), + = away from the side in `toward`, so with toward: 'front' a + turn brings the REAR shoulder forward
 //   lean, bow: chest and hips further forward (rad)    weight: 0 = all on the rear foot, 1 = on the front one    ahead, in: weight this far in front of the ankles, and to the inside of the loaded one (m)    high: hip height (m)    brisk: the weight may move this many times faster than usual, for a step in which he lets himself fall forward
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). leg: true → `to` is [out, angle, length] of the leg itself, seen from its hip: angle 0 = hanging down, 1.57 = straight ahead; 0.85 m long when stretched. down: true → and stands there
@@ -623,18 +623,20 @@ export const ACTIONS = {
     { high: 0.952, from: 3.7, by: 4.5 }, { lean: 0, bow: 0, from: 3.7, by: 4.5 }, { weight: 0.5, ahead: 0.035, in: 0, from: 4.2, by: 4.8 },
     { hand: 'front', from: 1.2, by: 2.0, to: [0.14, -0.38, 0.34], elbow: [0.6, -0.2, -0.6] }, { hand: 'front', from: 2.7, by: 3.6, free: true },
   ] },
-  // A real ball. Wind up over the rear foot, then weight, hips, chest, shoulder, elbow. It leaves the hand where the hand is fastest
-  // The hand goes far back, flies past his side with a long arm (the longer the arm, the faster the hand for the same turn of the chest) and lets go in front of the shoulder
-  throw: { firm: 1, close: 0.55, look: [6, 1.6], ball: { hand: 'rear', size: 0.055, mass: 0.25, at: 0.2, go: 0.97 }, goals: [
-    { weight: 0.35, ahead: 0.03, from: 0, by: 0.3 }, { weight: 0.6, ahead: 0.06, from: 0.32, by: 1.0 }, { weight: 0.5, ahead: 0.035, from: 1.75, by: 2.4 }, { high: 0.92, from: 0.1, by: 0.7 }, { high: 0.952, from: 1.8, by: 2.4 },
-    { turn: [-0.35, -0.95], toward: 'front', from: 0.1, by: 0.66 }, { turn: [0.35, 0.95], toward: 'front', from: 0.66, by: 0.99 }, { turn: [0, 0], toward: 'front', from: 1.35, by: 2.1 },
-    { lean: -0.08, from: 0.1, by: 0.6 }, { lean: 0.42, bow: 0.12, from: 0.68, by: 1.15 }, { lean: 0, bow: 0, from: 1.35, by: 2.1 },
+  // A real ball. Wind up over the rear foot, then weight, hips, chest, shoulder, elbow. It leaves the hand in front of him, where the hand is fastest.
+  // The hand swings down and far back. Then it rides on the turning chest with a bent elbow (chest: true) and only at the end does the arm shoot out:
+  // stretched all the time, the arm is so heavy to turn that the chest stays behind and the hips spin the wrong way instead
+  throw: { firm: 1, close: 0.55, look: [6, 1.6], ball: { hand: 'rear', size: 0.055, mass: 0.25, at: 0.2, go: 1.0 }, goals: [
+    { weight: 0.35, ahead: 0.03, from: 0, by: 0.3 }, { weight: 0.6, ahead: 0.06, from: 0.32, by: 1.0 }, { weight: 0.5, ahead: 0.035, from: 1.75, by: 2.4 }, { high: 0.92, from: 0.1, by: 0.7 }, { high: 0.87, from: 0.7, by: 1.1 }, { high: 0.952, from: 1.7, by: 2.4 },
+    { turn: [-0.4, -0.75], toward: 'front', from: 0.1, by: 0.58 }, { turn: [0.35, 0.8], toward: 'front', from: 0.58, by: 1.06 }, { turn: [0, 0], toward: 'front', from: 1.35, by: 2.1 },
+    { lean: -0.08, from: 0.1, by: 0.6 }, { lean: 0.6, bow: 0.2, from: 0.55, by: 1.08 }, { lean: 0, bow: 0, from: 1.35, by: 2.1 },
     { heel: ['rear', 0.4], from: 0.75, by: 1.25 }, { heel: ['rear', 0], from: 1.3, by: 1.7 },
-    { hand: 'rear', from: 0, by: 0.66, to: [0.42, 0.0, -0.20], elbow: [0.8, -0.4, -0.3] }, { hand: 'front', from: 0, by: 0.6, to: [0.18, -0.02, 0.42] },
-    { hand: 'rear', from: 0.74, by: 0.89, to: [0.58, 0.22, 0.10], speed: [0, 0.3, 5], elbow: [0.7, -0.6, -0.3] },
-    { hand: 'rear', from: 0.89, by: 0.98, to: [0.40, 0.18, 0.56], speed: [-3.5, -1, 4], elbow: [0.7, -0.6, 0] },
+    { hand: 'rear', from: 0, by: 0.36, to: [0.36, -0.36, -0.26], elbow: [0.7, -0.3, -0.6] }, { hand: 'front', from: 0, by: 0.6, to: [0.18, -0.02, 0.42] },
+    { hand: 'rear', chest: true, from: 0.36, by: 0.70, to: [0.45, 0, -0.16], elbow: [0.7, -0.5, -0.4] },
+    { hand: 'rear', chest: true, from: 0.70, by: 0.88, to: [0.40, 0.18, -0.12], elbow: [0.7, -0.5, -0.4] },
+    { hand: 'rear', from: 0.88, by: 1.05, to: [0.36, 0.28, 0.62], speed: [-2, 2, 5], elbow: [0.7, -0.6, 0] },
     { hand: 'front', from: 0.7, by: 1.1, to: [0.25, -0.30, 0.10] },
-    { hand: 'rear', from: 0.98, by: 1.42, to: [-0.04, -0.32, 0.38] }, { hand: 'both', from: 1.5, by: 2.3, free: true },
+    { hand: 'rear', from: 1.05, by: 1.47, to: [-0.1, -0.32, 0.40] }, { hand: 'both', from: 1.5, by: 2.3, free: true },
   ] },
   // All his weight on the front foot first, then the knee, then the foot. The chest goes back against the leg
   // Seen from the hip: the folded leg swings forward, and while the thigh is still rising the shin whips out, almost to the full length of the leg.
