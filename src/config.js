@@ -179,6 +179,34 @@ export const STROLL = {
   heightKp: 80, heightKd: 26.7, trunkKp: 115, trunkKd: 33.8, tilt: 3.42, yaw: 1, copFwd: 0.11, extra: 0.2, gainMax: 0.3, fresh: 1, narrow: 0.65,
 };
 
+// Walking backwards while he faces ahead (ways.js): what is different from walking on
+export const BACK = {
+  full: 0.4,                                   // all of this counts from this speed on (m/s)
+  h: 0.96,                                     // hip height (m): lower than ahead, for the leg has to reach back with the ankle up
+  strike: 0.25,                                // the foot lands toes first, pointing down this much (rad)…
+  heelDown: 0.12, from: 0.05,                  // …and the heel sinks after them in this time (s), if it pointed down more than this (rad)
+  extra: 0.35,                                 // he asks for this share more speed than he wants, or he stays too slow
+  fold: 0.6, foldTill: 0.5,                    // how far the knee folds in the air (share of what a relaxed walk does), and when it is folded most (share of the swing)
+  hang: 0.3, calm: 0.45,                       // in the air the toes hang down no more than this (rad). Sliding faster than `calm` (m/s) he keeps the leg long and quick
+};
+
+// Setting off backwards or sideways: his weight goes over the standing foot first
+export const STRAFE = {
+  still: 0.3,                                  // only out of a real stand: moving faster than this (m/s) he is catching himself, and steps at once
+  shift: 0.6, near: 0.025,                     // the first foot waits until his fall is this close to where it should be (m), but no longer than this (s)
+  inside: 0.04, middle: 0.04, ahead: 0.03,     // that spot: this far inside the standing foot, this far in front of its ankle, and this much further the way he goes (m)
+  widest: 0.78, closest: 0.17, quickest: 0.34, // sideways: feet at most and at least this far apart (m, ankle to ankle), and the shortest step (s)
+  h: 0.91,                                     // sideways: hip height (m), so that both legs still reach the floor with the feet wide apart
+  hang: 0.12, fold: 0.5,                       // …the toes of the foot in the air hang at most so far (rad); the knee folds this share of the way (0 = as in a careful step)
+  strike: 0.1, extra: 0.3,                     // sideways: the foot lands a little on its toes (rad); he asks for this share more speed than he wants
+  sideFirst: 8,                                // changing feet, keeping his balance sideways counts this many times more than forward. (In a crouch too)
+  longFirst: 4,                                // one foot ahead of the other: how much more falling forward or back counts than sideways while he shifts his weight
+  astray: [0.15, 0.2], follow: 0.01,            // moving another way than he wants, or faster, by more than this he goes back to ordinary careful steps, fully after so much more (m/s). Judged by his speed over the last step or so (share, each tick)
+  hurryFrom: 0.9,                              // sideways he runs out of leg sooner: the clock speeds up from this share of the longest step on (WALK: 1.1)
+  yaw: 1,                                      // how much the soles mind the hips being turned round by the swinging leg (WALK: 0.2). Turned too far, the leg behind him hits the end of its joint and the foot flies up
+  eager: 3, most: 0.08,                        // how hard he pushes his weight over there, and from how far away on he pushes no harder (m)
+};
+
 export const RUN = {
   table: [
     { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05 },
@@ -424,6 +452,9 @@ export const CROUCH = {
   heelApart: 0.05,                             // the rear heel comes up only if that foot is at least this far behind (m). It must be less than the closest feet he accepts (`apart` − `near`), or he waits half-way down for a heel that never comes up
   ahead: 0.05, sway: 0.03,                     // …leaning this far forward too (m); once down, he may be this far outside his feet for a moment without taking another step (m)
   walkHeel: 0.5, walkFrom: 0.55,                // sneaking, the heel of the standing foot comes up early: this high (rad), from this share of the other foot's swing on
+  noWait: 0.5,                                 // sneaking, the clock never waits for his weight to come over the front foot (above this much crouch): while it waited he fell to the side
+  heels: 1.7,                                  // setting off he presses with his heels: 1 = as standing up (`goBack` in WALK), more = further back
+  firstMiss: -0.1, learnMiss: 0.4, mostMiss: 0,   // how far short of the plan he falls in a step when he sets off (m), how fast he learns it from there (share, each step), and the most he believes sideways (m; learning that made him swing)
   step: 0.47, lift: 0.09, arm: 0.5,            // sneaking: seconds per step, foot clearance (m), arm swing
   armFwd: 0.05, armOut: 0.42, elbow: 0.45,    // arms hang low in front of the body, away from the knees
   turn: 0.3,                                   // has to turn further than this (rad)? then he stands up from the deep crouch into the sneak and steps round
@@ -434,7 +465,8 @@ export const CROUCH = {
   over1: 0.03,                                 // the first foot steps out only once his weight is this far in front of the other ankle (m)
   stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
   goOver: 0.07,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
-  goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
+  goPast: 0.06, goShort: 0.035,                // …his fall is steered this far past it, and this far short of it is near enough to go (m): his heel is there already, and waiting longer only took him on over the side of it
+  goIn: 0.14,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
   calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)
   fastest: 0.95,                               // top sneaking speed (m/s)
@@ -506,6 +538,7 @@ export const TURN = {
   hip: 1.0, feet: 1.4,                         // how far a foot may be turned against the hips, and against the other foot (rad)
   inward: 0.3, outward: 0.8,                   // a foot that points between this far inward and this far outward may stay where it is (rad)
   step: 0.38, clear: 0.055,                    // time for one step (s), and how high the ankle comes (m)
+  turnFree: 1.8, turnTime: 0.3,                // a foot that has to turn further than this (rad) gets this much more time for it (s per rad). Without it the inner foot came down half-way, and a turn right round took four hasty steps
   shift: 0.12, lift: 0.035, early: 0.08,       // the weight goes over in about this time (s); the foot leaves once that is done to within this (m), but not sooner than this after the order (s)
   wide: 0.24, first: -0.14, second: 0.05, ahead: 0.24, behind: -0.02, face: 1.5,   // feet this far apart; how far ahead of the other one the first foot lands, and at most how far ahead or behind the last one, which goes in front if it is further ahead than `behind` (m); a foothold is planned for hips turned at most this far from the standing foot (rad)
   over: 0.8, settle: 0.42, mid: 0.05,          // where his fall ends, as a share of the way to the new foothold: in the middle of a turn, and on the last step. And this far in front of the ankle (m)

@@ -38,6 +38,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `posture.js` | spine, head, arm swing, aiming |
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
+| `ways.js` | walking backwards and sideways while he faces ahead, and what a sneak needs besides: which foot goes first, toes that land first, steps that open and close |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
 | `support.js` | the optional hand on the hips |
@@ -149,6 +150,7 @@ node test/golden.mjs                    # did the motion change at all since the
 node test/gate.mjs --quick              # worse than the last commit? A few minutes. It can say no, never yes
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
 node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
+node test/ways.mjs                      # backwards, sideways, sneaking: how steady is he?
 node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
