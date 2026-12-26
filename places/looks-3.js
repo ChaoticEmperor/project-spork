@@ -89,15 +89,16 @@ export function lamp(b, [x, y, z], s = 1, light = '#ffc27a', iron = '#3a3633') {
 }
 /** a stretch of an old wall, 1 × 1 × 1 (thickness, height, length), laid stone by stone in six uneven courses. Two sides, one stone through the whole wall */
 export function stones(b, d, v) {
-  b.box(0.86, 0.985, 0.995, '#4d463d', { cut: true, stuff: 'concrete', shade: 0.55 }); let y = 0, k = 0; const rows = 6;
-  for (let i = 0; i < rows; i++) { const h = (i === rows - 1 ? 1 - y : (1 / rows) * (0.86 + 0.3 * d(i + 1))), n = 2 + ((i + v) % 2), cuts = [0]; for (let j = 1; j < n; j++) cuts.push((j + 0.3 * (d(i * 9 + j + 20) - 0.5)) / n); cuts.push(1);
+  for (const x of [-0.43, 0.43]) { const q = (y, z) => [x, y, z], [f, g] = x > 0 ? [0.4975, -0.4975] : [-0.4975, 0.4975]; b.tris([...q(0, f), ...q(0, g), ...q(0.985, g), ...q(0, f), ...q(0.985, g), ...q(0.985, f)], '#4d463d', { cut: true, stuff: 'concrete', shade: 0.55 }); }      // the mortar behind the joints
+  let y = 0, k = 0; const rows = 6;
+  for (let i = 0; i < rows; i++) { const h = (i === rows - 1 ? 1 - y : (1 / rows) * (0.86 + 0.3 * d(i + 1))), n = (i + v) % 3 ? 2 : 3, cuts = [0]; for (let j = 1; j < n; j++) cuts.push((j + 0.3 * (d(i * 9 + j + 20) - 0.5)) / n); cuts.push(1);
     for (let j = 0; j < n; j++) { const e = d(++k + 100), l = cuts[j + 1] - cuts[j], out = 0.97 + 0.12 * d(k + 200), g = 0.78 + 0.22 * d(k + 300); b.box(out, h - 0.007, l - 0.011, e < 0.7 ? 'tint' : e < 0.86 ? '#857a68' : '#625c54', { at: [0.05 * (d(k + 400) - 0.5), y, (cuts[j] + cuts[j + 1]) / 2 - 0.5], cut: true, stuff: 'rock', hue: [g, g * (0.97 + 0.03 * e), g * (0.92 + 0.08 * e)] }); } y += h; }
   return b;
 }
 /** a fire about 40 cm high: tongues in one another, white-yellow inside, red outside. Needs real: { soft: 1, clear: 0.1 }, then its outline is soft */
 export function flame(b, d) {
-  const tongue = (r, h, x, z, c, g, k) => lumpy(b, d, [[0, -0.03], [r * 0.7, 0], [r, h * 0.2], [r * 0.82, h * 0.42], [r * 0.45, h * 0.7], [r * 0.16, h * 0.9], [0, h]], c, { at: [x, 0, z], sides: 9, lumps: 0.2, seed: k, bend: [0.05 * (d(k) - 0.5), 0.05 * (d(k + 4) - 0.5)], glow: g, stuff: 'plastic' });
-  tongue(0.075, 0.4, 0, 0, '#ff7a26', 0.9, 1); tongue(0.05, 0.28, 0.05, 0.02, '#ff6a1c', 0.85, 11); tongue(0.045, 0.24, -0.045, -0.02, '#ff6a1c', 0.85, 21); tongue(0.045, 0.23, 0, 0.005, '#ffd27a', 1, 31); return b;
+  const tongue = (r, h, x, z, c, g, k) => lumpy(b, d, [[0, -0.03], [r * 0.7, 0], [r, h * 0.2], [r * 0.82, h * 0.42], [r * 0.45, h * 0.7], [r * 0.16, h * 0.9], [0, h]], c, { at: [x, 0, z], sides: 7, lumps: 0.2, seed: k, bend: [0.05 * (d(k) - 0.5), 0.05 * (d(k + 4) - 0.5)], glow: g, stuff: 'plastic' });
+  tongue(0.078, 0.4, 0, 0, '#ff7a26', 0.9, 1); tongue(0.055, 0.27, 0.045, 0.02, '#ff6a1c', 0.85, 11); tongue(0.045, 0.23, 0, 0.005, '#ffd27a', 1, 31); return b;
 }
 /** a rope 1 m long in a stretched thing (z from -0.5 to 0.5): it hangs through by `sag`. rx, ry: half its thickness in the measures of the thing */
 export function rope(b, y, rx, ry, sag, colour) {

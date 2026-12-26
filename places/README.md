@@ -14,6 +14,7 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `real.js` | the new look: light, shadows, ground, water, levels of quality. Uses the six files below |
 | `air.js` | sky worked out from the height of the sun, clouds, light of the sky, haze, film-like brightness |
 | `stuff.js` | 24 material pictures drawn by the graphics chip, and the list of materials by name |
+| `looks-3.js` | more materials and shapes for cave, dungeon, islands, moon, volcano (section 5) |
 | `shape.js` | the seen shapes: same words as `model.js`, but round, with normals, edges and real sizes |
 | `leaves.js` | 12 leaf pictures, and trees, palms, ferns, bushes, tufts built from them |
 | `shade.js` | the shaders: things, leaves, ground, water, grass |
@@ -80,8 +81,16 @@ Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boa
 ### 4. Weather
 `weather: { …, real: { … } }`: other numbers for the new look only. `thin: true` makes streaks that turn to the eye (rain: `size: [0.006, 0.4]`, `opacity: 0.3`, up to 1600). `flat: true` are pointed leaves, each a little different. Whatever comes close to the eye fades out.
 
+### 5. More for special places (`looks-3.js`)
+- Materials: `flowstone` (dripstone, cave walls), `regolith` (moon dust), `clinker` (cooled lava), `foil`, `hull`, `cells` (spacecraft), `crystal` (one looks into it; give it `glow` 0.3 to 0.55). A file of its own may bring more: an entry in `MATERIALS` there is all it takes, each costs about 1.6 MB at Phone. They are drawn when a place first uses them, so they do not slow down the others.
+- Shapes: `lumpy` (turned, but not round), `drip`, `quartz`, `rockbar`, `stones` (old wall), `flame`, `roundtree`, `rope`, `puff`, `chip` (a stone of 25 triangles), `lamp`, `print`, `planet`, `volcano`.
+- `real: { soft: 0.3, clear: 0.4 }` on a kind: smoke, cloud, flame, spray. The outline fades and is torn by noise (`soft` = how fine it is torn, per metre; `flow` = metres per second it runs down). `clear` = how much one sees through. Such things lie over each other and every layer costs, so use few and never fill the screen with them.
+- `water: { …, real: { lava: 1.7, flow: [x, z], throws: 0.35 } }`: the sheet is lava, and it lights the land.
+- Cliffs get their picture from the side by themselves. A thin `mat` (under 3 cm) of soil, sand, gravel, leaves, moss, snow, straw or grass has a torn edge by itself.
+- Unlit sky colours are lifted to the brightness of a day sky before `light` counts. For a black sky with a little light in the shade make only the fourth colour (the zenith) grey, as on the moon.
+
 ### What it costs
-`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 105 MB, at High about 165 MB and more with the size of the screen. **None of this has been measured on a phone.**
+`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 116 MB, at High about 185 MB (worked out, not measured) and more with the size of the screen. **None of this has been measured on a phone.**
 
 Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away. `test/stuff.cjs` and `test/leaf.cjs` draw all materials and all leaves on a sheet.
 

@@ -152,7 +152,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
         lid = smoothstep(-0.1, 0.12, (up.y - 0.62) * 1.3 + 0.5 * stain + 0.45 * (a.a - 0.5) - 0.3 * (rel.b - 0.5) + LIDS[vLid].a); paint = mix(paint, LIDS[vLid].rgb * mix(vec3(1.0), a.rgb * uC[vLid].rgb, uC[vLid].w), lid); rel = mix(rel, r, lid); }
       diffuseColor.rgb = paint; float glowing = vGlow * uGlow;
       ${soft ? `{ float e = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec2 q = (vW.xz + (vW.y + uTime * ${flow.toFixed(2)}) * ${flow ? 'vec2(0.25, 0.35)' : 'vec2(0.7, 1.1)'}) * ${(soft === 1 ? 0.35 : soft).toFixed(3)}; float wisp = noise3(q) + 0.55 * noise3(q.yx * 2.9 + 0.3);
-        diffuseColor.a *= smoothstep(0.2, 1.05, e + ${flow || soft >= 0.5 ? '0.5' : '0.75'} * wisp) * clamp((length(vViewPosition) - 0.4) / 1.6, 0.0, 1.0); diffuseColor.rgb = vCol; rel = vec4(0.5, 0.5, 0.5, 1.0); }` : ''}`],
+        diffuseColor.a *= smoothstep(0.2, 1.05, e + ${flow || soft >= 0.5 ? '0.5' : '0.75'} * wisp) * clamp((length(vViewPosition) - 0.9) / 2.4, 0.0, 1.0); diffuseColor.rgb = vCol; rel = vec4(0.5, 0.5, 0.5, 1.0); }` : ''}`],
     ['#include <color_fragment>', ''],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5);'],
     ['#include <metalnessmap_fragment>', 'float metalnessFactor = B.z * (1.0 - dirt);'],

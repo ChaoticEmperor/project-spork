@@ -131,7 +131,6 @@ const PICTURE = /* glsl */`
     } else if (id == 25) { // trunk of a palm: the scars of old leaves, not quite level, not equally far apart
       float w = fbm(uv, ivec2(3, 4), 4, 3), y = uv.y * 9.0 + 0.55 * w, f = fract(y), n = rnd(wrap(ivec2(0, int(floor(y))), ivec2(1, 9)), 4), fib = bumps(uv * vec2(70.0, 9.0), ivec2(70, 9), 21), split = smoothstep(0.0, 0.05, abs(bumps(uv * vec2(14.0, 9.0), ivec2(14, 9), 27)) + 0.02), line = smoothstep(0.0, 0.16, f) * smoothstep(1.0, 0.93, f);
       h = (0.35 + 0.3 * f * (0.5 + 0.5 * n) + 0.12 * fib + 0.14 * w) * mix(0.55, 1.0, line) * mix(0.75, 1.0, split); c = mix(vec3(0.5, 0.45, 0.4), vec3(1.14, 1.1, 1.04), smoothstep(0.12, 0.6, h)) * (0.86 + 0.28 * n) * (1.0 + 0.25 * fib);
-    ${MORE.map(([, m], i) => `} else if (id == ${OWN + i}) { ${m[5]}`).join('\n')}
     } else { // ice: white cracks in clear blue, scratches
       vec2 q = uv + 0.07 * vec2(fbm(uv, ivec2(3), 4, 1), fbm(uv, ivec2(3), 4, 5)); vec4 k = cells(q * 3.0, ivec2(3), 7, 1.0), k2 = cells(q * 7.0, ivec2(7), 17, 1.0); float a = fbm(uv, ivec2(3), 5, 9), cr = 1.0 - smoothstep(0.0, 0.03, k.y - k.x), c2 = 1.0 - smoothstep(0.0, 0.02, k2.y - k2.x), s = strokes(uv, ivec2(20, 3), 2, 60, 0.05).x; h = 0.6 - 0.2 * cr - 0.07 * c2 - 0.06 * s + 0.08 * a; c = mix(vec3(0.72, 0.86, 0.95), vec3(1.05), clamp(a + 0.4, 0.0, 1.0)) + 0.75 * cr + 0.3 * c2 + 0.2 * s;
     }
@@ -155,13 +154,21 @@ export function stuff(renderer, side = 512) {
     void main() { vec2 g = vec2(h(vec2(1, 0)) - h(vec2(-1, 0)), h(vec2(0, 1)) - h(vec2(0, -1))) * 0.5 * deep; vec3 n = normalize(vec3(-g, 1.0)); float m = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; m += h(6.0 * vec2(cos(a), sin(a))) + h(14.0 * vec2(cos(a), sin(a))); }
       float c = h(vec2(0)); o = vec4(n.xy * 0.5 + 0.5, c, clamp(0.85 + 1.6 * (c - m / 16.0), 0.25, 1.0)); }`, { id: { value: 0 }, deep: { value: 1 }, from: { value: colour.texture } });
   const mean = mat(`precision highp float; precision highp sampler2DArray; out vec4 o; uniform sampler2DArray from; void main() { o = textureLod(from, vec3(0.5, 0.5, floor(gl_FragCoord.x)), 20.0); }`, { from: { value: colour.texture } });
-  const before = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; const render = renderer.plain ?? renderer.render.bind(renderer);
-  tri.material = draw; for (let i = 0; i < LAYERS; i++) { draw.uniforms.id.value = i; colour.texture.mipmapsAutoUpdate = i === LAYERS - 1; renderer.setRenderTarget(colour, i); render(scene, camera); }
-  tri.material = slope; for (let i = 0; i < LAYERS; i++) { slope.uniforms.id.value = i; slope.uniforms.deep.value = DEEP[i] * side / WIDE[i]; relief.texture.mipmapsAutoUpdate = i === LAYERS - 1; renderer.setRenderTarget(relief, i); render(scene, camera); }
-  // the average colour of each layer, so that a tint stays the tint
-  const one = new THREE.WebGLRenderTarget(LAYERS, 1, { depthBuffer: false }), px = new Uint8Array(LAYERS * 4); tri.material = mean; renderer.setRenderTarget(one); render(scene, camera); renderer.readRenderTargetPixels(one, 0, 0, LAYERS, 1, px); one.dispose();
-  renderer.setRenderTarget(before); renderer.toneMapping = tone; tri.geometry.dispose(); draw.dispose(); slope.dispose(); mean.dispose();
-  made = { side, renderer, colour: colour.texture, relief: relief.texture, mean: Array.from({ length: LAYERS }, (_, i) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.max(px[i * 4 + k], 8) / 255))), free() { colour.dispose(); relief.dispose(); made = null; } }; return made;
+  const render = renderer.plain ?? renderer.render.bind(renderer), px = new Uint8Array(LAYERS * 4), S = made = { side, renderer, colour: colour.texture, relief: relief.texture, mean: [], free() { colour.dispose(); relief.dispose(); tri.geometry.dispose(); draw.dispose(); slope.dispose(); mean.dispose(); made = null; } };
+  // draw some layers, then work out the average colour of each, so that a tint stays the tint
+  const paint = (layers, picture) => {
+    const before = renderer.getRenderTarget(), tone = renderer.toneMapping, last = layers.length - 1; renderer.toneMapping = THREE.NoToneMapping;
+    layers.forEach((l, i) => { tri.material = picture(l); tri.material.uniforms.id.value = l; colour.texture.mipmapsAutoUpdate = i === last; renderer.setRenderTarget(colour, l); render(scene, camera); });
+    tri.material = slope; layers.forEach((l, i) => { slope.uniforms.id.value = l; slope.uniforms.deep.value = DEEP[l] * side / WIDE[l]; relief.texture.mipmapsAutoUpdate = i === last; renderer.setRenderTarget(relief, l); render(scene, camera); });
+    const one = new THREE.WebGLRenderTarget(LAYERS, 1, { depthBuffer: false }); tri.material = mean; renderer.setRenderTarget(one); render(scene, camera); renderer.readRenderTargetPixels(one, 0, 0, LAYERS, 1, px); one.dispose(); S.mean = Array.from({ length: LAYERS }, (_, i) => new THREE.Vector3(...[0, 1, 2].map((k) => Math.max(px[i * 4 + k], 8) / 255)));
+    renderer.setRenderTarget(before); renderer.toneMapping = tone;
+  };
+  paint(Array.from({ length: OWN }, (_, i) => i), () => draw);
+  // the pictures from other files are drawn when a place first uses them, each with a small program of its own: whoever never opens the cave does not wait for dripstone
+  const there = new Set(); S.need = (layers) => {
+    const list = [...new Set(layers)].filter((l) => l >= OWN && !there.has(l)); if (!list.length) return false; const mats = new Map(list.map((l) => [l, mat(`precision highp float; precision highp int; in vec2 vUv; out vec4 o; uniform int id; ${NOISE} vec4 picture(vec2 uv) { vec3 c = vec3(1.0); float h = 0.5; ${MORE[l - OWN][1][5]}\n return vec4(max(c, 0.0), clamp(h, 0.0, 1.0)); } void main() { vec4 p = picture(vUv); o = vec4(p.rgb * 0.4, p.a); }`, { id: { value: 0 } })]));
+    paint(list, (l) => mats.get(l)); for (const [l, m] of mats) { there.add(l); m.dispose(); } return true; };
+  return S;
 }
 /** the graphics memory was taken away: draw all of it again at the next call */
 stuff.lost = () => { made?.free(); };
