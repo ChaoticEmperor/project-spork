@@ -4,7 +4,7 @@
 //   haze              thicker near the ground, in the colour the sky has over there. All of it is worked out per corner, a dot only mixes
 //   dark corners      painted into the colours of the corners: per kind, from which side its own parts stand in the way (`wash`), and on the ground, from what stands around (`corners`)
 //   soft dark spots   under things on floors, decks and islands, and under his feet: one draw call each, two triangles per spot
-//   grain             one read of a small picture (128 × 128, 85 KB), only within 20 m of the eye. Further away there are soft blots in the colours of the corners, which cost nothing
+//   grain             one read of a small picture (128 × 128, 85 KB), only within 14 m of the eye. Further away there are soft blots in the colours of the corners, which cost nothing
 // Cost against the old simple look: 1 read per dot more near the eye, 1 to 3 draw calls more, no pass, no shadow picture more.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
@@ -23,7 +23,7 @@ export const VERTEX = /* glsl */`uniform vec3 uPaper, uToSun, uAcross, uAway, uS
     w -= cameraPosition; float far = max(0.0, length(w) - uHaze.x - uHazeBack), y = w.y * uHaze.z, k = dot(w.xz, uSunDir.xz) * inversesqrt(dot(w.xz, w.xz) * dot(uSunDir.xz, uSunDir.xz) + 1e-6); y += y < 0.0 ? -1e-3 : 1e-3;
     return vec4(mix(uPaper, mix(uAcross, k > 0.0 ? uToSun : uAway, k * k), uDay), 1.0 - exp(-far * uDay * (uHaze.y * exp(-max(0.0, cameraPosition.y) * uHaze.z) * min((1.0 - exp(-y)) / y, 40.0) + uHaze.w))); }`;
 export const FRAGMENT = /* glsl */`uniform sampler2D uGrain; varying vec4 vHaze; varying vec2 vGrain;`;
-export const GRAIN = /* glsl */`{ float near = 1.0 - vFar * 0.05; if (near > 0.0) diffuseColor.rgb *= 1.0 + min(near * 2.0, 1.0) * 0.28 * (textureLod(uGrain, vGrain, log2(vFar * 0.16)).r - 0.5); }`;      // (which size of the picture is read follows from the distance: inside an `if` the chip cannot find out by itself)
+export const GRAIN = /* glsl */`if (vFar < 14.0) diffuseColor.rgb *= 1.0 + min(2.0 - vFar * 0.142, 1.0) * 0.28 * (texture2D(uGrain, vGrain).r - 0.5);`;      // (it has faded out where the `if` ends. A plain read: to work out here which size of the picture is right took longer than the read itself)
 export const HAZE = /* glsl */`outgoingLight = mix(outgoingLight, vHaze.rgb, vHaze.a);\n#include <opaque_fragment>`;
 
 export class Plain {
@@ -125,7 +125,7 @@ export class Plain {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAGMENT} uniform float uTime; uniform vec3 uDeep, uAbove; varying vec3 vW; varying float vFar; ${LAND}`)
         .replace('#include <color_fragment>', `vec3 toEye = normalize(cameraPosition - vW); float glance = 1.0 - clamp(toEye.y, 0.0, 1.0), mirror = glance * glance; mirror = 0.03 + ${foam ? 0.3 : 0.5} * mirror * mirror * glance;
           ${open ? 'if (vFar > 70.0) { diffuseColor.rgb = uDeep; diffuseColor.a = min(1.0, opacity * 1.4); } else' : ''} { // (the open sea far out needs neither depth nor foam)
-            float depth = max(0.0, vW.y - highAt(vW.xz)), way = depth / max(0.25, toEye.y * 0.66 + 0.34), gr = textureLod(uGrain, vGrain + uTime * 0.012, log2(vFar * 0.16)).r; diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, 1.0 - exp(-way * ${dark.toFixed(2)})) * (0.93 + 0.14 * gr);
+            float depth = max(0.0, vW.y - highAt(vW.xz)), way = depth / max(0.25, toEye.y * 0.66 + 0.34), gr = texture2D(uGrain, vGrain + uTime * 0.012).r; diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, 1.0 - exp(-way * ${dark.toFixed(2)})) * (0.93 + 0.14 * gr);
             diffuseColor.a *= clamp(max(1.0 - exp(-way * ${murk.toFixed(2)}), mirror), 0.0, 1.0); ${foam ? `float line = ${foam.toFixed(2)} * smoothstep(0.075, 0.03, depth + 0.05 * (gr - 0.5) + 0.018 * sin(uTime * 0.8)) * 0.9; diffuseColor.a = max(diffuseColor.a, line); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), line);` : ''} diffuseColor.a *= smoothstep(0.0, 0.03, depth);
             ${open ? 'diffuseColor.a = max(diffuseColor.a, smoothstep(30.0, 70.0, vFar) * min(1.0, opacity * 1.4));' : ''} }`)
         .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, uAbove, mirror);\n${HAZE}`);
