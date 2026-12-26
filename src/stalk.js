@@ -192,7 +192,7 @@ export class Stalk {
   #lost() {
     const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return 'trouble'; if (b.alert > 0 && this.off.length() > C.lost[4]) return 'shoved';
     const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] * (this.first ? 1.6 : 1) && (l0 > 0 ? 'both, in' : 'both, out');
-    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] * (this.stop ? 1.5 : 1) && !(N.s > C.lost[5]) ? 'far' : N.late > 0.35 ? 'late' : '';
+    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] * (this.stop ? 1.5 : 1) ? 'far' : N.late > 0.35 ? 'late' : '';
   }
 
   // Over to the quick steps, in the middle of whatever he is doing
