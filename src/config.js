@@ -541,8 +541,8 @@ export const SNEAK = {
   answer: 1,                                   // how fully the foothold answers for what the sole could not put right
   goWait: [0.4, 0.2],                          // told to go while his feet do not stand right yet, he waits at most this long (s), and with a foot still in the air as long as his fall is no further outside the other sole than this (m)
   upAhead: 0.25, upH: 0.80,                    // told to come up, he finishes the step. Meanwhile he asks for no more than this above the speed he has (m/s), with the hips already this high (m)
-  hop: [0.02, 0.35, 0.5, 2.7, 0.5, 0.7, 0.7],   // told to jump, he does so once his fall is this far inside his feet (m) and he goes no faster than this (m/s). The free foot comes down this much quicker. Take-off speed, and the most of it that goes forward (m/s); how far he straightens up for it (rad); feet no further apart than this (m)
-  rise: [0.25, 0.75, 2.7],                      // told to jump out of a rest, he first straightens his back: in so long (s), to this lean (rad), and then takes off this fast (m/s)
+  hop: [0.0, 0.35, 0.5, 2.7, 0.5, 0.7, 0.7, 0.25],   // told to jump, he does so once his fall is this far inside his feet (m) and he goes no faster than this (m/s). The free foot comes down this much quicker. Take-off speed, and the most of it that goes forward (m/s); how far he straightens up for it (rad); feet no further apart than this (m); and he waits at most so long for his back to be straight (s)
+  rise: [0.25, 0.75],                          // told to jump, he first straightens his back: in so long (s), to this lean (rad)
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };

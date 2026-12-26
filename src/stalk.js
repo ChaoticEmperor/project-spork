@@ -47,12 +47,16 @@ export class Stalk {
   // A jump out of the sneak: the free foot comes down (a little quicker than usual), and as soon as his weight is between both feet he jumps off both of them. → true while he has to wait for that
   // Out of a rest after a sneak he first straightens his back, and only then does he push: his hips are high for a crouch there, the push is short, and a back that has to come up 50° in that short time throws him over backwards
   jumps() {
-    const { b } = this; if (!this.on && !this.rests || b.skills.vault.wants()) return false;
-    if (this.on) { this.hop = true; return !!this.wanted.on; }
-    const C = this.now, up = v1.set(0, 1, 0).applyQuaternion(b.chest.q); this.rising += dt; Object.assign(b.over, { lean: lerp(C.lean, C.rise[1], smooth(this.rising / C.rise[0])), hips: 0.5, kp: 170, kd: 26, cap: 110 });
-    if (this.rising < C.rise[0] * 1.6 && asin(clamp(up.dot(b.fwd), -1, 1)) > C.rise[1] + 0.1) return true;
-    this.hop = this.rests = false; this.rising = 0; b.input.jump = false; b.skills.jump.start(C.rise[2], C.hop[4]); return true;
+    const { b } = this, C = this.style; if (!this.on && !this.rests || b.skills.vault.wants()) return false;
+    this.hop = true; if (this.on && !this.halt) return !!this.wanted.on;
+    if (!this.rising) this.bent = b.posture.lean;
+    this.rising += dt; Object.assign(b.over, { lean: lerp(this.bent, C.rise[1], smooth(this.rising / C.rise[0])), hips: 0.5, kp: 170, kd: 26, cap: 110 });
+    if (!this.on && (this.#straight || this.rising > C.rise[0] * 1.6)) this.#jump(false);
+    return true;
   }
+  get #straight() { return asin(clamp(v1.set(0, 1, 0).applyQuaternion(this.b.chest.q).dot(this.b.fwd), -1, 1)) < this.style.rise[1] + 0.1; }
+  // (the push takes him a little ahead even if the stick has just been let go. Meant to go straight up, he was still rolling forward, had to be braked in the last moment of the push, and turned over in the air)
+  #jump(on) { const { b } = this, C = this.style; if (on) this.#rest(); this.hop = this.rests = false; this.rising = 0; b.input.jump = false; b.skills.jump.start(C.hop[3], C.hop[4]); if (on) b.skills.jump.fwd = C.hop[4]; }
 
   // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
   sets() {
@@ -146,7 +150,7 @@ export class Stalk {
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
       this.halt = halts && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < (this.hop ? C.hop[6] : C.rest[2]));
-      if (this.halt) { if (this.hop && b.balance.margin > C.hop[0] && b.balance.vel.length() < C.hop[1]) { this.#rest(); this.rests = false; b.input.jump = false; b.skills.jump.start(C.hop[3], C.hop[4]); return true; } if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
+      if (this.halt) { if (this.hop && b.balance.margin > C.hop[0] && b.balance.vel.length() < C.hop[1] && (this.#straight || this.rising > C.hop[7])) { this.#jump(true); return true; } if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
       if (this.done && !halts && this.t >= K.both && f > C.ready[0]) return this.#leave('up');
