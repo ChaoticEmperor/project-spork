@@ -155,7 +155,7 @@ export class Stalk {
     return false;
   }
   // Resting after a sneak his feet stand on a narrow line, and there the soft hold of an ordinary crouch let him drift off within a second: so hold him more firmly there
-  steady(acc, mid) { if (!this.rests) return; const { com, icp, omega } = this.b.balance; v1.copy(icp).sub(mid).setY(0).multiplyScalar(1 + this.style.hush / omega).add(mid); acc.set(com.x - v1.x, 0, com.z - v1.z).multiplyScalar(omega * omega); }
+  steady(acc, mid) { if (!this.rests) return; mid.addScaledVector(this.b.fwd, this.style.lies); const { com, icp, omega } = this.b.balance; v1.copy(icp).sub(mid).setY(0).multiplyScalar(1 + this.style.hush / omega).add(mid); acc.set(com.x - v1.x, 0, com.z - v1.z).multiplyScalar(omega * omega); }
   #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
 
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
@@ -171,14 +171,14 @@ export class Stalk {
   // ── every tick: what should the legs do? ────────────────────────────────────
   drive() {
     const { b, g, S, N, K } = this, C = this.style, { muscles, rig } = b, { com, omega, icp } = b.balance, acc = muscles.wantAcc, now = g.now;
-    const u = this.halt ? 0.5 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
+    const u = this.halt ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
     muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Myaw = C.yaw;
     // what the rest of the body is told
     now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = lerp(now.lean, C.lean, b.crouch); now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;
-    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.03).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, TOE), 0.5).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
+    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.03).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, TOE), 0.5).addScaledVector(b.fwd, C.lies).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
     if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], x = d.x * sin(w) + d.z * cos(w), y = d.x * cos(w) - d.z * sin(w), X1 = clamp(x, C.heel, C.toe), Y = clamp(y, -C.side, C.side); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
     else this.#between(want);

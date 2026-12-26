@@ -531,6 +531,7 @@ export const SNEAK = {
   hold: 40,                                    // how firmly the ankle keeps a flat sole level (N·m/rad). As firmly as in a walk (300) it moves the pressure by up to 2 cm all by itself, and that is all the room there is
   grip: 0.5,                                   // on one foot he counts on no more grip than this
   follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
+  lies: 0.03,                                  // …and his weight lies this far ahead of the middle (m): once the rear heel is up, only its toes are left behind him
   hush: 9,                                     // how firmly he is held at rest after a sneak (1/s), see `pull`
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
