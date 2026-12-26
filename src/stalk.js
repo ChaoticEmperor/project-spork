@@ -26,7 +26,7 @@ export class Stalk {
     this.t = 0; this.held = 0; this.calm = 0; // time into this step (s), how long both feet have waited for his weight, and for how long all has been well
     this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
-    this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3();
+    this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.v = 0; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = false; this.first = false; this.why = '';
   }
 
@@ -155,7 +155,7 @@ export class Stalk {
 
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
   #wants() {
-    const { b, g } = this, C = this.style, V = b.balance.vel;
+    const { b, g } = this, C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
     if (!this.fits || b.wish < 0.05 || abs(V.dot(b.left) - b.vDes.dot(b.left)) > C.calm[0] || abs(V.dot(b.fwd) - b.speed) > C.calm[1] || b.trouble > 0.25) { this.calm = 0; return; }
     if ((this.calm += dt) < C.calm[2]) return;
     const [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (S.state !== 'stance' || N.state === 'swing' || !S.touch || !N.touch || S.phase > 0.08) return;

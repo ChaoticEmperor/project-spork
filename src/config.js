@@ -521,7 +521,7 @@ export const SNEAK = {
   wide: 0.18, closest: 0.11, widest: 0.42, least: 0.08, longest: 0.72, rest: 0.42,     // feet this far apart; the closest and widest a foothold may be; shortest and longest step; how far ahead the last foot lands when he stops (m)
   ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
   lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
-  calm: [0.15, 0.3, 0.5],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s) for so long (s)
+  calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 0.7, brake: 1.5, still: 0.15,       // how fast the plan changes its speed (m/s²), and how slow he must be to have stopped (m/s)
   lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.45,
