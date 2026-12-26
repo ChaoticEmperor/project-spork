@@ -27,7 +27,7 @@ const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litte
 // Nothing outside is as white or as black as a screen can be: fresh snow gives back about two thirds here, or it burns out in the sun and has no shape left
 const EARTH_REAL = {
   meadow: { stuff: 'grass', colour: '#5d6a33', blades: 0.75 }, soil: { stuff: 'soil', colour: '#6b5642' }, beach: { stuff: 'sand', colour: '#c0a67e' }, stones: { stuff: 'gravel', colour: '#7f7a72' }, snow: { stuff: 'snow', colour: '#cfd5da', high: 0.2 },
-  'ice, slippery': { stuff: 'ice', colour: '#93a9b3' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 5 }, coral: { stuff: 'concrete', colour: '#84493a' }, teal: { stuff: 'concrete', colour: '#3b5f62' }, mustard: { stuff: 'concrete', colour: '#937642' }, cream: { stuff: 'concrete', colour: '#aba18e' }, night: { stuff: 'asphalt', colour: '#4a4d59' },
+  'ice, slippery': { stuff: 'ice', colour: '#93a9b3' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 3.2 }, coral: { stuff: 'concrete', colour: '#84493a' }, teal: { stuff: 'concrete', colour: '#3b5f62' }, mustard: { stuff: 'concrete', colour: '#937642' }, cream: { stuff: 'concrete', colour: '#aba18e' }, night: { stuff: 'asphalt', colour: '#4a4d59' },
 };
 /** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
 export function weave(H, n) {
@@ -84,7 +84,7 @@ export class Real {
   #paints() {
     const { uP, uQ, uG } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
       const r = p.real ?? (p.extra ? EARTH_REAL[p.name] : null) ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); if (r.bladeColour) c.set(r.bladeColour); uG.value[i].set(c.r, c.g, c.b); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
-      uQ.value[i].set(p.hot ? -6 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, r.high ?? 0);
+      uQ.value[i].set(p.hot ? -4 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, r.high ?? 0);
     });
   }
   ground([i0, k0, i1, k1], all, edge, reach) {

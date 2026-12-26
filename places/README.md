@@ -49,12 +49,15 @@ real: {
   stuff: { '#8a5a44': 'boards' }, colours: { '#8a5a44': '#6f5540' },                       // what a colour in the make() functions is made of, and the quieter colour it gets
 },
 ```
-`air`: brightness follows by itself, level white ground always gets the brightness `light` (1 day, 0.5 dusk, 0.17 the market). Night, caves, space, volcano: `own: 1` takes the four colours of `light.sky` as the sky and nothing else, `sunColour` and `sunlight` give moonlight, `sunlight: 0` none. `glow` is how bright shining things are, `spill` how much light they throw around them, `rooms` the rooms behind windows, `lamp` the strength of `light.lamps`. `fog: [starts, metres one sees, how high it lies]`. `exposure` last, only for taste.
+`air`: brightness follows by itself, level white ground always gets the brightness `light` (1 day, 0.5 dusk, 0.17 the market). Night, caves, space, volcano: `own: 1` takes the four colours of `light.sky` as the sky and nothing else, `sunColour` and `sunlight` give moonlight, `sunlight: 0` none. `glow` is how bright shining things are, `spill` how much light they throw around them, `rooms` the rooms behind windows, `lamp` the strength of `light.lamps`. `fog: [starts, metres one sees, how high it lies]`. `exposure` last, only for taste. `sky: [4 colours, horizon first]` replaces `light.sky` for `own`. `skylight` (1.5) lifts the shade: 2.1 under trees.
 
-`water`: `murk` per metre until one cannot see the bottom, `dark` per metre until the deep colour is reached, `waves` strength of the small waves, `foam` 1 for the sea. Sand near the water gets wet by itself, the net of light on the bottom comes by itself.
+`water`: `murk` per metre until one cannot see the bottom, `dark` per metre until the deep colour is reached, `waves` strength of the small waves, `foam` 1 for the sea, `sky` how much open sky it mirrors: 1 for the sea, about 0.35 for a brook under trees, or it is a white strip from low down. Sand near the water gets wet by itself, the net of light on the bottom comes by itself.
 
 ### 2. The ground
-Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours here are the true ones, darker than one thinks: grass `#55602f`, soil `#6b5642`, dry sand `#c4aa82`, asphalt `#4a4b4e`, snow `#dfe5ea`.
+Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours here are the true ones, darker than one thinks: grass `#55602f`, soil `#6b5642`, dry sand `#c4aa82`, asphalt `#4a4b4e`, snow `#cfd5da`, never whiter: brighter snow burns out in the sun and loses its shape.
+- `bladeColour`: short grass in another colour than the ground, for example dune grass on sand. A grown patch then has no hard outline.
+- `stuff: 'lava'` with `glow: 3` (or `hot: true` on the paint): dark crust, glowing cracks.
+- The paints every place offers to the owner's hand (snow, ice, lava, stones, meadow, the plain colours) have their materials in one list, `EARTH_REAL` in `real.js`. Do not repeat them in a place.
 - `blades` 0..1 share of short grass that grows on it. `wet` 0..1: over 0.35 puddles form in the low spots of the picture, 1 is a puddle. `steep: 'bank'` = name of the paint that shows where it is too steep. `high` -0.3..0.3: which one lies on top at a border.
 - Borders between paints are made by the shader: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
 - A paint without `real` gets a material by its name (`GUESS` in `real.js`).
@@ -65,17 +68,22 @@ barrel: { …, make: …, real: { stuff: { tint: 'metal', '#b07a52': 'boards' },
 ```
 - `stuff`: one name for all of it, or colour → name; `tint` is the part with the thing's own colour, `all` the rest. `tints`: the true colours, in the same order as the old `tints`. A colour chosen by the owner's hand stays.
 - `top`: 'moss' | 'snow' | 'sand' | 'litter' | 'soil' settles on what looks upward.
+- `mirror: false`: not drawn in the wet street (far houses).
+- The foot of everything takes the colour of the ground it stands on by itself. Materials with `wear: 0` (plastic, cloth, steel) stay clean.
 - `hide: true` leaves out what the new look does better (painted foam, fake reflections). `far: true` + `make(b, d, v, far)`: outside the 30 m the far version is drawn. `shadow`, `dark: false` (throws no darkness on the ground), `spill: false`, `pure: true` (colours as they are).
-- `real.make(b, d, v, far)`: its own seen shape, when the old one does not hold up. Keep the size and place of the solid parts of `make`, use the same dice numbers. Extra shapes: `limb`, `lathe`, `slab`, `stone`, `card` (top of `shape.js`); ready plants in `leaves.js`: `spruce`, `broadleaf`, `palmTop`, `rosette`, `tuft`, `bush`.
+- `real.make(b, d, v, far)`: its own seen shape, when the old one does not hold up. Keep the size and place of the solid parts of `make`, use the same dice numbers. Plants: `hue: [r, g, b]` (factors up to 1) and `foot0` (light left at the lower end of a card) keep twigs from looking alike; use many small cards at the tips, not one large one. Extra shapes: `limb`, `lathe`, `slab`, `stone`, `card` (top of `shape.js`); ready plants in `leaves.js`: `spruce`, `broadleaf`, `palmTop`, `rosette`, `tuft`, `bush`.
 - On single shapes in `make` one may write `stuff: 'room'` (a window with a room behind it; needs a `box`, and `glow` for the light in it), any other material, `shade: 0.5`, `top`, `crisp: true`. The simple look ignores them.
 - Stretched kinds (`box`, `post`, `wall`, `plank` …) get their material from their colour, or from `stuff: 'concrete'` in `put(…)`.
 
-Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss straw roof ice skin room`. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
+Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss straw roof ice lava palmtrunk skin room`. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
+
+### 4. Weather
+`weather: { …, real: { … } }`: other numbers for the new look only. `thin: true` makes streaks that turn to the eye (rain: `size: [0.006, 0.4]`, `opacity: 0.3`, up to 1600). `flat: true` are pointed leaves, each a little different. Whatever comes close to the eye fades out.
 
 ### What it costs
-`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (about 20,000 and 12). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 17, a leaf about 15, water about 20. Memory at Phone about 90 MB, at High about 150 MB and more with the size of the screen. **None of this has been measured on a phone.**
+`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 105 MB, at High about 165 MB and more with the size of the screen. **None of this has been measured on a phone.**
 
-Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away.
+Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away. `test/stuff.cjs` and `test/leaf.cjs` draw all materials and all leaves on a sheet.
 
 ## Edited by hand
 Open a place and press **Edit**. One finger works, two fingers always move the camera; the yellow frame says that a finger changes something.
