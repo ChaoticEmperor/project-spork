@@ -491,7 +491,11 @@ export class Gait {
   //    step, or shoved from the front): both feet stay on the floor and the rear leg keeps pushing
   #pace() {
     const { legs, now, b, G } = this;
-    if (this.running) return 1;
+    if (this.running) {
+      const S = this.launch.on && legs.find((L) => L.state === 'stance'); if (!S || legs[1 - S.i].state !== 'swing') return 1;
+      // His first steps as a runner: does the pushing foot stay behind before the other one is due? Then that one has to be quicker. On a leg that is all stretched out his hips sank to 0.64 m, and he dived two steps later
+      return 1 + clamp((b.balance.com.dot(b.fwd) - S.ankle.dot(b.fwd) - START.spent) * 10, 0, START.quicken);
+    }
     const hurry = 1 + clamp((this.stretch - this.G.hurryFrom) * 3, 0, this.G.hurry), v = b.vDes.dot(b.fwd);
     const S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];
     // Falling past the OUTSIDE of the standing foot while the other one is in the air? Cut this step short: that
