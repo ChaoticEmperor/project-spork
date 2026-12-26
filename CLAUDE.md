@@ -17,6 +17,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `python3 tools/bake_skin.py <base.glb>` rebuilds the smooth body `src/skin-data.js` from the CC0 mannequin of Mesh2Motion. Run it again if PARTS in `src/config.js` changes. It is looks only: physics and tests never read it
 - `node test/stairs.mjs up|down|both <runs> <first seed> [shapes|yard|kerb|slant|run|stop|turn|one]` stairs: which foot on which stair, falls, lean, what the steady hand does
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
+- `node test/start.mjs 24 1 all` setting off out of a stand in 12 ways: speed after 0.4 and 0.8 s, seconds to 90% of the speed, where the first feet land, falls. A tree and settings can follow: `test/start.mjs 24 1 'run;walk' . '{"START.back":0.2}'`
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
 - `node test/ways.mjs [back,left,right,sneak|all] <runs> <first seed> '{"BACK.strike":0.15}'` walking backwards, sideways and in a crouch: drift, step width, how far hips and chest turn, falls
 - `test/page.py` drives the real page in headless Chrome
@@ -112,6 +113,15 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Going down never plan the longest steps: they end on the edge.
 - Getting down into a crouch is a drop: hardly any weight on the feet, so the rear foot can slip back meanwhile. Every wait on the way down needs a way out. He waited half-way for a rear heel that was never allowed to rise (`CROUCH.heelApart` must stay below `apart` − `near`).
 - For a jump his weight must be over the toes and between both feet at take-off, and he lands where his fall ends, not under his hips. That took the 4 steps after a landing down to about 1.
+- Setting off (`launch.js`, `START`): speeding up = g × (how far his weight is ahead of where he presses) ÷ height. With both feet under him that is 0.4 m/s², however far he bends his chest. So he needs a foot BEHIND him before he needs a step: one foot ahead, the rear one pushes and the front one goes first. Feet side by side, one goes back 0.28 m first.
+- In the first 0.1 s of the old start the soles pressed 4 cm AHEAD of the ankles, and hips were told to sink for the long steps of a speed he did not have yet. Look at pressure point and hip height before you ask for more push.
+- A leg that is thrown forward gives an extra push, but takes all of it back when it stops. It is no way to gain speed.
+- A foot out to the side uses up leg length too. Without counting that, the rear leg went dead straight with the heel down and pulled his hips down 13 cm (`#heelNeed`).
+- A runner presses under the middle of the foot, so do not change over to a run before his weight is well ahead of the foot (`START.runLead`). And the first running steps must stay on the floor: in the air he cannot push (`START.runDuty`).
+- Never set off hard AND steer: with the stick going round in a circle he fell in 35 of 48. As soon as the stick swings by 0.3 rad the careful start takes over (`START.steer`). It is also used while the stick keeps moving, on broken ground, after a shove, out of a crouch, with Aim, and for a way further round than 50°.
+
+- Let go in the middle of setting off, he hangs 0.3 m ahead of his foot and cannot stop there. He first takes 3 more quick steps at walking speed (`START.rush`, `Launch.rolls`). Still weak: tapping the stick at running strength, 0.15 to 0.65 s at a time, he falls in about 3 of 100 (the old start: 1 to 2), because now he really is under way when the next tap comes. Longer taps got better (0 in 100, before 7).
+- To compare a faster start with a slower one, compare at the same speed, not at the same second: a sprinter who is at full speed 1 s earlier also meets his next trouble 1 s earlier (90° out of a sprint, tight circles).
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.

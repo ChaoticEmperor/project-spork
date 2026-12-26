@@ -171,6 +171,7 @@ export class Character {
     wish = min(wish, this.gait.climb.pace);                                                          // on stairs the treads set the pace
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
+    if (run === null && !this.aim && !input.strafe && !this.gait.leap) { const roll = this.gait.launch.rolls(wish); if (roll > wish) goal.copy(this.fwd).setLength(wish = roll); }
     this.wanted = wish;                                                 // the speed the player asks for right now (m/s)
 
     // Aim pressed in the middle of a run? His arm goes up at once, but his feet first run out the way they are going. Turned sideways at 3 m/s he had to throw one leg

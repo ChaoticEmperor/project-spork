@@ -3,7 +3,7 @@
 // All of it is "aim for this orientation"; the muscles decide how hard to pull.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { SPINE, SIZE, STAND, CROUCH, LOOK, RUN, PHYSICS } from './config.js';
+import { SPINE, SIZE, STAND, CROUCH, LOOK, RUN, START, PHYSICS } from './config.js';
 import { clamp, lerp, wrap, max, abs, sin, cos, atan2, asin, PI, UP, X, Z, euler, basis, twoBone } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
@@ -57,7 +57,7 @@ export class Posture {
     } else { this.lean += (lean - this.lean) * 0.08; this.leanRate = 0; }
     this.bank += (bank - this.bank) * 0.08;
     lean = this.lean; bank = this.bank;
-    this.hips += ((over.hips ?? lerp(G.hipLean, CROUCH.hips, b.crouch)) - this.hips) * 0.08;
+    this.hips += ((over.hips ?? lerp(lerp(G.hipLean, START.hips, b.gait.launch.k), CROUCH.hips, b.crouch)) - this.hips) * 0.08;
     this.twist += ((over.twist ?? CROUCH.twist * b.crouch * (1 - moving) * -b.gait.lead) - this.twist) * 0.06;
     // A lean or a turn that a skill asks for is a movement: tell the muscles its speed too, or they brake it
     const nodding = bows ? this.leanRate + bow / (over.kd ?? G.trunkKd) : over.lean === undefined ? 0 : clamp((lean - was) / dt, -8, 8), turning = clamp((this.twist - wasTwist) / dt, -6, 6) + sneak * slope, turned = this.twist + sneak * moving * c, H = this.hips, B = over.hips === undefined && !b.crouch ? 0.85 : (1 + H) * 0.5;
@@ -135,8 +135,8 @@ export class Posture {
     // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
     const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
     // How he carries his arms. A walk and a run are two styles: change over within a few steps, or the arms fling out at the first running step
-    const S = this.style, first = !S.arm, k = first ? 1 : 0.5 * b.dt / 0.15, run = b.gait.running, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
-    to('arm', now.arm * 0.75); to('back', run ? now.back : lerp(G.armBack, CROUCH.armFwd, b.crouch)); to('out', run ? now.out : lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
+    const S = this.style, first = !S.arm, go1 = b.gait.launch.k * b.gait.launch.hard, k = first ? 1 : 0.5 * b.dt / lerp(0.15, START.armTime, go1), run = b.gait.running, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
+    to('arm', now.arm * 0.75); to('back', run ? now.back : lerp(lerp(G.armBack, START.armBack, go1), CROUCH.armFwd, b.crouch)); to('out', run ? now.out : lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
     // The arm follows the thigh through a soft copy of its swing (x, v, a). Told where to be, how fast AND how hard to speed up, it really gets there.
     // Without the last part it flew on past the mark, most of all at the first running steps: the upper arm level behind him
     // Both thighs far up in front, as when he brakes low? That is no swing: only what one has more than the other counts, or both fists fly up to his face
@@ -162,7 +162,7 @@ export class Posture {
     // the elbow has a little damping of its own. Let it damp towards the speed the elbow should have, or it brakes every bend and the arm trails half open
     b.rig.moveTone(A.fore, f.rate * S.run, 1);
     // a relaxed arm is two pendulums, not a plank: the forearm lags behind and swings on a little after the upper arm has turned back
-    const loose = G.armLoose * (1 - wobble) * (1 - b.crouch) * (1 - r); f.kp *= 1 - 0.85 * loose; f.kd *= 1 - 0.8 * loose;
+    const loose = G.armLoose * (1 - go1) * (1 - wobble) * (1 - b.crouch) * (1 - r); f.kp *= 1 - 0.85 * loose; f.kd *= 1 - 0.8 * loose;
   }
 
   // Point a hand at a world position (vaulting, bracing, supporting the gun)

@@ -329,6 +329,35 @@ export const RUN = {
   learn: 0.25, gainMax: 0.5, steady: 0.15,
 };
 
+// The first steps out of a stand (launch.js). Pairs are [into a walk, into a run], what lies between is mixed
+export const START = {
+  on: true,                                    // false = always the old, careful start
+  from: 0.7, walk: 1.4, run: 3,                // from this wish on (m/s). Up to `walk` it is all walk, from `run` on all run
+  turn: 0.9, still: 0.35, trouble: 0.2,        // only if the way is no further round than this (rad), he stands this still (m/s) and is this steady (0..1)
+  steer: 0.3, quit: 0.1,                       // the stick swings round by this much (rad) while he sets off? Then the careful start takes over, within this time (s): speeding up AND turning threw him over in 35 of 48 circles
+  swung: 0.2, calm: 0.5,                       // …and not while the stick keeps swinging round: by more than this lately (rad), a memory that fades within this time (s)
+  till: 0.85, time: 1.6,                       // over once he has this share of the speed he wants, and after this long in any case (s)
+  lean: 0.15, fade: 0.4,                       // seconds until he leans in, and until all this has faded out again
+  // the push
+  push: [1, 5], most: [1.3, 9],                // how hard he wants to push forward (m/s²), and the hardest push his fall may give him: a walk starts gently
+  heel: -0.05,                                 // he presses this far behind the ankle (m)
+  hold: [0.1, 0.08],                           // both feet push for so long before the first one leaves (s)
+  wait: 0.25,                                  // a foot still on its way down that is to do the pushing: he waits for it, at most this long (s)
+  leg: 0.846,                                  // pushing off, the leg is at most this long from hip to ankle (m). Beyond that the heel comes up
+  // the feet
+  backFrom: 0.15, back: 0.28, backTime: 0.15,  // wants to run with no foot at least this far behind his weight (m)? Then one goes this far behind the other first (m), in this time (s): something to push off from
+  frontFrom: 0.08, near: [0.3, 0.22], first: -0.06,    // a foot this far behind him already (m)? Then it pushes and the front one goes first: a short step (s), that lands at most this far behind where it stood (m, − = behind)
+  step: [0.4, 0.3], duty: [0.6, 0.5],          // the other first steps: time (s), and share of the stride a foot stands
+  behind: [0, 0.13], blend: [0.35, 0.35],      // they land this far behind his weight (m). The nearer he is to `till`, the more they go where they always go: fading over this share of his speed
+  rush: 3, roll: 1.2, catch: 0.85,             // let go in the middle of it: until this many more feet are down he goes on, at no more than this speed (m/s), with steps this much quicker (share), and only then stops
+  runFrom: 0.45, runLead: 0.18,                // he changes over to a run from this speed on (m/s), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
+  runDuty: 0.5, runDutyTill: 2, boost: 3.5,    // the first running steps hardly leave the floor, for in the air he cannot push: share of the stride a foot stands, back to normal over so many m/s; and how hard he speeds up there (m/s², later RUN.pushMost)
+  // the body
+  h: [0.96, 0.93], tilt: [5, 4],               // hips a little lower, so that the rear leg reaches back further (m); how much a steady trunk matters
+  chest: [0.2, 0.42], hips: 0.8,               // lean (rad), and the share of it the hips take part in: he leans as one piece, from the ankles
+  arm: 1.6, elbow: 1.4, armBack: 0.5, armTime: 0.05,   // into a run the arms start with the first step: how far they swing, elbow bend and how far back they hang (rad), and how soon they are there (s)
+};
+
 // Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
