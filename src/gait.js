@@ -1176,7 +1176,7 @@ export class Gait {
     let most = this.running || b.rough > 0 ? G.reach : lerp(G.aimReach, G.reach, this.ending ? 1 : b.crouch);      // …nor aim where the leg cannot get to: it would shoot out straight, stop dead and shake the whole body
     if (this.halt > 0 || this.running && (abs(this.side) > G.sideFrom || this.boost < 0.5 && this.brisk < 0.5)) { // braking, far out in front: only as far as the leg gets from where the hips will be by then
       const up = (other.state === 'swing' ? b.pelvisY + b.pelvis.v.y * tr - g * tr * tr / 2 : min(b.pelvisY, now.h)) - HIP_DROP - ANKLE_H;
-      most = min(most, sqrt(max(0.04, (this.firm ? G.stopLeg : G.reachLeg) ** 2 - up * up)));
+      most = min(most, sqrt(max(0.04, (this.firm ? G.stopLeg[this.brakes ? 1 : 0] : G.reachLeg) ** 2 - up * up)));
     }
     if (d > most) p.set(hip.x + v4.x * most / d, 0, hip.z + v4.z * most / d);
     if (!this.running && roll < 0.5) b.rest.place(L, other, p, b);                      // about to stand still: a relaxed stance, one foot ahead

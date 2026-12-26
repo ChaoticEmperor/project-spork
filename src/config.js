@@ -335,7 +335,8 @@ export const RUN = {
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)…
   stopRate: 40,                                 // …and how fast that builds up (m/s³)
   stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
-  stopLeg: 0.80,                               // …and never further than a leg of this length reaches (m). With a straight leg he hangs in the air until his hips have dropped, and lands sitting
+  stopLeg: [0.86, 0.80],                        // …and never further than a leg of this length reaches (m): [the first braking foot, the ones after it]. With a straight leg he hangs in the air until his hips have dropped, and lands sitting.
+                                                // (But the first one comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one, in 1 of 6 such stops)
   stopReach: 0.1, stopQuick: 0.5,               // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
   // the next two: [out of a run, out of a sprint]
   stopFly: [0.05, 0.1],                         // the foot on the ground when he makes up his mind is behind him and cannot brake: only this long in the air after it (s), then the first braking foot is down
