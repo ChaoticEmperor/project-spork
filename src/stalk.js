@@ -185,7 +185,7 @@ export class Stalk {
   #lost() {
     const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return 'trouble'; if (b.alert > 0 && this.off.length() > C.lost[4]) return 'shoved';
     const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] * (this.first ? 1.6 : 1) && (l0 > 0 ? 'both, in' : 'both, out');
-    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] * (this.stop ? 1.5 : 1) ? 'far' : N.late > 0.35 ? 'late' : '';
+    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] * (this.stop ? 1.5 : 1) && !(N.s > C.lost[5]) ? 'far' : N.late > 0.35 ? 'late' : '';
   }
 
   // Over to the quick steps, in the middle of whatever he is doing
@@ -210,6 +210,11 @@ export class Stalk {
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
   #wants() {
     const { b, g } = this, C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
+    // Both feet on the floor again, his fall between them, and slow? Then there is nothing to wait for. Left to the quick steps, the rear foot went although his weight was not over the front one yet, and he fell back
+    if (C.again[0] < 1 && this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && this.#feet) {
+      const [A, B] = g.legs, F = v1.copy(A.ankle).sub(B.ankle).dot(b.fwd) > 0 ? A : B, l = v1.copy(b.balance.icp).sub(F.ankle).dot(b.left) * F.side;
+      if (l < C.again[2]) { this.#begin(F, true); return; }
+    }
     if (!this.fits || b.wish < 0.05 || abs(V.dot(b.left) - b.vDes.dot(b.left)) > C.calm[0] || abs(V.dot(b.fwd) - b.speed) > C.calm[1] || b.trouble > 0.25) { this.calm = 0; return; }
     if ((this.calm += dt) < C.calm[2]) return;
     const [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (S.state !== 'stance' || N.state === 'swing' || !S.touch || !N.touch || S.phase > 0.08) return;
