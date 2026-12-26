@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = this.shaky = 0;
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = this.shaky = this.rising = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -42,10 +42,17 @@ export class Stalk {
   // Told to come up, to aim, or to jump? One foot in the air and hardly any speed is no place to change over: the quick steps set that foot down close ahead of him, his weight never got over it, and he
   // fell back (jump) or, already speeding up, forward (coming up). So he finishes the step first, with his weight over the foot that has landed
   get done() { const { b } = this; return !b.low || !!b.aim || b.input.strafe; }
-  quit() { this.on = this.hop = false; this.calm = 0; }
+  quit() { this.calm = 0; if (!this.on) return; this.on = this.hop = false; this.rising = 0; for (const L of this.g.legs) for (const c of L.sole) c.mu = 0.8; }
 
   // A jump out of the sneak: the free foot comes down (a little quicker than usual), and as soon as his weight is between both feet he jumps off both of them. → true while he has to wait for that
-  jumps() { if (!this.on || this.b.skills.vault.wants()) return false; this.hop = true; return !!this.wanted.on; }
+  // Out of a rest after a sneak he first straightens his back, and only then does he push: his hips are high for a crouch there, the push is short, and a back that has to come up 50° in that short time throws him over backwards
+  jumps() {
+    const { b } = this; if (!this.on && !this.rests || b.skills.vault.wants()) return false;
+    if (this.on) { this.hop = true; return !!this.wanted.on; }
+    const C = this.now, up = v1.set(0, 1, 0).applyQuaternion(b.chest.q); this.rising += dt; Object.assign(b.over, { lean: lerp(C.lean, C.rise[1], smooth(this.rising / C.rise[0])), hips: 0.5, kp: 170, kd: 26, cap: 110 });
+    if (this.rising < C.rise[0] * 1.6 && asin(clamp(up.dot(b.fwd), -1, 1)) > C.rise[1] + 0.1) return true;
+    this.hop = this.rests = false; this.rising = 0; b.input.jump = false; b.skills.jump.start(C.rise[2], C.hop[4]); return true;
+  }
 
   // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
   sets() {
@@ -197,7 +204,7 @@ export class Stalk {
 
   // Over to the quick steps, in the middle of whatever he is doing
   #leave(why) {
-    const { g, b, S, N, K } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; this.why = why; this.shaky = this.now.shaky[0];
+    const { g, b, S, N, K } = this; this.quit(); this.why = why; this.shaky = this.now.shaky[0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
     const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
     g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
@@ -212,7 +219,7 @@ export class Stalk {
     this.halt = true; this.t = this.K.both; this.K.h = this.now.restH + 0.6 * clamp(this.at[0].distanceTo(this.at[1]) - 0.36, 0, 0.15);      // (feet further apart: not so low, or the rear ankle comes to its stop and pushes him off his balance)
     g.down = g.stepOut = g.soon = false; g.want.copy(b.balance.com); this.drive(); return true;
   }
-  #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
+  #rest() { const { b, g } = this; this.quit(); g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
 
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
   #wants() {
