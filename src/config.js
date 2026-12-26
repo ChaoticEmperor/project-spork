@@ -356,6 +356,7 @@ export const RUN = {
 export const HALT = {
   over: 0.3, least: 0.9,                      // he stays on a braking foot if his fall ends no further than this beyond its toes (m), and only if he still moves this fast (m/s)
   overLater: 0.22,                             // the same limit once the foot is down already and has taken some speed away
+  stuck: 0.05,                                 // the stick is back? Then only if his fall ends no further than this beyond the ankle (m)
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
   pushing: 0.5,                                // …nor while he is still speeding up harder than this (m/s²): in those quick steps the braking foot lands too far out, stops him dead behind it, and he falls back
