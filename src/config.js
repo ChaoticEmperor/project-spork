@@ -536,6 +536,7 @@ export const SNEAK = {
   lies: 0.03,                                  // …and his weight lies this far ahead of the middle (m): once the rear heel is up, only its toes are left behind him
   hush: 9,                                     // how firmly he is held at rest after a sneak (1/s), see `pull`
   rush: [0.03, 15, 0.8],                       // falling to the side of the free foot by more than this (m), that foot hurries: this much per metre, at most this much faster
+  answer: 1,                                   // how fully the foothold answers for what the sole could not put right
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
