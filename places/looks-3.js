@@ -49,7 +49,7 @@ export const CRYSTAL = /* glsl */`
 // ── lava as a surface of its own: plates of dark crust that drift, tear and glow where they part. The colour follows the heat as it does in a forge: dark red, orange, yellow ──
 export const LAVA = /* glsl */`
   float t = uTime * 0.02; vec2 at = vW.xz + uFlow * uTime, bent = 0.5 * vec2(noise3(vW.xz * 0.05 + t * 0.3), noise3(vW.zx * 0.06 + 0.4 - t * 0.2)); vec4 a = texture(uColour, vec3((at + bent) * 0.27, 24.0)), b = texture(uColour, vec3((at.yx * 0.93 + bent * 1.6) * 0.62 + t, 24.0)), rl = texture(uRelief, vec3((at + bent) * 0.27, 24.0));
-  float depth = max(0.0, vW.y - highAt(vW.xz)), shore = smoothstep(0.02, 0.22, depth), slow = noise3(vW.xz * 0.035 + t * 0.15), crack = pow(1.0 - a.a, 2.2) * 1.5 + 0.35 * pow(1.0 - b.a, 3.0), heat = clamp(crack * (0.75 + 0.5 * slow) + 0.2 * smoothstep(0.1, 0.5, slow + 0.4 * (0.5 - a.a)), 0.0, 1.0); heat *= mix(0.55, 1.0, shore); heat = max(heat, 0.55 * smoothstep(0.03, 0.0, abs(depth - 0.05)) * (0.6 + 0.5 * slow));
+  float depth = max(0.0, vW.y - highAt(vW.xz)), shore = smoothstep(0.02, 0.22, depth), slow = noise3(vW.xz * 0.035 + t * 0.15), crack = pow(1.0 - a.a, 3.4) * 1.5 + 0.22 * pow(1.0 - b.a, 4.0), heat = clamp(crack * (0.62 + 0.75 * slow) + 0.3 * smoothstep(0.25, 0.8, slow + 0.5 * (0.5 - a.a)), 0.0, 1.0); heat *= mix(0.55, 1.0, shore); heat = max(heat, 0.55 * smoothstep(0.03, 0.0, abs(depth - 0.05)) * (0.6 + 0.5 * slow));
   vec3 fire = mix(mix(vec3(0.12, 0.004, 0.0), vec3(1.0, 0.1, 0.008), smoothstep(0.08, 0.42, heat)), mix(vec3(1.5, 0.36, 0.03), vec3(2.0, 1.05, 0.28), smoothstep(0.7, 1.0, heat)), smoothstep(0.38, 0.75, heat)) * smoothstep(0.03, 0.3, heat);
   vec3 crust = vec3(0.022, 0.019, 0.02) * (0.6 + 1.2 * a.a);`;
 
@@ -74,10 +74,10 @@ export function quartz(b, d, r, h, colour, { at = [0, 0, 0], lean = [0, 0], turn
 }
 /** a rounded, chipped block of stone, w × h × d, its bottom middle at `at` */
 export const block = (b, w, h, d, colour, o = {}) => b.box(w, h, d, colour, { stuff: 'rock', ...o });
-/** a bar of rock through the points [[x, y, z], …], r thick, thicker and thinner by itself, both ends closed. flat: height as a share of its width */
-export function rockbar(b, d, points, r, colour, { sides = 12, flat = 0.75, lumps = 0.2, seed = 0, ends = 1.25, ...o } = {}) {
+/** a bar of rock through the points [[x, y, z], …], r thick, thicker and thinner by itself, both ends closed. flat: height as a share of its width. arch: true for a bar that stands up in the x-y plane, also straight up */
+export function rockbar(b, d, points, r, colour, { sides = 12, flat = 0.75, lumps = 0.2, seed = 0, ends = 1.25, arch = false, ...o } = {}) {
   const n = points.length, p = [0, 1, 2, 3, 4].map((i) => 6 * d(seed + i)), ring = points.map((q, i) => { const a = points[max(0, i - 1)], c = points[min(n - 1, i + 1)], l = hypot(c[0] - a[0], c[2] - a[2]) || 1, ux = (c[2] - a[2]) / l, uz = -(c[0] - a[0]) / l, e = Math.abs(i / (n - 1) * 2 - 1), R = r * lerp(1, ends, e ** 3) * (1 + 0.6 * lumps * sin(i * 1.7 + p[0])) * (i === 0 || i === n - 1 ? 0.7 : 1);
-    return Array.from({ length: sides }, (_, j) => { const w = j / sides * TAU, k = R * (1 + lumps * (0.55 * sin(w * 2 + p[1] + i * 0.9) + 0.45 * sin(w * 3 + p[2] - i * 1.3) + 0.3 * sin(w * 5 + p[3] + i * 2.1))); return [q[0] + ux * cos(w) * k, q[1] + sin(w) * k * flat, q[2] + uz * cos(w) * k]; }); }), P = [];
+    return Array.from({ length: sides }, (_, j) => { const w = j / sides * TAU, k = R * (1 + lumps * (0.55 * sin(w * 2 + p[1] + i * 0.9) + 0.45 * sin(w * 3 + p[2] - i * 1.3) + 0.3 * sin(w * 5 + p[3] + i * 2.1))); if (arch) { const m = hypot(c[0] - a[0], c[1] - a[1]) || 1; return [q[0] - (c[1] - a[1]) / m * sin(w) * k, q[1] + (c[0] - a[0]) / m * sin(w) * k, q[2] + -cos(w) * k * flat]; } return [q[0] + ux * cos(w) * k, q[1] + sin(w) * k * flat, q[2] + uz * cos(w) * k]; }); }), P = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < sides; j++) { const k = (j + 1) % sides; P.push(...ring[i][j], ...ring[i][k], ...ring[i + 1][k], ...ring[i][j], ...ring[i + 1][k], ...ring[i + 1][j]); } for (const [i, s] of [[0, 1], [n - 1, -1]]) for (let j = 0; j < sides; j++) { const k = (j + 1) % sides; P.push(...points[i], ...ring[i][s > 0 ? k : j], ...ring[i][s > 0 ? j : k]); }
   return b.tris(P, colour, { angle: 1.1, stuff: 'rock', ...o });
 }
@@ -130,4 +130,14 @@ export const chip = (b, d, r, colour, o = {}) => lumpy(b, d, [[0.55, -0.45], [1,
 /** a print in dust, 1 × 1 × 1: soft ribs across it, round ends */
 export function print(b) {
   const n = 22, P = [], at = (i, s) => { const t = i / n - 0.5, w = 0.5 * Math.sqrt(max(0, 1 - Math.abs(2 * t) ** 6)); return [s * w, 0.72 + 0.28 * cos(t * TAU * 5.5), t]; }; for (let i = 0; i < n; i++) { const A = at(i, -1), B = at(i + 1, -1), D = at(i + 1, 1), E = at(i, 1); P.push(...A, ...B, ...D, ...A, ...D, ...E); } return b.tris(P, 'tint', { angle: 0.9, stuff: 'regolith' });
+}
+/** a volcano: a cone with gullies that widen downwards, a torn rim, a glowing throat, thin streams of lava in the gullies that face -z. rings: [[radius, height], …] from the foot */
+export function volcano(b, d) {
+  const N = noise(3, 'slope'), n = 56, K = 13, foot = 17, spot = (k, i) => { const t = k / K, j = i % n, a = j / n * TAU, r0 = lerp(foot, 3.9, t ** 0.62), y0 = 15.4 * t ** 1.18, x = sin(a), z = cos(a), g = N(x * 4.5 + 3, z * 4.5) * 0.6 + 0.4 * N(x * 11, z * 11 + 7), rough = N(x * 6 + t * 5, z * 6 - t * 4), r = r0 * (1 + 0.13 * g * (1 - 0.6 * t) + 0.05 * rough); return [r * x, y0 + (k === K ? 1.1 * N(x * 3 + 9, z * 3) + 0.5 * rough : k ? 0.5 * rough : 0), r * z]; }, sets = [[], [], []], T = [], G = [];
+  for (let k = 0; k < K; k++) for (let i = 0; i < n; i++) { const A = spot(k, i), B = spot(k, i + 1), D = spot(k + 1, i + 1), E = spot(k + 1, i); sets[k > 9 ? 2 : k > 4 ? 1 : 0].push(...A, ...B, ...D, ...A, ...D, ...E); }
+  sets.forEach((S, i) => b.tris(S, ['#403a39', '#463c39', '#4d3d38'][i], { angle: 0.9, stuff: 'clinker', shade: 0.95 }));
+  for (let i = 0; i < n; i++) { const A = spot(K, i), B = spot(K, i + 1), q = (p, f, y) => [p[0] * f, y, p[2] * f]; T.push(...A, ...B, ...q(B, 0.78, 13.6), ...A, ...q(B, 0.78, 13.6), ...q(A, 0.78, 13.6)); G.push(...q(A, 0.8, 13.7), ...q(B, 0.8, 13.7), 0, 13.6, 0); } b.tris(T, '#7a3a22', { angle: 0.9, stuff: 'clinker', glow: 0.35 }).tris(G, '#ff8a34', { glow: 1, stuff: 'plastic' });
+  for (const [f, w, last] of [[27, 0.24, 0.5], [30, 0.13, 4], [23, 0.17, 3], [28.6, 0.09, 1.5], [34, 0.12, 6]]) { const S = [], at = (k, u) => { const t = k - Math.floor(k), i = f + 1.1 * N(k * 0.7 + f, 2), j = Math.floor(i), g = i - j, A = spot(Math.floor(k), j), B = spot(Math.floor(k), j + 1), D = spot(Math.min(K, Math.floor(k) + 1), j), E = spot(Math.min(K, Math.floor(k) + 1), j + 1), m = [0, 1, 2].map((q) => lerp(lerp(A[q], B[q], g), lerp(D[q], E[q], g), t)), l = hypot(B[0] - A[0], B[2] - A[2]); return [m[0] * 1.02 + u * (B[0] - A[0]) / l, m[1] + 0.16, m[2] * 1.02 + u * (B[2] - A[2]) / l]; };
+    for (let k = K - 0.01; k > last; k -= 0.5) { const wide = (q) => w * (1 + 0.09 * (K - q)) * (0.45 + 1.1 * d((q * 10 | 0) + f)), a = k, c = max(last, k - 0.5), A = at(c, -wide(c)), B = at(c, wide(c)), D = at(a, wide(a)), E = at(a, -wide(a)); S.push(...A, ...B, ...D, ...A, ...D, ...E); } for (let q = 0; q < S.length; q += 18) b.tris(S.slice(q, q + 18), ['#ff7422', '#e2500f', '#ff8a38', '#b8370a'][Math.floor(4 * d(q + f * 7))], { glow: 0.62 + 0.25 * d(q + f), stuff: 'clinker' }); }
+  return b;
 }
