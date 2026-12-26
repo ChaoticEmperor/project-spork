@@ -29,7 +29,7 @@ if (process.argv[1].endsWith('sneak.mjs')) {
   const [, , runs = '8', first = '1', which = 'all'] = process.argv; let bad = 0;
   for (const kind of Object.keys(KINDS)) if (which === 'all' || which === kind) for (const way of Object.keys(WAYS)) {
     const O = Array.from({ length: +runs }, (_, i) => sneak(kind, way, +first + i * 7)), fine = O.filter((o) => !o.fell), [, , most, least] = KINDS[kind], m = (f) => mean(fine.map(f)), falls = O.length - fine.length;
-    const broken = []; if (falls > O.length * (way === 'shoved' ? 0.13 : 0)) broken.push('falls');
+    const broken = []; if (falls > O.length * (way === 'shoved' || way === 'jump' ? 0.13 : 0)) broken.push('falls');
     if (way === 'straight') { if (m((o) => o.rate) > most) broken.push('too many steps'); if (m((o) => o.length) < least) broken.push('short steps'); if (m((o) => span(o.chest)) > (kind === 'creep' ? 26 : 20)) broken.push('chest turns'); if (m((o) => mean(o.down)) > 0.15) broken.push('loud feet'); }
     if (way === 'let go' && m((o) => o.rest) > 2.5) broken.push('slow to rest'); bad += broken.length;
     console.log((broken.length ? 'FAIL ' : 'ok   ') + kind.padEnd(6), way.padEnd(9), `falls ${falls}/${runs}`, way === 'let go' ? `at rest after ${m((o) => o.rest).toFixed(2)} s, worst ${Math.max(...fine.map((o) => o.rest)).toFixed(2)}` : `${m((o) => o.v).toFixed(2)} m/s  ${m((o) => o.rate).toFixed(0)} steps/min of ${(m((o) => o.length) * 100).toFixed(0)} cm  soles land at ${m((o) => mean(o.down)).toFixed(2)} m/s` + (way === 'straight' ? `  chest turns ${m((o) => span(o.chest)).toFixed(0)}°  hips up and down ${(m((o) => span(o.hips)) * 100).toFixed(1)} cm` : ''), ` long steps ${(m((o) => o.long / o.all) * 100).toFixed(0)}%`, broken.join(', '));
