@@ -71,7 +71,7 @@ export class Shape {
   }
   cone(r, h, colour, o) { return this.post(r, 0, h, colour, o); }
   ball(r, colour, o = {}) {
-    if (o.rough) return this.stone(r, colour, { ...o, lift: false }); const s = o.squash ?? [1, 1, 1], k = r < 0.05 ? 0 : r < 0.16 ? 1 : r < 0.6 ? 2 : 3, G = balls[k] ??= flat(new IcosahedronGeometry(1, k)), P = new Float32Array(G.p.length), N = new Float32Array(P.length);
+    if (o.rough) return this.stone(r, colour, { ...o, lift: false }); const s = o.squash ?? [1, 1, 1], k = r < 0.065 ? 0 : r < 0.16 ? 1 : r < 0.6 ? 2 : 3, G = balls[k] ??= flat(new IcosahedronGeometry(1, k)), P = new Float32Array(G.p.length), N = new Float32Array(P.length);
     for (let i = 0; i < P.length; i += 3) { const x = G.p[i], y = G.p[i + 1], z = G.p[i + 2]; P[i] = x * r * s[0]; P[i + 1] = y * r * s[1]; P[i + 2] = z * r * s[2]; const a = x / s[0], b = y / s[1], d = z / s[2], l = hypot(a, b, d); N[i] = a / l; N[i + 1] = b / l; N[i + 2] = d / l; }
     return this.#add(this.body, colour, o, P, N, this.#lay(P, N), this.o.unit ? new Array(P.length / 3).fill(104) : null);
   }
