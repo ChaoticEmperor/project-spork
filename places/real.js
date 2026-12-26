@@ -144,8 +144,8 @@ export class Real {
 
   // ── light ──
   light(k) {
-    const H = this.host, a = this.air; if (!this.lit) { this.lit = true; this.quiet(() => a.make(this.place.light, { ...this.look.air })); H.scene.environment = a.env; this.u.uSunE.value.copy(a.sunE).multiplyScalar(1 / Math.PI); const s = this.look.air ?? {}; this.lamp = s.lamp ?? 0.25; this.u.uLamp.value = s.glow ?? 1.2; this.u.uLampRoom.value = s.rooms ?? 1; this.u.uSoft.value.set(...a.skyE.map((e) => e / Math.PI * 0.6)); H.fog = null; H.scene.fog.near = 40; H.scene.fog.far = 900; }
-    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); H.sunDir.copy(a.sunDir); H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure * 0.95; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
+    const H = this.host, a = this.air; if (!this.lit) { this.lit = true; const { light, air: s } = H.lightNow(); this.quiet(() => a.make(light, s)); H.scene.environment = a.env; this.u.uSunE.value.copy(a.sunE).multiplyScalar(1 / Math.PI); this.lamp = s.lamp ?? 0.25; this.u.uLamp.value = s.glow ?? 1.2; this.u.uLampRoom.value = s.rooms ?? 1; this.u.uSoft.value.set(...a.skyE.map((e) => e / Math.PI * 0.6)); H.scene.fog.near = 40; H.scene.fog.far = 900; }
+    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); H.sunDir.copy(a.sunDir); H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
   }
   quiet(f) { const R = this.renderer, r = R.render; R.render = R.plain; try { f(); } finally { R.render = r; } }
   grown(k) { if (this.grass) this.grass.material.userData.grow = k; this.growth = k; }
@@ -177,7 +177,7 @@ export class Real {
   uniforms(m) { return (m.own ??= m.userData.u); }
   // how much light the shining things throw on every spot of the ground: 48 × 48 dots, worked out on the processor when the place is made (one lamp more costs 2304 small sums)
   #spill() {
-    const n = 48, E = new Float32Array(n * n * 3), S = (this.look.air?.spill ?? 6) * this.u.uLamp.value, m = new THREE.Matrix4(); let any = 0;
+    const n = 48, E = new Float32Array(n * n * 3), S = (this.host.lightNow().air.spill ?? 6) * this.u.uLamp.value, m = new THREE.Matrix4(); let any = 0;
     const throwLight = (px, py, pz, r, gr, bl) => { const g = this.place.height(clamp(px, -HALF, HALF), clamp(pz, -HALF, HALF)), up = max(0.4, min(py - g, 6)); any += gr; for (let z = 0, i = 0; z < n; z++) { const dz = (z + 0.5) / n * 34 - 17 - pz; for (let x = 0; x < n; x++, i += 3) { const dx = (x + 0.5) / n * 34 - 17 - px, q = dx * dx + dz * dz + up * up, w = up / (q * Math.sqrt(q) + 0.6); E[i] += r * w; E[i + 1] += gr * w; E[i + 2] += bl * w; } } };
     for (const w of [this.place.water ?? []].flat()) if (w.real?.lava && this.place.world.ground) for (let x = -16; x <= 16; x += 2) for (let z = -16; z <= 16; z += 2) if (this.place.height(clamp(x, -HALF, HALF), clamp(z, -HALF, HALF)) < w.y - 0.05) { const k = w.real.lava * (w.real.throws ?? 0.5); throwLight(x, w.y + 1.2, z, k, 0.2 * k, 0.02 * k); }
     for (const b of this.host.batches.values()) { const L = b.list.length && this.host.shape(b.list[0].kind)[b.list[0].v].real.lamps; if (!L?.length || b.K.real?.spill === false) continue; for (const o of b.list) { this.host.matrix(o, m); const t = this.tone(o, b.K, c); for (const l of L) {

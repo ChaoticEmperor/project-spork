@@ -59,6 +59,42 @@ const DOME = /* glsl */`precision highp sampler2DArray;
     #include <colorspace_fragment>
   }`;
 
+/** Sky and light in numbers, without the graphics chip: the simple look (plain.js) uses only this part. light: the place's `light`, air: its `real.air`
+ *  → { map: 64 × 40 half floats, bright: W × H × 3 plain numbers, sunDir, sunLight, skyE: light of the sky on level ground, zenith, ground, far, haze, clouds, below, exposure } */
+export function workOut(light, air = {}) {
+  const a = { haze: 1.3, clouds: 0.35, grey: 0, own: 0, light: 1, sunlight: 1, skylight: 1.5, ground: '#6d6552', fog: [8, 140, 14], ...air }, [az, up] = (a.sun ?? light.sun?.slice(2) ?? [306, 51]).map((v) => v * PI / 180), D = new THREE.Vector3(sin(az) * cos(up), sin(up), cos(az) * cos(up));
+  const T = thick(0, max(0.02, D.y), a.haze).map((o) => exp(-o)), px = new Float32Array(W * H * 3), hue = new THREE.Color();
+  // sunlight that reaches each height, worked out once
+  const reach = Array.from({ length: 24 }, (_, i) => thick((i / 23) ** 2 * 60000, max(0.02, D.y), a.haze, 8).map((o) => exp(-o)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const el = (y / (H - 1)) ** 2 * PI / 2, up1 = max(sin(el), 0.004), flat = cos(el), az1 = x / (W - 1) * PI, c = flat * cos(az1) * cos(up) + sin(el) * sin(up), far = -EARTH * up1 + sqrt(EARTH * EARTH * (up1 * up1 - 1) + TOP * TOP);
+    const pr = 3 / (16 * PI) * (1 + c * c), g = 0.76, pm = 3 / (8 * PI) * ((1 - g * g) * (1 + c * c)) / ((2 + g * g) * (1 + g * g - 2 * g * c) ** 1.5), o = [0, 0, 0], L = [0, 0, 0]; let last = 0;
+    for (let i = 0; i < 16; i++) { const next = far * ((i + 1) / 16) ** 2, t = (last + next) / 2, dt = next - last, h = max(0, sqrt(EARTH * EARTH + t * t + 2 * EARTH * t * up1) - EARTH), dr = exp(-h / 8000), dm = exp(-h / 1200) * a.haze, oz = max(0, 1 - Math.abs(h - 25000) / 15000), R = reach[min(23, Math.round(sqrt(h / 60000) * 23))];
+      for (let k = 0; k < 3; k++) { const e = RAY[k] * dr + 4.4e-6 * dm + OZONE[k] * oz, sr = RAY[k] * dr, sm = 3.996e-6 * dm, cut = exp(-e * dt); L[k] += exp(-o[k]) * (1 - cut) / max(e, 1e-12) * (sr * pr + sm * pm + 0.055 * (sr + sm)) * R[k]; o[k] += e * dt; }      // 0.055: light that was scattered more than once
+      last = next; }
+    const j = (y * W + x) * 3; for (let k = 0; k < 3; k++) px[j + k] = L[k];
+  }
+  // how much falls on level ground: from the sky (all directions), from the sun
+  const sum = (P) => { const E = [0, 0, 0]; for (let y = 0; y < H; y++) { const e0 = (max(0, y - 0.5) / (H - 1)) ** 2 * PI / 2, e1 = (min(H - 1, y + 0.5) / (H - 1)) ** 2 * PI / 2, w = (sin(e1) ** 2 - sin(e0) ** 2) / 2 * 2 * PI; for (let x = 0; x < W; x++) { const s = x === 0 || x === W - 1 ? 0.5 : 1; for (let k = 0; k < 3; k++) E[k] += P[(y * W + x) * 3 + k] * w * s / (W - 1); } } return E; };
+  const cover = clamp(a.clouds * 0.35 + a.grey * 0.65), sunny = max(0, 1 - a.grey * 1.02) * a.sunlight, sky = sum(px), mean = lum(sky) / PI, sunE = T.slice();
+  if (a.sunColour) { hue.set(a.sunColour); const k = lum(sunE) / max(1e-4, lum([hue.r, hue.g, hue.b])); [hue.r, hue.g, hue.b].forEach((v, i) => { sunE[i] = v * k; }); }
+  const stops = (a.sky ?? light.sky ?? ['#dfeef2', '#a9cfe0', '#6faed0', '#3f86b8']).map((s) => new THREE.Color(s)), own = lum(stops.reduce((q, c) => [q[0] + c.r / 4, q[1] + c.g / 4, q[2] + c.b / 4], [0, 0, 0]));
+  const spread = lum(sunE) * max(0.05, D.y) * 0.45;       // the part of the sun that a closed layer of cloud lets through, spread over the whole sky
+  for (let y = 0; y < H; y++) { const el = (y / (H - 1)) ** 2 * PI / 2, t = min(0.999, sin(el) * 200 / 150) * 3, n = Math.floor(t); hue.copy(stops[n]).lerp(stops[min(3, n + 1)], t - n); const g = (1 + 2 * sin(el)) / 3 * (mean + spread / PI) * 1.05;
+    for (let x = 0; x < W; x++) { const j = (y * W + x) * 3, grey = [g * 0.95, g, g * 1.07], o = [hue.r, hue.g, hue.b]; for (let k = 0; k < 3; k++) px[j + k] = lerp(lerp(px[j + k], grey[k], a.grey), o[k] / max(own, 0.004) * mean, a.own) * a.skylight; } }
+  // the eye gets used to it: level white ground gets the brightness `light`
+  const E = sum(px), all = lum(E) + lum(sunE) * D.y * sunny, k = PI * a.light / max(1e-6, all), map = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) map[i * 4 + c] = half(px[i * 3 + c] *= k); map[i * 4 + 3] = half(1); }
+  const sunLight = new THREE.Vector3(...sunE.map((v) => v * k * sunny)), skyE = E.map((v) => v * k), top = (H - 1) * W * 3, down = [0, 1, 2].map((c) => skyE[c] + sunLight.getComponent(c) * D.y); hue.set(a.ground);
+  const mid = Math.round(H * 0.3) * W + (W >> 1), F = a.fog; return { map, bright: px, sunDir: D, sunLight, skyE, zenith: [0, 1, 2].map((c) => px[top + c] * 0.4 + skyE[c] / PI * 0.75), ground: [hue.r * down[0] / PI, hue.g * down[1] / PI, hue.b * down[2] / PI], far: new THREE.Color(px[mid * 3], px[mid * 3 + 1], px[mid * 3 + 2]), haze: [F[0], 2 / F[1], 1 / F[2], 0.12 / F[1]], clouds: a.clouds, sunny, below: a.below ?? 0, exposure: (a.exposure ?? 1) * BRIGHT, light: a.light };
+}
+/** the brightness of all pictures of the new look. Compared in six places (forest, rice, harbour, roofs, islands, beach): the film curve ACES at 1.12 beat AgX, which is milky as it comes and pink on sand when it is made stronger */
+export const BRIGHT = 1.12;
+/** the same film curve on the processor (ACES as in Three.js), for the simple look, which has no such step of its own → linear colour 0..1 */
+export function film(r, g, b, exposure) {
+  const k = exposure / 0.6, x = [0.59719 * r + 0.35458 * g + 0.04823 * b, 0.076 * r + 0.90834 * g + 0.01566 * b, 0.0284 * r + 0.13383 * g + 0.83777 * b].map((v) => { v *= k; return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081); });
+  return [1.60475 * x[0] - 0.53108 * x[1] - 0.07367 * x[2], -0.10208 * x[0] + 1.10813 * x[1] - 0.00605 * x[2], -0.00327 * x[0] - 0.07276 * x[1] + 1.07602 * x[2]].map((v) => clamp(v));
+}
+
 export class Air {
   /** noise: the stack of pictures from stuff.js */
   constructor(renderer, noise) {
@@ -71,32 +107,9 @@ export class Air {
     this.stage = new THREE.Scene(); this.stage.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), this.mat)); this.pmrem = new THREE.PMREMGenerator(renderer);
   }
   /** work out sky and light for a place. light: the place's `light`, air: its `real.air` */
-  make(light, air = {}) {
-    const a = { haze: 1.3, clouds: 0.35, grey: 0, own: 0, light: 1, sunlight: 1, skylight: 1.5, ground: '#6d6552', fog: [8, 140, 14], ...air }, [az, up] = (a.sun ?? light.sun?.slice(2) ?? [306, 51]).map((v) => v * PI / 180), D = this.sunDir.set(sin(az) * cos(up), sin(up), cos(az) * cos(up));
-    const T = thick(0, max(0.02, D.y), a.haze).map((o) => exp(-o)), px = new Float32Array(W * H * 3), hue = new THREE.Color();
-    // sunlight that reaches each height, worked out once
-    const reach = Array.from({ length: 24 }, (_, i) => thick((i / 23) ** 2 * 60000, max(0.02, D.y), a.haze, 8).map((o) => exp(-o)));
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const el = (y / (H - 1)) ** 2 * PI / 2, up1 = max(sin(el), 0.004), flat = cos(el), az1 = x / (W - 1) * PI, c = flat * cos(az1) * cos(up) + sin(el) * sin(up), far = -EARTH * up1 + sqrt(EARTH * EARTH * (up1 * up1 - 1) + TOP * TOP);
-      const pr = 3 / (16 * PI) * (1 + c * c), g = 0.76, pm = 3 / (8 * PI) * ((1 - g * g) * (1 + c * c)) / ((2 + g * g) * (1 + g * g - 2 * g * c) ** 1.5), o = [0, 0, 0], L = [0, 0, 0]; let last = 0;
-      for (let i = 0; i < 16; i++) { const next = far * ((i + 1) / 16) ** 2, t = (last + next) / 2, dt = next - last, h = max(0, sqrt(EARTH * EARTH + t * t + 2 * EARTH * t * up1) - EARTH), dr = exp(-h / 8000), dm = exp(-h / 1200) * a.haze, oz = max(0, 1 - Math.abs(h - 25000) / 15000), R = reach[min(23, Math.round(sqrt(h / 60000) * 23))];
-        for (let k = 0; k < 3; k++) { const e = RAY[k] * dr + 4.4e-6 * dm + OZONE[k] * oz, sr = RAY[k] * dr, sm = 3.996e-6 * dm, cut = exp(-e * dt); L[k] += exp(-o[k]) * (1 - cut) / max(e, 1e-12) * (sr * pr + sm * pm + 0.055 * (sr + sm)) * R[k]; o[k] += e * dt; }      // 0.055: light that was scattered more than once
-        last = next; }
-      const j = (y * W + x) * 3; for (let k = 0; k < 3; k++) px[j + k] = L[k];
-    }
-    // how much falls on level ground: from the sky (all directions), from the sun
-    const sum = (P) => { const E = [0, 0, 0]; for (let y = 0; y < H; y++) { const e0 = (max(0, y - 0.5) / (H - 1)) ** 2 * PI / 2, e1 = (min(H - 1, y + 0.5) / (H - 1)) ** 2 * PI / 2, w = (sin(e1) ** 2 - sin(e0) ** 2) / 2 * 2 * PI; for (let x = 0; x < W; x++) { const s = x === 0 || x === W - 1 ? 0.5 : 1; for (let k = 0; k < 3; k++) E[k] += P[(y * W + x) * 3 + k] * w * s / (W - 1); } } return E; };
-    const cover = clamp(a.clouds * 0.35 + a.grey * 0.65), sunny = max(0, 1 - a.grey * 1.02) * a.sunlight, sky = sum(px), mean = lum(sky) / PI, sunE = T.slice();
-    if (a.sunColour) { hue.set(a.sunColour); const k = lum(sunE) / max(1e-4, lum([hue.r, hue.g, hue.b])); [hue.r, hue.g, hue.b].forEach((v, i) => { sunE[i] = v * k; }); }
-    const stops = (a.sky ?? light.sky ?? ['#dfeef2', '#a9cfe0', '#6faed0', '#3f86b8']).map((s) => new THREE.Color(s)), own = lum(stops.reduce((q, c) => [q[0] + c.r / 4, q[1] + c.g / 4, q[2] + c.b / 4], [0, 0, 0]));
-    const spread = lum(sunE) * max(0.05, D.y) * 0.45;       // the part of the sun that a closed layer of cloud lets through, spread over the whole sky
-    for (let y = 0; y < H; y++) { const el = (y / (H - 1)) ** 2 * PI / 2, t = min(0.999, sin(el) * 200 / 150) * 3, n = Math.floor(t); hue.copy(stops[n]).lerp(stops[min(3, n + 1)], t - n); const g = (1 + 2 * sin(el)) / 3 * (mean + spread / PI) * 1.05;
-      for (let x = 0; x < W; x++) { const j = (y * W + x) * 3, grey = [g * 0.95, g, g * 1.07], o = [hue.r, hue.g, hue.b]; for (let k = 0; k < 3; k++) px[j + k] = lerp(lerp(px[j + k], grey[k], a.grey), o[k] / max(own, 0.004) * mean, a.own) * a.skylight; } }
-    // the eye gets used to it: level white ground gets the brightness `light`
-    const E = sum(px), all = lum(E) + lum(sunE) * D.y * sunny, k = PI * a.light / max(1e-6, all), data = this.map.image.data; for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) data[i * 4 + c] = half(px[i * 3 + c] * k); data[i * 4 + 3] = half(1); } this.map.needsUpdate = true;
-    this.sunLight.set(...sunE.map((v) => v * k * sunny)); this.sunE = this.sunLight.clone(); this.skyE = E.map((v) => v * k);
-    const top = (H - 1) * W * 3, U = this.mat.uniforms; U.uZenith.value.set(...[0, 1, 2].map((c) => px[top + c] * k * 0.4 + this.skyE[c] / PI * 0.75)); hue.set(a.ground); const down = [0, 1, 2].map((c) => this.skyE[c] + this.sunLight.getComponent(c) * D.y); U.uGround.value.set(hue.r * down[0] / PI, hue.g * down[1] / PI, hue.b * down[2] / PI); U.uCloud.value.set(a.clouds, 0.11, 0, 0); U.uDisc.value = sunny > 0.02 ? 1 : 0; U.uBelow.value = a.below ?? 0;
-    const mid = Math.round(H * 0.3) * W + (W >> 1), F = a.fog; this.far = new THREE.Color(px[mid * 3] * k, px[mid * 3 + 1] * k, px[mid * 3 + 2] * k); this.u.uHaze.value.set(F[0], 2 / F[1], 1 / F[2], 0.12 / F[1]); this.exposure = a.exposure ?? 1;
+  make(light, air) {
+    const o = workOut(light, air), U = this.mat.uniforms; this.map.image.data.set(o.map); this.map.needsUpdate = true; this.sunDir.copy(o.sunDir); this.sunLight.copy(o.sunLight); this.sunE = this.sunLight.clone(); this.skyE = o.skyE; this.far = o.far; this.exposure = o.exposure;
+    U.uZenith.value.set(...o.zenith); U.uGround.value.set(...o.ground); U.uCloud.value.set(o.clouds, 0.11, 0, 0); U.uDisc.value = o.sunny > 0.02 ? 1 : 0; U.uBelow.value = o.below; this.u.uHaze.value.set(...o.haze);
     this.light?.dispose(); U.uBake.value = 1; const tone = this.renderer.toneMapping; this.renderer.toneMapping = THREE.NoToneMapping; this.light = this.pmrem.fromScene(this.stage, 0, 1, 50); this.renderer.toneMapping = tone; U.uBake.value = 0; this.env = this.light.texture;
     return this;
   }
