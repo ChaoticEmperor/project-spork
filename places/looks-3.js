@@ -4,7 +4,7 @@
 //   the rest    shapes that several of these places use, for `real.make`. b = Shape, d = the dice of the variant (shape.js)
 // Only plain data and functions here, no Three.js, so that every file may import it.
 // ─────────────────────────────────────────────────────────────────────────────
-import { lerp, sin, cos, PI, TAU, max, min, hypot, clamp } from './kit.js';
+import { noise, lerp, sin, cos, PI, TAU, max, min, hypot, clamp } from './kit.js';
 
 // name: [metres until it repeats, strength of the relief, [roughness from, to], options as in STUFF, depth of the relief in metres, how it is drawn (GLSL: uv 0..1 → c colour factor, h height)]
 export const MATERIALS = {
@@ -24,6 +24,16 @@ export const MATERIALS = {
     vec2 q = uv + 0.05 * vec2(fbm(uv, ivec2(5), 4, 1), fbm(uv, ivec2(5), 4, 6)); float a = fbm(uv, ivec2(3), 5, 3), pit = fbm(uv, ivec2(44), 3, 9); h = 0.38 + 0.25 * a; float tone = 0.0;
     for (int i = 0; i < 3; i++) { int n = i == 0 ? 6 : i == 1 ? 13 : 29; vec4 k = cells(q * float(n), ivec2(n), 20 + 9 * i, 1.0); float m = i == 0 ? 0.2 : i == 1 ? 0.14 : 0.07; h += m * ((k.z - 0.5) + 0.8 * k.x * cos(k.w + 40.0 * k.z)) * smoothstep(0.0, 0.1, k.y - k.x) - m * 0.35 * (1.0 - smoothstep(0.0, 0.1, k.y - k.x)); tone += (k.z - 0.5) * (i == 2 ? 0.25 : 0.4); }
     vec4 o = cells(uv * 75.0, ivec2(75), 44, 1.0); float hole = o.z > 0.55 ? 1.0 - smoothstep(0.1, 0.32, o.x) : 0.0; h += 0.05 * pit - 0.09 * hole; c = vec3(0.95, 0.97, 1.02) * (0.62 + 0.75 * h + 0.5 * tone) * (1.0 - 0.45 * hole) * (1.0 + 0.3 * pit); c = mix(c, vec3(1.7, 1.02, 0.7) * (0.45 + 0.8 * h), 0.6 * smoothstep(0.1, 0.34, fbm(uv, ivec2(4), 5, 33)));`],
+  // gold foil round a spacecraft: thin, crumpled, every small face a mirror of its own
+  foil: [0.62, 1, [0.16, 0.4], { metal: 1, wear: 0, vary: 0.6 }, 0.022, `
+    vec2 q = uv + 0.05 * vec2(fbm(uv, ivec2(4), 3, 1), fbm(uv, ivec2(4), 3, 6)); vec4 a = cells(q * 7.0, ivec2(7), 3, 1.0), b = cells(q * 17.0, ivec2(17), 9, 1.0); h = 0.4 + 0.5 * a.x * cos(a.w + 30.0 * a.z) + 0.24 * b.x * cos(b.w + 30.0 * b.z) + 0.1 * fbm(uv, ivec2(5), 3, 21); c = vec3(0.9 + 0.2 * a.z);`],
+  // the skin of a space station: insulated panels of 60 cm, sewn seams, rows of small bolts, stains where dust ran off
+  hull: [1.2, 1, [0.42, 0.72], { wear: 0.35, vary: 0.85 }, 0.016, `
+    vec2 p = uv * 2.0; p.x += 0.5 * mod(floor(p.y), 2.0); vec2 f = fract(p), m = min(f, 1.0 - f); float e = min(m.x, m.y), a = fbm(uv, ivec2(4), 5, 3), seam = smoothstep(0.004, 0.016, e), quilt = sin(f.x * 25.13) * sin(f.y * 25.13); vec2 bolt = vec2(m.x < m.y ? m.x : m.y, fract((m.x < m.y ? f.y : f.x) * 8.0) - 0.5); float bo = smoothstep(0.014, 0.009, length(vec2(bolt.x - 0.036, bolt.y * 0.125)));
+    h = (0.55 + 0.07 * smoothstep(0.0, 0.09, e) + 0.02 * quilt + 0.05 * a) * mix(0.55, 1.0, seam) + 0.12 * bo; c = vec3(1.0, 0.99, 0.97) * (0.98 + 0.1 * a + 0.07 * (rnd(wrap(ivec2(floor(p)), ivec2(2)), 8) - 0.5)) * mix(0.5, 1.0, seam) * (1.0 - 0.25 * bo); c *= 1.0 - 0.16 * smoothstep(0.05, 0.4, fbm(uv, ivec2(14, 2), 4, 31));`],
+  // solar cells, 16 cm across, thin silver lines between them
+  cells: [0.64, 0.3, [0.12, 0.3], { wear: 0 }, 0.002, `
+    vec2 p = uv * 4.0, f = abs(fract(p) - 0.5); ivec2 k = ivec2(floor(p)); float gap = smoothstep(0.485, 0.475, max(f.x, f.y)) * smoothstep(0.93, 0.915, f.x + f.y), bus = smoothstep(0.012, 0.006, abs(f.x - 0.2)), fin = smoothstep(0.35, 0.1, abs(fract(p.y * 22.0) - 0.5)); h = 0.5 + 0.1 * gap; c = mix(vec3(2.6, 2.4, 2.2), vec3(0.85, 0.92, 1.1) * (0.8 + 0.4 * rnd(wrap(k, ivec2(4)), 4)) * (1.0 + 0.12 * fin), gap); c = mix(c, vec3(3.6, 3.3, 2.9), bus * gap * 0.8);`],
   // what is inside a crystal: milky veils, healed cracks, a cloudy foot. CRYSTAL below looks at it at two depths
   crystal: [0.7, 0.5, [0.07, 0.3], { wear: 0, vary: 0.25 }, 0.006, `
     vec2 q = uv + 0.09 * vec2(fbm(uv, ivec2(3), 4, 1), fbm(uv, ivec2(3), 4, 5)); float a = fbm(q, ivec2(3, 2), 6, 9), v = 1.0 - smoothstep(0.0, 0.05, abs(fbm(q, ivec2(4, 2), 4, 19))), s = strokes(uv, ivec2(18, 3), 1, 60, 0.06).x; h = 0.42 + 0.35 * a + 0.3 * v * smoothstep(-0.1, 0.3, a) + 0.1 * s; c = vec3(0.55 + 0.9 * h);`],
@@ -105,4 +115,19 @@ export function roundtree(b, d, { trunk = 0.13, fork = 1.2, crown, bark = '#6b58
       const e = d(k + 20 + j), f = d(k + 600 + j), g = d(k + 1200 + j), u = 1 - 2 * (j + 0.5) / n, a = j * 2.39996 + e, h = Math.sqrt(1 - u * u), R = r * (e < 0.3 ? 0.5 : 0.8) * (1 + 0.16 * sin(a * 2 + i) * h), s = size * (0.7 + 0.6 * f) * (far ? 1.7 : 1), X = h * sin(a), Z = h * cos(a), hang = u < -0.1 || f < 0.25 && u < 0.6, lean = hang ? 2.25 + 0.6 * (g - 0.5) : 0.15 + 0.75 * (1 - max(u, 0)) + 0.7 * (g - 0.5), P = [x + X * R, y + u * R * 0.9, z + Z * R];
       b.card(leaf, s, s, colour, { at: [P[0] - 0.3 * s * X, P[1] + (hang ? 0.35 : -0.45) * s, P[2] - 0.3 * s * Z], turn: a + 1.6 * (e - 0.5), lean: [lean, 1.2 * (g - 0.5)], round: mid, sway: 0.4, bend: far ? 0 : 0.4, shade: clamp(0.42 + 0.34 * (P[1] - low) / (high - low) + 0.3 * (R / r) * (0.35 + 0.65 * max(0, u))), hue: [0.8 + 0.2 * f, 0.84 + 0.16 * f, 0.7 + 0.3 * g] });
     } }); return b;
+}
+/** the Earth as a disc of 1 m radius that looks to -z, half in the night. sun: where the light comes from. Seas, land, ice and weather are worked out here for each small face; the colours are light already, so it needs glow */
+export function planet(b, sun) {
+  const N = noise(5, 'land'), W = noise(9, 'weather'), f3 = (n, x, y, z, k) => 0.5 * n(x * k + 7 * z, y * k - 3 * z) + 0.3 * n(y * k * 2.1 + 4, z * k * 2.1 + x * 2) + 0.2 * n(x * k * 4.3 - z * 5, y * k * 4.3 + 9), L = hypot(...sun), S = sun.map((v) => v / L), sets = new Map(), rings = 30, sides = 84, mix3 = (a, c, t) => a.map((v, i) => lerp(v, c[i], clamp(t))), P = (i, j) => { const r = sin(i / rings * PI / 2), a = j / sides * TAU; return [r * sin(a), r * cos(a), -Math.sqrt(max(0, 1 - r * r))]; };
+  const see = (x, y, z) => { const lat = y * 0.92 - z * 0.38, land = f3(N, x, lat, z, 1.7) + 0.1, wet = f3(N, x + 5, lat, z, 3); let c = mix3([0.012, 0.045, 0.12], [0.02, 0.09, 0.17], land * 3 + 0.8); if (land > 0.09) c = mix3([0.05, 0.085, 0.03], [0.24, 0.17, 0.09], clamp(2.2 * wet + 1.2 - 3.4 * Math.abs(Math.abs(lat) - 0.42))); if (Math.abs(lat) > 0.86 + 0.12 * wet) c = [0.7, 0.75, 0.8];
+    const swirl = f3(W, x + 0.35 * W(x * 2, lat * 3), lat * 1.8 + 0.3 * W(lat * 2.4, x * 1.6), z, 2.4); c = mix3(c, [0.78, 0.8, 0.83], (swirl - 0.02) * 3.4); const e = clamp((x * S[0] + y * S[1] + z * S[2]) * 1.15 + 0.06), rim = (1 + z) ** 3; c = mix3(c, [0.24, 0.42, 0.75], 0.2 + 0.7 * rim); return c.map((v) => v * e ** 0.8 * 1.15 + 0.0015); };
+  const put = (T, m) => { const c = see(...m), hex = '#' + c.map((v) => Math.round(255 * clamp(v) ** 0.4545 / 7) * 7).map((v) => min(255, v).toString(16).padStart(2, '0')).join(''); if (!sets.has(hex)) sets.set(hex, []); sets.get(hex).push(...T); };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) { const A = P(i, j), B = P(i, j + 1), D = P(i + 1, j + 1), E = P(i + 1, j), m = [0, 1, 2].map((k) => (A[k] + B[k] + D[k] + E[k]) / 4), l = hypot(...m), q = m.map((v) => v / l); put(i ? [...A, ...D, ...B, ...A, ...E, ...D] : [...A, ...E, ...D], q); }
+  for (const [hex, T] of sets) b.tris(T, hex, { glow: 1, stuff: 'plastic', angle: 0.01 }); return b;
+}
+/** a small angular stone for places that need hundreds of them: 26 triangles (sides 5) or more */
+export const chip = (b, d, r, colour, o = {}) => lumpy(b, d, [[0.55, -0.45], [1, -0.1], [0.86, 0.38], [0, 0.62]].map(([q, y], i) => [q * r * (0.85 + 0.3 * d((o.seed ?? 0) + 11 + i)), y * r]), colour, { sides: 5, lumps: 0.35, angle: 0.5, stuff: 'rock', ...o });
+/** a print in dust, 1 × 1 × 1: soft ribs across it, round ends */
+export function print(b) {
+  const n = 22, P = [], at = (i, s) => { const t = i / n - 0.5, w = 0.5 * Math.sqrt(max(0, 1 - Math.abs(2 * t) ** 6)); return [s * w, 0.72 + 0.28 * cos(t * TAU * 5.5), t]; }; for (let i = 0; i < n; i++) { const A = at(i, -1), B = at(i + 1, -1), D = at(i + 1, 1), E = at(i, 1); P.push(...A, ...B, ...D, ...A, ...D, ...E); } return b.tris(P, 'tint', { angle: 0.9, stuff: 'regolith' });
 }
