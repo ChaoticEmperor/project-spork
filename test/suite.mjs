@@ -1,4 +1,4 @@
-import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js';
+import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { playStick } from './stick.mjs';
 const which = process.argv[2] ?? 'all'; const P = Math.PI;
 const scenario = (...a) => { const r = play(...a); if (r.fell !== null) process.exitCode = 1; return r; }, check = (ok, name, note) => { console.log((ok ? 'ok  ' : 'FAIL') + ` ${name.padEnd(26)} ${note}`); if (!ok) process.exitCode = 1; };
 const push = (s, x, z) => s.brain.push({ x, y: 0, z });
@@ -27,6 +27,9 @@ if (/all|freeze/.test(which)) {
     n++; if (!s.rig.parts.every((p) => p.body.isEnabled() && Number.isFinite(p.torque.x + p.p.y))) bad++;
   }
   check(!bad, 'no freeze after leaving a run', `${n - bad}/${n}`);
+}
+if (/all|run|stop/.test(which)) { // (the stick is let go at another moment every time: over which foot he stops decides whether he falls)
+  for (const name of ['stop at a run', 'stop, stick back']) { const fell = Array.from({ length: 8 }, (_, k) => playStick(name, 101 + k)).filter((r) => r.fell !== null).length; check(!fell, name, `${8 - fell}/8`); }
 }
 if (/all|crouch/.test(which)) {
   scenario('crouch idle', 5, (t, i) => { go(i, 0, 0); i.crouch = t > 1 && t < 4; }); for (const v of [0.5, 0.9]) scenario('crouch walk ' + v, 9, (t, i) => { go(i, v, 0); i.crouch = t > 2 && t < 7; });

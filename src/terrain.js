@@ -133,6 +133,13 @@ export class Terrain {
     return out;
   }
 
+  // Something too high to step on, closer than `reach`?
+  wallAhead(b, reach) {
+    const r = this.ahead, o = r.origin, d = r.dir; d.x = b.fwd.x; d.y = 0; d.z = b.fwd.z;
+    o.x = b.pelvis.p.x; o.y = b.groundY + STEP_UP + 0.1; o.z = b.pelvis.p.z;
+    return !!this.world.castRay(r, reach, true, undefined, GROUPS.onlyWorld);
+  }
+
   // Is there something ahead worth vaulting? → { dist, top, depth, normal } or null
   obstacleAhead(b, reach = 2.2) {
     const r = this.ahead, o = r.origin, d = r.dir, base = b.groundY;
