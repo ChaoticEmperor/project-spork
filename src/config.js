@@ -18,6 +18,7 @@ export const GROUPS = {
   ragdoll: (0x0002 << 16) | 0xfffd, // the player: everything except its own parts
   partner: (0x0020 << 16) | 0xffdf, // a second character: same rule, so the two of them do collide
   prop:    (0x0004 << 16) | 0xffff,
+  palm:    (0x0040 << 16) | 0x0040, // hands that clap: they meet each other and nothing else
   bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character
   fixed:   (0xffff << 16) | 0x0001, // …and loose things too
@@ -131,6 +132,9 @@ export const WALK = {
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
   chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
+  // on his way already and wants to run back: from this speed the old way on (m/s) the wish goes straight across to the new way. How fast it changes (m/s²), how far ahead of him the old
+  // wish may still be (m/s), and until how little is left to turn (rad)
+  backFrom: 0.35, backAcc: 6, backAhead: 0.6, backTill: 0.15,
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
@@ -212,13 +216,30 @@ export const STRAFE = {
 };
 
 export const RUN = {
+  // step = time from one landing to the next (s), duty = share of two steps that a foot stands. quick, quickDuty, quickH = the same and the hip height for quick steps.
+  // rise = how much higher than he lands he leaves the ground (m), landWith = how fast the foot comes down, times the speed of his fall, soonest = shortest time the path of the foot plans ahead (s),
+  // leaveAt = how far behind the body a foot can still push (m), spin, spinFrom = spinHold and spinFrom of a long step
   table: [
-    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05 },
-    { v: 3.4, step: 0.38, duty: 0.265, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.965, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03 },
-    { v: 4.4, step: 0.39, duty: 0.23, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0.12, h: 0.964, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03 },
-    { v: 5.6, step: 0.37, duty: 0.19, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1 },
+    { v: 2.2, step: 0.4, duty: 0.33, quick: 0.385, quickDuty: 0.389, lift: 0.181, fold: 0.4, till: 0.34, hold: 0.15, h: 0.971, quickH: 0.971, lean: 0.33, arm: 0.9, back: 0.6, elbow: 1.4, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.05, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
+    { v: 3.4, step: 0.45, duty: 0.24, quick: 0.33, quickDuty: 0.319, lift: 0.221, fold: 0.33, till: 0.34, hold: 0.15, h: 0.91, quickH: 0.965, lean: 0.425, arm: 1.35, back: 0.82, elbow: 1.55, out: 0.35, hips: -0.2, chest: 0.5, learn: 0.02, strike: -0.03, rise: 0.03, spin: 0.545, spinFrom: 0.5, landWith: 1.4, soonest: 0.053, leaveAt: 0.55 },
+    { v: 4.4, step: 0.46, duty: 0.24, quick: 0.303, quickDuty: 0.287, lift: 0.304, fold: 0.335, till: 0.42, hold: 0.12, h: 0.88, quickH: 0.964, lean: 0.514, arm: 1.12, back: 0.8, elbow: 1.57, out: 0.44, hips: 0, chest: 0.4, learn: 0.015, strike: 0.03, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
+    { v: 4.8, step: 0.4567, duty: 0.2333, quick: 0.2923, quickDuty: 0.2743, lift: 0.337, fold: 0.3367, till: 0.42, hold: 0.1133, h: 0.8767, quickH: 0.9637, lean: 0.5493, arm: 1.0967, back: 0.7667, elbow: 1.58, out: 0.4767, hips: 0, chest: 0.4, learn: 0.015, strike: 0.0533, rise: 0.05, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
+    { v: 5.6, step: 0.35, duty: 0.26, quick: 0.271, quickDuty: 0.249, lift: 0.403, fold: 0.34, till: 0.42, hold: 0.1, h: 0.92, quickH: 0.963, lean: 0.62, arm: 1.05, back: 0.7, elbow: 1.6, out: 0.55, hips: 0, chest: 0.4, learn: 0.015, strike: 0.1, rise: 0.03, spin: 0.8, spinFrom: 0.4, landWith: 1.3, soonest: 0.035, leaveAt: 0.57 },
   ],
   sink: 0.136, reachLeg: 0.849, sideFar: 4.982,    // he runs tall, but sinks up to this much (m) when the next foothold is out of reach for a leg of this length (m, a little generous: he always runs a few cm lower than planned); extra weight for reaching sideways
+  // (above 4.8 m/s, more than the player can ask for, the steps get short again: over so long a flight the swinging legs pitch him further than the push of one foot can make up for)
+  // running on evenly, with a long flight (gait.js #bounce, `brisk` = 0). Quick steps (turns, braking, a shove, rough ground) use the older numbers below
+  wave: [0.25, 0.45], pushPeak: 3.4,            // the push of the leg: at its full height from this share of the stance to that one, then fading out. The hardest push he may ask for at the end (times his weight): up on the toes the calf carries no more
+  riseMost: 0.08,                               // landed low? He may come up by this much more within one stance (m)
+  narrowEven: 0.2,                              // the feet land nearly in one line: this share of `width`. The longer the flight, the further a wide step throws him from side to side
+  sinkEven: 0.3, riseEven: 0.2,                 // his hips go down and up more slowly here (m/s), so one crooked landing does not send him into a crouch
+  leaveSoon: 0.7,                               // a stance that would end on a straight leg (`leaveAt` in the table) is cut short, down to this share of its time
+  legAhead: 1,                                  // how much of the speeding up and slowing down of the swing the leg muscles are told (0..1), so the foot follows its path instead of stamping on the floor
+  tipLearn: 0.3, tipMost: 0.4,                  // the swinging legs pitch the chest forward in the air. He learns by how much: share per step, and the most (rad)
+  quickLow: [0.06, 0.05], quickWall: [2, 0.8],  // landed this much lower than planned (m, fully after so much more), or a wall to vault within this many metres (plus so much per m/s): quick steps
+  quickShort: [0.045, 0.025], quickBehind: 0.4,  // …or still slower than he wants to be by this much (m/s, fully at twice that) and landed with the foot less than this far ahead of his weight (s: he is over it that soon. Running evenly it is 0.06 to 0.07; fully after so much less): quick steps too. Not at his full speed: there one quick step breaks the rhythm, and the next landing is short again
+  quickLand: 0.7, quickSpin: 6,                 // `land` and `spinMost` for quick steps
+  landReach: 0.03,                              // a turn or stop ordered during the push of a long step: he lands about this much lower than he left (m)
   sinkRate: 1.397, riseRate: 0.06, riseFast: 0.25,  // how fast he may come down and up again (m/s), and up again while speeding up: slower, and he runs off in a crouch after every sharp turn
   trail: 0.299, trailMax: 1.6, trailFrom: 0.5,    // swinging foot: toes point this far below the line of the shin, steepest foot angle (rad), share of the swing after which it turns level to land
   landLower: 0.12, landFast: 3.8,               // left the ground lower than planned, a sprinter counts on landing at most this much lower (m). Only above this speed (m/s): slower he has time to come up again, and has to, or he meets the next wall too low
@@ -226,7 +247,7 @@ export const RUN = {
   toeRoom: 0.02, toesLand: 0.7,                   // …with this much room between toes and floor (m). A foot tipped further than this (rad) that touches the floor only brushed it with the toes: it has not landed
   // when does he change from the long bounce to quick steps? Fully at 1.3 times one of these: turning (rad/s), way still to turn (rad), sliding sideways ([from, and this much more], m/s), chest off balance.
   // quickBack: how fast he returns to the long bounce (1/s)
-  quickTurn: 0.6, quickLeft: 0.3, quickSlide: [0.15, 0.3], quickTrouble: 0.15, quickBack: 1.5,
+  quickTurn: 0.6, quickLeft: 0.3, quickSlide: [0.25, 0.35], quickTrouble: 0.15, quickBack: 1.5,
   // the style of the run: a big turning chest over quiet hips, a real lean, elbows driven back
   twistChest: 0.4,                              // how far the chest turns with each quick step (rad), see `chest` in the table
   hipLean: 0.2, headLean: 0.8,                  // share of the lean that the hips and the head take part in: the bend comes from the waist, and the head goes with the chest
@@ -244,14 +265,14 @@ export const RUN = {
   heightKp: 88.1, heightKd: 15.3, bounce: 1,     // …and 1 = the push goes on until the whole body flies up as fast as planned, 0 = only until the hips do
   push: 1, tilt: 2.528, yaw: 1.775,
   copStart: 0.064, copEnd: 0.145, copGain: 0.059, copFwd: 0.08,
-  land: 0.7, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
+  land: 0.85, landDown: 0.55, soonest: 0.053, reach: 0.654,   // foot speed at touch-down: forward (share of the running speed) and down (m/s)
   footAcc: 67.4, footAccV: 3.105,
   airAcc: 30,                                   // how hard the trailing leg may swing forward in the air. The leading leg brakes at that moment, so the two cancel out
   // the big swing of a run and a sprint: fold the leg (`fold` in the table) and drive the knee forward. Half-way the foot takes over again and lands on its spot as ever
   foldFrom: 2.4, foldSlow: 0.9,                 // only above this speed (m/s), and while he is at most this much faster than he wants to be (m/s). Braking, the foot takes its old short way
   foldTurn: 0.35, twistMost: 0.6, twistCalm: 0.15,  // …and not in hard steering: he had to turn further than this (rad), a memory of at most so much (rad) that fades this fast (rad/s), so 1 to 2 s after a sharp turn it is back. Gentle bends keep the big swing
   foldCross: 0.15,                              // …and not for a foot that has to land across the other one, because he slides that way faster than this (m/s), as in a slalom: it needs its whole time to get there
-  foldSway: 0.45,                               // …running straight on he may sway this fast (m/s). Refusing the big swing for a little sway made him limp: one leg high, the other low
+  foldSway: 0.6,                               // …running straight on he may sway this fast (m/s). Refusing the big swing for a little sway made him limp: one leg high, the other low
   foldAcc: 180, legAcc: 120, sideLeg: 85,       // how hard it may fold (m/s²), swing (rad/s²) and move sideways (m/s²)
   landAt: 0.35,                                 // …aiming for a foot that already swings back when it lands: speed over the floor as a share of his running speed
   foldTo: 0.5,                                  // share of the swing after which the foot takes over
@@ -259,8 +280,8 @@ export const RUN = {
   foldLean: 0.2,  foldLeanRate: 15, foldEase: 1.5,   // two legs thrown forward so hard pitch the chest forward too. Ask for this much less lean (rad) then, and he gets the lean he should have. How fast that follows, running on and when he turns or brakes (1/s)
   airLegs: 0.728, airFade: 0.12,                  // share of the leftover spin the legs take in the air, fading this many seconds before landing
   half: 0.477, brake: 0.068, brakeEven: 0.12, evenWithin: 0.5,     // touch-down point: ahead by half the stance travel + k·(speed error). brakeEven = that k while he runs straight on and is close to the wanted speed (fading out until he is evenWithin m/s off it): too small and his speed swings up and down for ever
-  spinHold: 0.545, spinFrom: 0.5, spinMost: 6,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
-  unlearn: 2, foldTrim: 0.08,                   // he unlearns this many times faster when he is too fast, and with the big swing the shift may be at most this (m). Set off in a turn with more, and he runs away from his own feet
+  spinHold: 0.545, spinFrom: 0.5, spinMost: 9,   // end of a stance: how firmly (0..1) and from which share of it he sets the spin he will fly with, and the most he may take along (kg·m²/s). Too little and a braking step tips him over
+  unlearn: 2, foldTrim: 0.12,                   // he unlearns this many times faster when he is too fast, and with the big swing the shift may be at most this (m). Set off in a turn with more, and he runs away from his own feet
   trimWithin: 0.7,                              // …plus a shift learned step by step (`learn` in the table), not while he is this much too fast (m/s), and forgotten as soon as he slows down
   crossShort: -0.039, crossLong: -0.033,
   crossFrom: 0.25, crossGain: 0.8, crossMax: 0.4,   // sliding sideways over the standing foot faster than this (m/s), as in a zigzag: the other foot may cross it, this much per m/s, at most so far (m)
@@ -305,6 +326,7 @@ export const RUN = {
   stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
   stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
   stopStay: 0.17, stopDeep: [0.08, 0.08, 0.12], // …this much further (m) when he lands hard: judged by how low his hips will be this soon after (s), beyond so much (m), fully after so much more (m)
+  stopStill: [0.8, 0.4],                        // …but slower than this (m/s, fully by so much less) it stands its whole time: he is turning round on it, and there is no flight in which the next foot could get ready
   stopSink: 0.02, stopLean: 0.09,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
@@ -398,6 +420,7 @@ export const LEAP = {
   time: 0.22, full: 0.995, heel: 0.8,          // length of the push (s); it ends early once the leg is this straight; heel-off angle
   tilt: 8, yaw: 8,                             // how much the spin at take-off matters compared with the push
   inertia: 7, lean: 0.3, fold: 4,              // spin to leave with: kg·m² that turn, wanted chest lean at landing, extra for the folding legs
+  roll: 5.5,                                   // …and extra towards the leading leg: off one foot, that knee coming up tips him over the other way. Without it he landed leaning 18° to the side (kg·m²/s)
   from: 0.3, till: 0.7,                        // part of the push in which the spin goal takes over from "chest steady"
   knee: { out: 0.40, down: 0.46, toes: 0.35 }, reach: 0.22,      // the leading foot in the air: knee high, foot this far in front of and below the hip (m), toes hanging (rad); it reaches for the floor this many seconds before landing
   turn: 0,                                     // how fast the heading may still turn while he flies (rad/s)
@@ -587,6 +610,7 @@ export const ACT = {
   knee: [150, 8, 60],                          // how firmly a kneeling leg keeps its knee in front (N·m/rad, N·m·s/rad), and with how much at most (N·m)
   kneeBelow: 0.7,                              // with the hips lower than this (m) a knee on the floor carries him too
   patience: 2.5,                                 // asked for while he is busy: he still does it within this time (s)
+  palm: [0.016, 0.085, 0.040],                 // half of a palm with its fingers: thickness, length, width (m)
   ballFor: 8, ballsMost: 4, ballDrag: 1.2,     // seconds until a thrown ball is tidied away, how many may lie about, and how fast a rolling one slows down (1/s)
 };
 
@@ -598,6 +622,7 @@ export const ACT = {
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). leg: true → `to` is [out, angle, length] of the leg itself, seen from its hip: angle 0 = hanging down, 1.57 = straight ahead; 0.85 m long when stretched. down: true → and stands there
 //   again: repeat so often, every: … s. `to` may then hold two points to go back and forth between
 // close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so (over: his weight is over that foot, inside: his fall is this far inside his soles, m), at most so long (s)    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks    turning: he takes his arms down for a sharper turn than this (rad): with both of them up high he fell in it
+const CLAP_ELBOW = [0.3, -0.93, -0.1];
 export const ACTIONS = {
   // Measured on the clip (compare/tools/moves.json): hand 0.32 ahead of the shoulder and level with it after 0.8 s, 4 waves of 0.68 s, 10 cm to each side
   wave: { walking: true, firm: 0.5, close: 0.04, goals: [
@@ -605,11 +630,13 @@ export const ACTIONS = {
     { hand: 'right', from: 0.75, by: 1.09, to: [[0.50, 0.04, 0.28], [0.30, 0.06, 0.30]], elbow: [0.6, -0.8, 0], again: 7 },
     { hand: 'right', from: 3.47, by: 4.3, free: true },
   ] },
-  // Palms together 0.4 ahead of the chest and 0.2 below the shoulders, every 0.37 s: open slowly, close fast. The claps grow out of the raise
-  clap: { walking: true, firm: 0.8, close: 0.04, goals: [
-    { hand: 'both', from: 0, by: 0.55, to: [0.17, -0.16, 0.40], elbow: [0.9, -0.5, -0.2] },
-    { hand: 'both', from: 0.55, by: 0.67, every: 0.37, again: 7, to: [0.045, -0.17, 0.42], speed: [-0.3, 0, 0], elbow: [0.9, -0.5, -0.2], claps: true },
-    { hand: 'both', from: 0.67, by: 0.92, every: 0.37, again: 6, to: [0.17, -0.16, 0.40], elbow: [0.9, -0.5, -0.2] },
+  // Palms together 0.4 ahead of the chest and 0.2 below the shoulders, every 0.37 s: open slowly, close fast. The claps grow out of the raise.
+  // The elbows hang, so the palms face each other. The hands are real plates while he claps (`palms`): they meet, stop each other and make the sound.
+  // `wrist`: how far the hands turn outwards at the wrist (rad), or only the fingertips would meet. The point aimed at lies a little beyond the other palm
+  clap: { walking: true, firm: 0.8, close: 0.04, palms: true, wrist: 0.6, goals: [
+    { hand: 'both', from: 0, by: 0.55, to: [0.15, -0.16, 0.36], elbow: CLAP_ELBOW },
+    { hand: 'both', from: 0.55, by: 0.67, every: 0.37, again: 7, to: [0, -0.17, 0.38], speed: [-0.3, 0, 0], elbow: CLAP_ELBOW, claps: true },
+    { hand: 'both', from: 0.67, by: 0.92, every: 0.37, again: 6, to: [0.15, -0.16, 0.36], elbow: CLAP_ELBOW },
     { hand: 'both', from: 3.32, by: 4.1, free: true },
   ] },
   // Both fists above the shoulders, stretched up again and again. Slower than the clip, whose balance point leaves the soles

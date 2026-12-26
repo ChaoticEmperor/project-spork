@@ -71,13 +71,16 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A height measured from the ankle lies while the heel is up: the floor seemed to rise in every step and he ran flat (`Character.#under`). And how long he flies depends on the whole body, not the hips (`RUN.bounce`).
 - `RUN` has numbers per speed that `WALK` has not (`out`, `back`, `hold`, …). They stay in `gait.now` after a run: read them only while `gait.running`.
 - Arms: tell the muscles place, speed AND how hard to speed up (`RUN.armSoft`), but only at a run. In a walk the same thing made him fall while turning on the spot (10 of 24).
-- Speed that swings slowly up and down for ever: the learned shift (`learnTrim`) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
+- Speed that swings slowly up and down for ever: the learned shift (`learn` in the run table) was quicker than the correction (`brakeEven`). Look at the mean speed per second over 16 s, a mean over a whole run hides it.
 - One leg swinging high and the other low is a limp: a yes/no choice per step (`foldSway`) that a little sway can flip.
 - The look score measures against real people, the comparison page against a stylised clip. They disagree on the run: the clip bends the swinging knee to 150°, people to about 120°. Say which one you follow.
 
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
 - Turning back at a run he must stay a runner while he passes zero speed. As a walker he falls.
+- Told to run back while he is still setting off (a walker at 0.5 to 1.5 m/s) the wish must go straight from the old way to the new one (`b.back` in `character.js`, `WALK.backFrom`). Tied to where he faces, it swept round through the side, his feet followed it, and he fell a second later.
+- A braking step is planned short. If he comes to a stop on that very foot, it must stand its whole time after all (`RUN.stopStill`), or the next foot is not ready and he drops.
+- Turning back at random moments falls in 1 to 6 of 100 runs of 8 s, and the rate jumps about from one set of 400 seeds to the next. Compare over 1200 seeds or more, on seeds nobody has picked because of their falls.
 - Sprinting into a bend he must lose a little speed, or his feet land too late and he pitches over them. But a braking foot that also leaves early throws him down: in a bend it has to stand almost its full time (`bendQuick`).
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
@@ -93,6 +96,15 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Cut a foothold short only while the side step runs calmly. When he has to catch himself the long step is right: clipped at 0.78 m there he fell in 12 of 40 shoves instead of 4.
 - An average that starts at zero lies: coming out of a run, his slide counted as a calm side step for half a second.
 - Aim pressed in a run: he first runs out the way he is going (`STRAFE.from`). Turned sideways at 3 m/s, he has to throw one leg over the other.
+- How long he flies is decided by the push, and the push by its plan. The old plan wanted the hips back at landing height when the foot left. So just as leg and calf stretched, it pulled him down again and a third of the flight was gone. Now it starts from how he really came down (`gait.js #bounce`).
+- Up on the toes the calf carries only about 2.5 times his weight. So the push has to be long and even (`RUN.wave`), and most of it done before the heel comes up. A sprint of fewer than about 150 steps a minute would need more than that.
+- A foot that is down a little too early lands under him instead of ahead of him: the leg is straight, he runs past it and the next flight is short. It has to come down as fast as the body falls (`landWith`).
+- A table row stays in `now` when he changes from run to walk. A number that only RUN has must be read with `this.running`, or the walk quietly uses it: that made him fall on the ramp two seconds after a run.
+- When he bounces long, the moment of an order counts even more. "Sprint, then turn after exactly 4.5 s" always met the same foot: the same version fell 11 times in 48, and not once in 48 with the moment spread over a stride.
+- What he learned about the long flight (`tips`) must survive the quick steps in between, and while he still speeds up out of a turn a foot that lands hardly ahead of him means quick steps again (`quickShort`). Without both he dived on his chest 3 s after a hard turn at a sprint. At full speed that rule must be off: one quick step there breaks the rhythm for good.
+- Above 4.8 m/s the long flight does not hold: the swinging legs pitch him further than one push can make up for, and he fell in 9 of 32 long runs at 5.5 m/s. So the steps get short again there (last row of `RUN.table`), although no player asks for that speed: `npm test` does.
+- Off one foot, the knee that comes up tips him over to the side. Every running jump landed 18° crooked until the take-off got some spin the other way (`LEAP.roll`).
+- The head nods if it takes its share of a wobble of the trunk, or if the neck's damping holds it against the chest. It is held against the world (`posture.js`, `#absorbShortfall`). Only while he runs (`muscles.level`): in a walk that made him fall at the crane rails of the harbour in 6 of 12 walks, and the gate did not see it. After a change to the walk, run `node places/test/walk.mjs harbour 12 0.5` too.
 - On stairs (`climb.js`) the treads say where the feet go and the body follows, the other way round from walking. A foot in the air keeps its stair: a foothold that jumps to another one in mid-swing is never reached.
 - Coming to a stop, the last foot must land OUTSIDE of where his weight will be. At a fixed width he tipped over it sideways, and leaning forward made that far more frequent: it was never the lean itself.
 - With both soles flat, weight in the middle is no fall. A rule made for one foot ("too far to the side, lift now") threw him over out of a stand.
