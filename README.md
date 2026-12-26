@@ -33,6 +33,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `muscles.js` | turns "where each limb should be" into joint torques |
 | `strands.js` | the named muscles that make those torques: 42 strands that can only pull |
 | `balance.js` | centre of mass, capture point, support polygon |
+| `climb.js` | stairs and kerbs, up and down: reads the treads, plans one foot per stair, waits until the weight is over the front foot |
 | `gait.js` | the step clock, footholds, step-catching, walking and running |
 | `posture.js` | spine, head, arm swing, aiming |
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
@@ -143,6 +144,7 @@ npm test                                # 33 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
 node test/stick.mjs                     # a player who works the stick: circles, zigzags, jumps in a turn
 node test/sprint.mjs                    # 8 seconds flat out, 24 times
+node test/stairs.mjs both 6             # stairs of many shapes: which foot lands on which stair, falls, help from the steady hand
 node test/obstacles.mjs all 12          # every obstacle of the yard from many starts
 node test/golden.mjs                    # did the motion change at all since the last commit?
 node test/gate.mjs --quick              # worse than the last commit? A few minutes. It can say no, never yes

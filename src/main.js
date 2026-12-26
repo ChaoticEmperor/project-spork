@@ -89,7 +89,7 @@ export async function boot(saved = {}) {
     if (hero.mode === 'fall') s = { brace: 'Falling', roll: 'Rolling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
     else if (hero.skills.shove.other) s = 'Shoving';
     else if (hero.mode === 'stand' && hero.crouch > 0.5) s = 'Crouching';
-    else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : 'Walking';
+    else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : hero.gait.climb.active && hero.gait.climb.dir ? 'Climbing' : 'Walking';
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
     if (s !== shown) { $('state').textContent = shown = s; }
     const t = (v < 0.12 ? 0 : v).toFixed(1) + ' m/s'; if (t !== shownV) $('speed').textContent = shownV = t;
