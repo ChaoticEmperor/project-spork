@@ -35,7 +35,7 @@ export default {
 
   ground: {
     cell: 0.25,
-    paints: [{ name: 'concrete', colour: '#b3b1a8', vary: 0.05, real: { stuff: 'oldconcrete', colour: '#8b8880', wet: 0.5 } }, { name: 'asphalt', colour: '#8f908c', vary: 0.05, real: { stuff: 'asphalt', colour: '#5f6062', wet: 0.58 } }, { name: 'wet', colour: '#7c8785', vary: 0.03, real: { stuff: 'asphalt', colour: '#4c4d4e', wet: 1 } }, { name: 'sand', colour: '#c4ad8a', real: { stuff: 'gravel', colour: '#7a7265', wet: 0.4 } }, { name: 'sea, falls in', colour: '#2f4c52', hot: true, real: { stuff: 'soil', colour: '#2a2f2b' } }],
+    paints: [{ name: 'concrete', colour: '#b3b1a8', vary: 0.05, real: { stuff: 'oldconcrete', colour: '#8b8880', wet: 0.5 } }, { name: 'asphalt', colour: '#8f908c', vary: 0.05, real: { stuff: 'asphalt', colour: '#5f6062', wet: 0.58 } }, { name: 'wet', colour: '#7c8785', vary: 0.03, real: { stuff: 'oldconcrete', colour: '#7f7c75', wet: 1, high: -0.12 } }, { name: 'sand', colour: '#c4ad8a', real: { stuff: 'gravel', colour: '#7a7265', wet: 0.4 } }, { name: 'sea, falls in', colour: '#2f4c52', hot: true, real: { stuff: 'soil', colour: '#2a2f2b' } }],
     height: (x, z, p) => (z > QUAY + 0.05 ? -1.7 : 0),
     paint(x, z, h, slope, p) { if (h < -0.5) return 'sea, falls in'; const n = p.plan.n ??= p.hills('damp'), k = n(x / 3.2, z / 2.4); if (k > 0.42) return 'wet'; const A = p.plan.rows; return z > A[0].z - 1.6 && z < A[2].z + 1.6 ? 'asphalt' : k < -0.6 ? 'sand' : 'concrete'; },
     far: (x, z, h) => (h < -0.5 ? 'sea, falls in' : 'concrete'),
