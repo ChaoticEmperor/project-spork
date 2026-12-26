@@ -336,7 +336,7 @@ export const RUN = {
   stopRate: 40,                                 // …and how fast that builds up (m/s³)
   stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
   stopLeg: 0.80,                                // …and never further than a leg of this length reaches (m). With a straight leg he hangs in the air until his hips have dropped, and lands sitting
-  stopLeg1: [0.80, 0.86],                       // …but the first braking foot out of a sprint (second number) comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one, in 1 of 6 such stops
+  stopLeg1: [0.84, 0.86],                       // …but the first braking foot (out of a run, out of a sprint) comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one as if on a chair. (From 0.86 on he pitches over it at a run)
   stopReach: 0.1, stopQuick: 0.5,               // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
   // the next two: [out of a run, out of a sprint]
   stopFly: [0.05, 0.1],                         // the foot on the ground when he makes up his mind is behind him and cannot brake: only this long in the air after it (s), then the first braking foot is down
@@ -345,7 +345,8 @@ export const RUN = {
   stopStill: [0.8, 0.4],                        // …but slower than this (m/s, fully by so much less) it stands its whole time: he is turning round on it, and there is no flight in which the next foot could get ready
   stopTired: 0,                                 // straight after such a step he turns only as hard as after a long bend (0 = as if he were fresh, 1 = sideAcc)
   stopEarlyPush: 1,                             // 1 = most of the push comes early in the stance, while the foot is still far ahead; 0 = evenly, as in a run
-  stopSink: 0.02, stopLean: 0.1,               // per m/s² of braking: hips lower (m), chest further back (rad)
+  stopSink: [0.01, 0.02], bendSink: 0.02, stopLean: 0.1,  // per m/s² of braking: hips lower (m; to stop out of a run, out of a sprint, and for a bend or to turn back), chest further back (rad).
+                                                // (Told to sink while he brakes to a stop, the leg on the floor carried him too softly, he dropped into the next step and sat down. Both together: 8 of 10 stops out of a run before, now 1 of 4)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round
   walkBelow: 2.1, stopWalk: 1.6, runAbove: 0.8, riseBy: 0.2,   // walk again below this real speed (stopWalk: when he brakes), run only above that one; how fast the hips come up to walking height (m/s)

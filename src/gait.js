@@ -277,7 +277,7 @@ export class Gait {
     if (!(this.halt > 0)) { this.brakes = 0; this.firm = false; return; }
     this.firm = b.braking ? stops : this.firm && !(most > 0) && !this.soft;                    // a real stop, or just braking to turn back or for a bend?
     this.back = -this.halt / g * b.balance.com.y;
-    now.h -= G.stopSink * this.halt; now.lean -= (this.firm ? G.stopLean : G.bendLean) * this.halt;
+    now.h -= (this.firm ? lerp(...G.stopSink, clamp(go - 3.5, 0, 1)) : G.bendSink) * this.halt; now.lean -= (this.firm ? G.stopLean : G.bendLean) * this.halt;
     const stand = this.nominal * this.quick, fly = now.step - this.nominal, fast = clamp(go - 3.5, 0, 1);      // (out of a sprint the legs swing further and need more time)
     // The foot on the ground when he makes up his mind is behind him already: it cannot brake. So no more push-off, the next foot comes down at once
     // (…but some time in the air there has to be. In the first quick steps he plans none: the leg that had just left counted as due again, hung in the air behind him, and he fell on it)
