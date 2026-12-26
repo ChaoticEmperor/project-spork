@@ -181,7 +181,7 @@ export class Gait {
       this.bigs += ((S.state === 'swing' ? S.did : this.#mayFold(S)) - this.bigs) * min(1, (this.even && this.twist < G.foldTurn ? G.foldLeanRate : G.foldEase) * dt); now.lean -= G.foldLean * this.bigs;
     } else this.bigs = 0;
     if (this.running && !this.leap) now.h = this.#withinReach(now.h);
-    if (!this.running && this.low > 0) { now.h = min(now.h, tall - this.low); this.low -= (b.wanted > 0.3 && b.time - b.halt.last < WALK.goAfter ? HALT.riseGo : b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop. (A crouch wants him low too: take the lower of the two, never both together, or he drops through his knees)
+    if (!this.running && this.low > 0) { now.h = min(now.h, tall - this.low); this.low -= (b.wanted > 0.3 && b.turnLeft > WALK.goTurn && b.time - b.halt.last < WALK.goAfter ? HALT.riseGo : b.mode === 'stand' ? HALT.riseBy : RUN.riseBy) * dt; }       // fresh out of a run: come up from its deeper knees gently, or it turns into a hop. (A crouch wants him low too: take the lower of the two, never both together, or he drops through his knees)
     if (this.leap) { now.h -= LEAP.sink; if (!this.leap.armed) now.duty = (this.leap.time ?? LEAP.time) / (2 * now.step); }  // come in lower, then one push of a set length
     this.dip += (this.ending ? 1 : -0.4) * dt / 0.12; this.dip = clamp(this.dip, 0, clamp(b.balance.vel.dot(b.fwd) - 0.4, 0, 0.8) / 0.8); if (!this.running) now.h -= WALK.stopDip[this.ran ? 1 : 0] * this.dip;   // hips lower, or the leg does not reach that far out in front
     if (this.going > 0) now.lean += lerp(...WALK.goLean, clamp((b.wish - 1.4) / 1.6, 0, 1)) * this.eager * min(1, this.going * 4);        // off he goes: lean into it at once, but only for the first moment. Walking in a tight circle he always wants more speed than he has, and leaned like that for ever he got lost in his own feet
@@ -235,13 +235,13 @@ export class Gait {
     now.step = stand + hop; now.duty = stand / (2 * now.step);
   }
 
-  // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, going down into a crouch or taking off for a jump he runs out the careful way instead: feet under him, no long braking step.
+  // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, still speeding up, going down into a crouch or taking off for a jump he runs out the careful way instead: feet under him, no long braking step.
   // Once careful, he stays careful until he stands or wants to be off again. (The bend counts only when he lets go. A braking foot pushes him aside too, and loosening the leg that is on its way out in front then made him sit down on it)
   #mayBrake() {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
     if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && !this.firm && (abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && !this.firm && (this.boost > HALT.pushing || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -531,7 +531,8 @@ export class Gait {
   // A braking foot about to land, or both feet already stopping him: that comes first. A jump now would pull the foot back under him, and he drops onto it
   get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
   // A crouch waits until he has stopped, once the first braking foot has done its work and he is slow enough to manage in a step or two. (His hips go down for that anyway)
-  get stopping() { return this.committed || this.running && this.firm && this.brakes > 0 && this.b.balance.vel.dot(this.b.fwd) < HALT.finish; }
+  // …and out of deep knees he first comes up: getting down is a short drop, and with the hips low already there is nothing to drop from
+  get stopping() { return this.committed || this.b.mode === 'stand' && this.b.crouch < 0.05 && this.low > HALT.duckFrom || this.running && this.firm && this.brakes > 0 && this.b.balance.vel.dot(this.b.fwd) < HALT.finish; }
 
   // The stick comes back while he is still stopping. The foot in the air is on its way to brake him, and the leg is swung for that: change the plan
   // now and it shoots out in front, with nothing under him to push off from. So that foot lands first, then he goes.
@@ -548,7 +549,7 @@ export class Gait {
   #changeGait() {
     const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (this.firm && b.braking ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (b.braking && b.wish < G.stopBelow && !this.soft ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (told to stop, he brakes as a runner from the very first moment: at 2 m/s one walking step had to take all the speed, and threw him backwards. Still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;

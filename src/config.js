@@ -322,6 +322,7 @@ export const HALT = {
   overLater: 0.22,                             // the same limit once the foot is down already and has taken some speed away
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
+  pushing: 0.5,                                // …nor while he is still speeding up harder than this (m/s²): in those quick steps the braking foot lands too far out, stops him dead behind it, and he falls back
   bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
   commit: 0.6, finish: 3.4,                    // jump or crouch pressed while a braking foot is further through its swing than this (share)? It lands first. And slower than `finish` (m/s) he stops first and crouches then
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
@@ -337,7 +338,8 @@ export const HALT = {
   astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
   low: 0.8, give: 14, rise: 0.3,              // the hips give down to this height (m), with at most this much extra push (m/s²)
-  riseGo: 0.8,                                 // …and this fast if he wants to be off again: with deep knees he has no legs left to turn or step with
+  duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
+  riseGo: 0.8,                                 // …and this fast if he wants to be off another way: with deep knees he has no legs left to turn with. (Straight on that fast is a hop, and he loses the floor)
   riseBy: 0.6,                                // standing, he comes up out of his knees this fast (m/s)
   heightKp: 90, heightKd: 19,
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
@@ -352,7 +354,8 @@ export const HALT = {
 // Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
-  aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0.06,             // …or less, down to this, if that is where he comes to a stop (aheadStop: straight out of a walk or a run)
+  aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0,             // …or less, down to this, if that is where he comes to a stop. (aheadStop: straight out of a walk or a run the last foot lands where he falls to, level with the other one if need be.
+                                               // Pushed 0.12 m ahead he fell in 31 of 200 jumps right after, 0.06 m in 11 of 600 crouches)
   out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
   near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
   after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
