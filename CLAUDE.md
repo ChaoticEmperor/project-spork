@@ -122,6 +122,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The ankle stops dead at 0.95 rad. Read its bend off the joint and lift the rear heel before that (`#stand` in `stalk.js`), above all when that foot points another way than the hips.
 - While both feet are down the pressure still comes from the old foot. A foothold moved by 1 cm moves his fall by only about half of that (`SNEAK.answer`). And a turned foot takes its pressure along sideways: once the plan knew that, steering went from half of the time lost to none.
 - A foot rarely lands exactly on time. Let the timetable go on from that moment, do not start it at zero.
+- On one foot he cannot speed up. More speed is planned only while both feet are down, and what one sole cannot give sideways must not cost him his way forward.
 - At rest after a sneak his feet are close together: both soles must stay down, with the rear heel up nothing is left behind his weight.
 - Bent far forward, "chest turns" exaggerates threefold: the chest looks at the floor, and a small roll of the shoulders swings its front a long way round.
 
@@ -132,7 +133,7 @@ Backwards, sideways, sneaking (`test/ways.mjs all 24 14000`): 0 falls in 120, dr
 
 ## Next
 - Aim: weak spots left are shoves (backwards about 1 in 10 falls when hit hard) and pressing Aim half-way through a turn. The side step opens and closes like a shuffle; people cross their legs.
-- Sneak and quiet walk: out of a brisk walk or after a shove he takes quick steps for a second or two before the long ones begin. On rough ground and ramps he always takes quick ones. The stealth clip goes half sideways, ours straight ahead. Before the very first step his weight moves over by about 12 cm, for his feet stand wide in the crouch.
+- Sneak and quiet walk: out of a brisk walk or after a shove he takes quick steps for a second or two before the long ones begin. On rough ground and ramps he always takes quick ones. The stealth clip goes half sideways, ours straight ahead. Falls left: shoved hard (40 N·s) while sneaking about 1 in 90 runs of three shoves, with the quick steps alone none in 100. Before the very first step his weight moves over by about 12 cm, for his feet stand wide in the crouch.
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp at full stick, turning round half-way on stairs (about 1 in 9 falls), stairs of 25 cm tread going down. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
 - Steady hand: climbing stairs and kerbs (`climb.js`) allows it 0.4 (`support.climbHand`) and it carries about 2% of his weight. Bars, broken ground, and stairs he crosses with the ordinary walk (steeper than about 32° to his way, or after a stumble) still use `roughHand` 0.75. Smooth ramps need only 0.2 (`slopeHand`). The bar on the screen shows what the hand really does, not what it may do.
 - `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.
