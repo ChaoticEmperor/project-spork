@@ -82,7 +82,8 @@ export class Character {
     this.#watch();
     this.over = {};
 
-    if (this.mode === 'fall') { if (this.skills.fall.phase !== 'rise') muscles.strands.relax(this.dt); this.skills.fall.tick(); this.input.jump = false; return; }
+    this.actions.ballTick();
+    if (this.mode === 'fall') { this.actions.fell(); if (this.skills.fall.phase !== 'rise') muscles.strands.relax(this.dt); this.skills.fall.tick(); this.input.jump = false; return; }
 
     this.#steer();
     this.actions.tick();

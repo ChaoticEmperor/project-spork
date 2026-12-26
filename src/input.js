@@ -18,6 +18,14 @@ export class SteadyHand {
   }
 }
 
+// A button that works while another finger holds the stick. A phone only makes a "click" out of a single finger, so go by the finger coming down.
+// (a click without a finger, detail 0, comes from the keyboard)
+export function press(b, down, up) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); down(e); });
+  for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => up?.());
+  b.addEventListener('click', (e) => { if (e.detail === 0) { down(e); up?.(); } });
+}
+
 export class Input {
   constructor(el, ui) {
     this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, id: null }; this.look = { x: 0, y: 0 };
@@ -74,7 +82,6 @@ export class Input {
     stick.addEventListener('pointermove', (e) => { if (S.on && e.pointerId === S.id) move(e); });
     const end = (e) => { if (e.pointerId !== S.id) return; S.on = false; S.x = S.y = 0; knob.style.transform = ''; };
     stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-    const press = (b, down, up) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); down(); }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => up?.()); b.addEventListener('click', (e) => { if (e.detail === 0) { down(); up?.(); } }); };
     press(ui.jump, () => { this.jump = true; }); press(ui.crouch, () => { this.crouch = !this.crouch; }); press(ui.aim, () => { this.aim = !this.aim; });
     press(ui.fire, () => { this.fire = true; }, () => { this.fire = false; }); press(ui.shove, () => { this.shove = true; });
   }
