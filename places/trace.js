@@ -16,7 +16,7 @@ const { abs, min, max, floor, ceil, sin, cos, atan2, PI } = Math, half = THREE.D
 // the sole he is drawn with: from the ankle back to the heel, forward to the toes, half its width (metres)
 const HEEL = 0.07, TOE = 0.2, WIDE = 0.05, RIM = 0.035;
 // kinds of ground that take a print: number in the shader, seconds until it is gone. How deep and dark each one is stands in DENT below
-const KIND = { soil: [1, 50], sand: [2, 130], snow: [3, 260], regolith: [4, 1200] }, MUD = [5, 45], WET = [0, 24], DRIPS = 9;      // DRIPS: so many seconds his soles stay wet after water
+const KIND = { soil: [1, 50], sand: [2, 130], snow: [3, 260], regolith: [4, 1200], grass: [6, 22], moss: [6, 22] }, MUD = [5, 45], WET = [0, 24], DRIPS = 9;      // DRIPS: so many seconds his soles stay wet after water
 const PUSH = 0.44, BACK = 46, CALM = 4.2, RISE = 0.055;      // how far round him plants give way (m); the spring that brings them back (1/s²) and what calms it (1/s); how fast trodden grass gets up (share per second)
 
 const dot = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
@@ -47,10 +47,10 @@ export class Trace {
     if (deep === 1) return; const onGround = sole - ground < 0.07, paint = onGround ? this.#soft(P.paintAt(x, z)) : null, drip = F.wet === undefined ? 1 : (now - F.wet) / DRIPS;
     if (paint) this.stamp(x, z, yaw, paint[0], paint[1], true); else if (drip < 1 && paint !== undefined) { this.stamp(x, z, yaw, 0, WET[1] * (1 - 0.6 * drip), onGround); if (!onGround) this.things = max(this.things, now + WET[1]); }
   }
-  // what kind of print this paint takes → [number, seconds], null: hard ground (only wet soles show), undefined: grass and leaves (nothing shows)
+  // what kind of print this paint takes → [number, seconds], null: hard ground (only wet soles show), undefined: leaves, straw, pebbles (nothing shows)
   #soft(paint) {
     if (!paint) return null; this.kinds ??= new WeakMap(); if (this.kinds.has(paint)) return this.kinds.get(paint); const i = this.place.paints.indexOf(paint), { uP, uQ } = this.u, name = NAMES[Math.round(uP.value[i]?.w ?? 0)], wet = uQ.value[i]?.y ?? 0;
-    const k = KIND[name] ? (wet > 0.35 && name === 'soil' ? MUD : wet > 0.35 ? [KIND[name][0], 30] : KIND[name]) : /^(grass|litter|moss|straw|gravel|finegravel)$/.test(name) ? undefined : null; this.kinds.set(paint, k); return k;
+    const k = KIND[name] ? (wet > 0.35 && name === 'soil' ? MUD : wet > 0.35 ? [KIND[name][0], 30] : KIND[name]) : /^(litter|straw|gravel|finegravel)$/.test(name) ? undefined : null; this.kinds.set(paint, k); return k;
   }
   // how much water is round this foot? 1 = it stands in it, 0.6 = a flooded field, 0.35 = a wet street
   #water(x, z, sole, ground) {
@@ -95,14 +95,14 @@ export const WADE = /* glsl */`
 
 /** for the ground and, while he walks, for things (only wet soles). DENT: how steep the wall of the print is, how dark, how wide its edge (m), how it shines */
 export const PRINTS = /* glsl */`
-  uniform highp sampler2D uPrints; const vec4 DENT[6] = vec4[6](vec4(0.0, 0.45, 0.006, 0.7), vec4(0.6, 0.3, 0.009, 0.0), vec4(0.75, 0.24, 0.016, 0.0), vec4(1.05, 0.2, 0.012, 0.0), vec4(0.9, 0.36, 0.006, 0.0), vec4(0.85, 0.36, 0.009, 0.6));
+  uniform highp sampler2D uPrints; const vec4 DENT[7] = vec4[7](vec4(0.0, 0.45, 0.006, 0.7), vec4(0.6, 0.3, 0.009, 0.0), vec4(0.75, 0.24, 0.016, 0.0), vec4(1.05, 0.2, 0.012, 0.0), vec4(0.9, 0.36, 0.006, 0.0), vec4(0.85, 0.36, 0.009, 0.6), vec4(0.0, 0.5, 0.03, 0.0));
   struct Print { float in1, wall, lip, ribs; vec2 out1, along; int kind; };      // inside · its wall · the edge pushed up round it · tread, and which ways they look
   Print printAt(vec2 w, float px, bool ground) {
     Print o; o.in1 = o.wall = o.lip = o.ribs = 0.0; o.out1 = o.along = vec2(0.0); o.kind = 0; if (uTrack.z < 0.5 || max(abs(w.x), abs(w.y)) > 14.99) return o;
     ivec2 c = ivec2(floor((w + 15.0) * uTrack.y)); vec4 t = texelFetch(uPrints, c, 0); float left = abs(t.a) - uTrack.x; if (left <= 0.0 || (t.a > 0.0) != ground) return o;
-    o.kind = clamp(int(t.b), 0, 5); float a = fract(t.b) * 6.283185, s = min(1.0, left / (o.kind == 0 ? 16.0 : 25.0)), e = max(DENT[o.kind].z, px); vec2 A = vec2(sin(a), cos(a)), S = vec2(A.y, -A.x), d = w - ((vec2(c) + 0.5) / uTrack.y - 15.0), p = vec2(t.r + dot(d, A), t.g + dot(d, S));
+    o.kind = clamp(int(t.b), 0, 6); float a = fract(t.b) * 6.283185, s = min(1.0, left / (o.kind == 0 ? 16.0 : 25.0)), e = max(DENT[o.kind].z, px); vec2 A = vec2(sin(a), cos(a)), S = vec2(A.y, -A.x), d = w - ((vec2(c) + 0.5) / uTrack.y - 15.0), p = vec2(t.r + dot(d, A), t.g + dot(d, S));
     // the outline of a shoe: round at the heel, narrow in the middle, wide at the ball of the foot
     float r = mix(0.039, 0.05, smoothstep(0.02, 0.12, p.x)) - 0.006 * smoothstep(0.06, 0.0, abs(p.x - 0.04)); vec2 q = vec2(p.x - clamp(p.x, ${(-HEEL + 0.036).toFixed(3)}, ${(TOE - 0.05).toFixed(3)}), p.y); float l = length(q) + 1e-5, away = l - r + (o.kind == 0 ? 0.03 * (1.0 - s) : 0.0); q /= l;
-    o.in1 = s * smoothstep(e, -e, away); o.wall = s * exp(-away * away / (e * e * 2.2)); o.lip = o.kind == 0 ? 0.0 : s * smoothstep(0.0, e, away) * smoothstep(e * 3.5, e * 1.2, away); o.out1 = A * q.x + S * q.y; o.along = A;
-    if (o.kind > 2) o.ribs = o.in1 * sin(p.x * 285.0) * smoothstep(0.009, 0.004, px) * smoothstep(0.0, -0.012, away);
+    o.in1 = s * smoothstep(e, -e, away); o.wall = s * exp(-away * away / (e * e * 2.2)); o.lip = DENT[o.kind].x == 0.0 ? 0.0 : s * smoothstep(0.0, e, away) * smoothstep(e * 3.5, e * 1.2, away); o.out1 = A * q.x + S * q.y; o.along = A;
+    if (o.kind > 2 && o.kind < 6) o.ribs = o.in1 * sin(p.x * 285.0) * smoothstep(0.009, 0.004, px) * smoothstep(0.0, -0.012, away);
     return o; }`;
