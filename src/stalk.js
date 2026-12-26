@@ -24,7 +24,7 @@ export class Stalk {
     this.g = gait; this.b = gait.b; this.on = false;
     this.S = this.N = null;                  // S carries him (or is about to), N steps next
     this.t = 0; this.held = 0; this.calm = 0; // time into this step (s), how long both feet have waited for his weight, and for how long all has been well
-    this.now = SNEAK; this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
+    this.now = SNEAK; this.K = row(SNEAK.table, 0); this.next = {};            // the numbers for the speed he goes: step, both, …
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
@@ -45,6 +45,8 @@ export class Stalk {
   // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
   sets() {
     const { b, g } = this, C = this.style;
+    // Still up, and told to sneak off? First down, that takes a quarter of a second, and then off. Stepping off meanwhile he began with ten hasty little steps
+    if (C.on && b.low && b.crouch <= C.from && b.wish > 0.05 && !(b.rough > 0) && !(b.alert > 0) && !b.aim && !b.input.strafe && !b.rest.busy && b.balance.margin > 0.02) { b.speed = min(b.speed, 0.05); return true; }
     if (!this.fits || b.wish < 0.05 || !g.legs.every((L) => L.touch) || g.legs.some((L) => L.state === 'swing') || b.balance.margin < 0.01) return false;
     const [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), ahead = e.dot(b.fwd), wide = e.dot(b.left);
     if (wide < 0.1 || wide > C.stance || abs(ahead) > 0.6) return false;
@@ -91,13 +93,14 @@ export class Stalk {
 
   // His fall at the moment the next foot lands. Going on: as in a walk that repeats itself. Stopping: between the two feet
   #ending(out) {
-    const { S, N, K, b, at } = this, C = this.style, w = b.balance.omega, T = K.step, D = K.both, L = this.long = this.stop || clamp(this.v * T, C.least, this.first ? C.start : C.longest), W = this.wide = this.stop ? C.rest[1] : C.wide, E = exp(-w * T), Ed = exp(-w * D);
-    if (this.stop) return out.copy(at[S.i]).addScaledVector(this.fwd, L * 0.5 + 0.05).addScaledVector(this.left, N.side * W / 2).setY(0);
-    // one step of the timetable, seen from the foot that lands: L ahead of and W beside the one before
-    const m1 = (C.press[0] - C.press[1] + L) / D / w, m2 = (C.press[1] - C.press[0]) / (T - D) / w, p0 = C.press[1] - L;
-    const x = (p0 + m1 - Ed * (C.press[0] + m1) + Ed * (C.press[0] + m2) - E * (C.press[1] + m2) + E * L) / (1 - E);
+    const { S, N, K, at, fwd, left } = this, C = this.style, w = this.b.balance.omega, W = this.wide = this.stop ? C.rest[1] : C.wide, L = this.long = this.stop || clamp(this.v * K.step, C.least, this.first ? C.start : C.longest);
+    if (this.stop) return out.copy(at[S.i]).addScaledVector(fwd, L * 0.5 + 0.05).addScaledVector(left, N.side * W / 2).setY(0);
+    // The step after this one has its own length and pace, for he may be speeding up. Planned as if all steps were like this one, his weight came too late for the next
+    const Kn = row(this.now.table, this.v, this.next), D = Kn.both, T = Kn.step, Ln = clamp(this.v * T, C.least, C.longest), E = exp(-w * T), Ed = exp(-w * D), [p, q] = C.press, m2 = (q - p) / (T - D) / w;
+    const from = (L) => { const p0 = q - L, m1 = (p - p0) / D / w; return p0 + m1 - Ed * (p + m1) + Ed * (p + m2) - E * (q + m2) + E * Ln; };      // seen from the foot that lands, L ahead of the one before; …the rest repeats itself
+    const x = from(L) + E * from(Ln) / (1 - E);
     const I = C.inside, n = (2 * I - W) / D / w, y0 = W - I, y = (y0 + n - Ed * (I + n) + (Ed - E) * I + E * W) / (1 + E);       // sideways, + = towards the other foot
-    return out.copy(at[S.i]).addScaledVector(this.fwd, L + x).addScaledVector(this.left, N.side * (W - y)).setY(0);
+    return out.copy(at[S.i]).addScaledVector(fwd, L + x).addScaledVector(left, N.side * (W - y)).setY(0);
   }
 
   // ── once per tick, instead of the walking clock. → true if he stalks ─────────
