@@ -23,10 +23,11 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `bake.js`, `glow.js` | the dark of corners, once per place · bloom, only at High |
 | `walk.js` | physics and the crash dummy, only while he walks |
 | `look.js` | camera by finger, and the finger rules an editor needs |
+| `sound.js`, `tones.js` | what one hears, and the single sounds as numbers (section "Sound") |
 | `editor.js` | the editor: brushes, single things, undo, saving. Owns no data, everything goes through `place.js` |
 | `main.js`, `index.html`, `list.js` | page and menu |
 | `publish.mjs` | copies what the page needs into a folder for any web server: `node places/publish.mjs <folder>` |
-| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
+| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `sound.cjs` measures all sounds (a folder as third argument gets them as .wav), `steps.mjs` which ground he hears under each step. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
 
 ## The rules for a place file
 1. No `Math.random()`, and no counter shared between things. `p.dice('name', id)` gives numbers that belong to one thing. Ids must stay the same when a slider moves, or the hand edits of the owner lose their things.
@@ -100,6 +101,14 @@ Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boa
 `check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 120 MB, at High about 190 MB (worked out, not measured) and more with the size of the screen. After ten places in a row, and after the same ten again, nothing stays behind: 5 shapes, 15 pictures, 12 MB of script memory. With everything rich, him walking and the big shadow redrawn in the same picture, the heaviest places (site, canyon, forest) reach 200,000 to 211,000 triangles; standing, forest reaches 270,000. **None of this has been measured on a phone.**
 
 Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away. `test/stuff.cjs` and `test/leaf.cjs` draw all materials and all leaves on a sheet.
+
+## Sound
+No files: noise through filters, and 41 short sounds that are worked out as numbers when they are first needed. It starts with the first touch, sleeps in the menu, when the page is hidden and when it is switched off with the button under the look button (remembered).
+- One place = one entry in `PLACES` at the end of `sound.js`. `B.wind` follows the same gusts as the leaves (if the line in `shade.js` changes, change `gust` too, the test compares them). `B.spots('torch', …)` = things with a spot, the nearest ones sound, also those placed or removed by hand. `B.shore` = wide things such as a stream. `B.around` = now and then. `echo` = the room.
+- Steps: `walk.js` reports each foot in the tick in which it touches something (`onland`). `Bed.floor` looks up what is under it: water, rug, thing, paint. The lists from material to sound are at the end of `tones.js`: a new material belongs there, or it sounds like stone.
+- Never more than 40 audio nodes. On the moon nothing is heard but breath and dull steps.
+- Phones play hardly anything under 300 Hz, so a rumble needs a part above that. `test/sound.cjs` measures it.
+- **Nobody has listened to it yet.** Loudness, pitch and timing are measured, whether it sounds right is for an ear to say.
 
 ## Edited by hand
 Open a place and press **Edit**. One finger works, two fingers always move the camera; the yellow frame says that a finger changes something.

@@ -11,6 +11,7 @@ import { Look } from './look.js';
 import { LEVEL_NAMES, LEVELS } from './real.js';
 import { clamp } from './kit.js';
 import { Editor } from './editor.js';
+import { Sound } from './sound.js';
 
 const { min } = Math, $ = (id) => document.getElementById(id), body = document.body, canvas = $('view');
 const view = new View(canvas, Math.min(innerWidth, innerHeight) < 560), scene = new Scene(view), look = new Look(canvas, view.camera);
@@ -91,7 +92,7 @@ async function startWalk(at) { // at: { x, y, z, turn } = drop him in there, els
     try {
       const [{ default: RAPIER }, { Walk }, { Input, SteadyHand }] = await Promise.all([import('@dimforge/rapier3d-compat'), import('./walk.js'), import('../src/input.js')]); await RAPIER.init();
       app.walk = new Walk(RAPIER); const no = () => document.createElement('button'); input ??= new Input(canvas, { stick: $('stick'), knob: $('knob'), jump: $('jump'), crouch: $('crouch'), aim: no(), fire: no(), shove: no() }); hand = new SteadyHand();
-      person = view.addCharacter(app.walk.hero);
+      app.walk.onland = (hit) => app.sound.step(hit); person = view.addCharacter(app.walk.hero);
     } catch (e) { console.error(e); say('Walking did not start: ' + e.message, 6000); $('walk').disabled = false; return; }
     $('walk').disabled = false; say(''); if (app.place !== place) { see(false); return; }
   }
@@ -139,5 +140,5 @@ function frame(now) {
   // readout twice a second. Pictures per second, not work: a phone that keeps up shows its screen's own rhythm
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span> <span>${now - app.openedAt < 12000 ? `open ${(app.buildTime / 1000).toFixed(1)} s` : `${{ high: 'High', phone: 'Phone', lean: 'Lighter', simple: 'Simple' }[app.place.world.real ? scene.level : 'simple']} ${view.renderer.getPixelRatio().toFixed(1)}x`}</span>`; seen = now; times.length = 0; }
 }
-app.editor = new Editor(app);
+app.editor = new Editor(app); app.sound = new Sound(app, $('sound'));
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');
