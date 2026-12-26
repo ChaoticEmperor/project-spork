@@ -11,13 +11,15 @@ import { START } from './config.js';
 import { clamp, lerp, min, max, abs, atan2, wrap } from './util.js';
 
 export class Launch {
-  constructor(gait) { this.g = gait; this.on = this.back = this.near = false; this.k = this.hard = this.way = this.time = this.rush = 0; this.drives = this.stick = null; this.swung = 0; }
+  constructor(gait) { this.g = gait; this.on = this.back = this.near = false; this.k = this.hard = this.way = this.time = this.rush = 0; this.drives = this.stick = null; this.swung = 0; this.seen = {}; }
 
   // Allowed at all? Only out of a real stand, on good ground, roughly the way he faces. Everywhere else the careful start.
   may() {
     const { b, ways } = this.g;
-    return START.on && b.wish > START.from && !(b.rough > 0 || b.alert > 0) && !(b.crouch > 0) && !ways.on && b.turnLeft < START.turn && b.balance.vel.length() < START.still && b.trouble < START.trouble && this.swung < START.swung && !b.skills.vault.pending;
+    return START.on && b.wish > START.from && !(b.rough > 0 || b.alert > 0) && !(b.crouch > 0) && !ways.on && b.turnLeft < START.turn && b.balance.vel.length() < START.still && b.trouble < START.trouble && this.swung < START.swung && !b.skills.vault.pending && !this.#ramp();
   }
+  // A ramp close ahead? He would run onto it much faster than he can climb, and fell half-way up (9 times in 144, with the careful start never)
+  #ramp() { const { b } = this.g; return START.ramp > 0 && b.terrain.scan(b, START.ramp, this.seen).slope > 0.08; }
   // the stick is on its way round
   get circles() { return this.swung > START.circling; }
   // the stick was pushed further out since he made up his mind (and not yet one foot back already)?
