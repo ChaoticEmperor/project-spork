@@ -106,7 +106,7 @@ export default {
     // ── the Earth: a shining ball, and a black one in front of it for its night side ──
     earth: { r: 0, block: false, shadow: false, hand: false, stage: 'light', real: { spill: false, dark: false, make: (b) => planet(b, [-0.76, 0.41, -0.51]) }, make(b, d) {
       b.ball(1, '#4c9ccf', { detail: 1, glow: 1 }); for (const [x, y, z, r, s, c] of [[-0.35, 0.3, -0.78, 0.36, [1.2, 0.9, 0.5], '#8fc07a'], [0.05, -0.25, -0.85, 0.34, [0.8, 1.3, 0.5], '#b5b46a'], [-0.62, -0.32, -0.6, 0.3, [1, 0.7, 0.7], '#8fc07a'], [0.4, 0.45, -0.7, 0.26, [1.3, 0.7, 0.5], '#a5bd72'], [0, 0.93, -0.12, 0.34, [1.3, 0.3, 1.2], '#f7fbfb'], [0, -0.93, -0.12, 0.34, [1.3, 0.3, 1.2], '#f7fbfb'], [-0.2, 0.03, -0.97, 0.28, [1.9, 0.22, 0.3], '#eef8fa'], [-0.5, 0.62, -0.62, 0.22, [1.7, 0.3, 0.5], '#eef8fa'], [0.35, -0.55, -0.78, 0.24, [1.7, 0.28, 0.4], '#eef8fa']]) b.ball(r, c, { at: [x, y, z], squash: s, glow: 1, detail: 1 });
-      b.ball(1.12, '#0d0c14', { at: [0.95, -0.3, -0.3], detail: 1, glow: 1 });
+      b.ball(1.12, '#0d0c14', { at: [0.95, -0.3, -0.3], detail: 1, glow: 2 });      // the dark side: as black as the sky
     } },
   },
 

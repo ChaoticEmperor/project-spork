@@ -31,11 +31,11 @@ export class Scene {
     this.hemi = S.children.find((o) => o.isHemisphereLight); this.sun = view.sun; this.sky = view.sky;
     view.movers = [];                                         // (the game fills this with the yard's own moving things)
     this.root = new THREE.Group(); S.add(this.root);
-    this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uPush: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    this.u = { uTime: { value: 0 }, uGlow: { value: 1 }, uLit: { value: new THREE.Vector2(1, 1) }, uFocus: { value: new THREE.Vector3() }, uLook: { value: new THREE.Vector2(0, 1) }, uKnee: { value: 0.9 }, uHole: { value: new THREE.Vector4(0, 0, 0, 0) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uPush: { value: new THREE.Vector4(0, 0, 0, 0) } };
     this.plain = new Plain(this); Object.assign(this.u, this.plain.u); this.hour = '';
     // the shared materials. Lambert is the cheap one: a phone has to fill its whole screen with it
     this.solid = this.#paint({}); this.cutaway = this.#paint({ side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 }, 'CUT');      // (offset: where a wall and the side of a floor share one plane, the wall is always seen)
-    this.dirt = this.#paint({}, 'LAND');
+    this.dirt = this.#paint({ flatShading: false }, 'LAND');
     this.sunDir = new THREE.Vector3(0, 1, 0); const R = view.renderer; R.shadowMap.autoUpdate = false; this.walking = false; this.wide(true);
     // everything passes through here just before it is drawn, also the pictures view.frame() makes while he walks
     const draw = this.draw = R.plain = R.render.bind(R); R.render = (scene, camera) => { if (scene !== this.scene) return draw(scene, camera); this.before(camera); if (this.real) this.real.render(scene, camera); else draw(scene, camera); };
@@ -50,8 +50,8 @@ export class Scene {
     if (flag) mat.defines = { [flag]: 1 };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.u);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fx; uniform float uTime; uniform vec4 uPush; ' + VERTEX + GUST + ' varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
-        .replace('#include <color_vertex>', `vColor = vec4(color, 1.0); vGlow = fx.x; vCut = fx.w;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fx; uniform float uTime, uGlow; uniform vec2 uLit; uniform vec4 uPush; ' + VERTEX + GUST + ' varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
+        .replace('#include <color_vertex>', `vColor = vec4(color, 1.0); float dull = 1.0 - 0.75 * min(fx.x, 1.0) * uGlow; vGlow = min(fx.x, 1.0) * uGlow * (fx.x > 0.52 ? uLit.x : uLit.y) / dull; vColor.rgb *= dull; vCut = fx.w;      // (lamps and windows go by the hour, what only shines a little, foam or a cloud, by the light of day)
           #ifdef USE_INSTANCING_COLOR
           vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, fx.y);
           #endif`)
@@ -70,13 +70,13 @@ export class Scene {
           vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
           #endif
           #include <project_vertex>
-          vFar = -mvPosition.z; vHaze = hazeAt(vW);
+          vFar = -mvPosition.z; vHaze = hazeAt(vW); if (fx.x > 1.5) vHaze.a = 1.0;      // (glow: 2 = nothing but the colour of the sky behind it)
           #ifdef USE_INSTANCING
           vec3 lies = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vGrain = (lies.xz + lies.y * vec2(0.73, 0.41) + instanceMatrix[3].xz * 0.37) * 0.62;      // (the grain lies on the thing, not in the world: it neither swims on what moves nor when leaves sway)
           #else
           vGrain = vW.xz * 0.5;
           #endif`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAGMENT + ' uniform float uGlow, uKnee; uniform vec3 uFocus; uniform vec2 uLook; uniform vec4 uHole; varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAGMENT + ' uniform float uKnee; uniform vec3 uFocus; uniform vec2 uLook; uniform vec4 uHole; varying float vGlow; varying float vCut; varying vec3 vW; varying float vFar;')
         .replace('#include <clipping_planes_fragment>', `
           #ifdef CUT
           // walls between the eye and the middle of attention are cut down to knee height, as in a doll's house
@@ -87,7 +87,7 @@ export class Scene {
           if (vFar < uHole.z && vW.y > uFocus.y + 0.7) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
           #endif`)
         .replace('#include <color_fragment>', `#include <color_fragment>\n${GRAIN}`).replace('#include <opaque_fragment>', HAZE)
-        .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * vGlow * uGlow; totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vColor.rgb * vGlow;
           #ifdef CUT
           if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vec3(0.05, 0.04, 0.045); }   // the inside of a cut wall: one plain dark colour
           #endif`);
@@ -126,7 +126,7 @@ export class Scene {
     const N = rim.length; this.rim = rim;
     for (let r = 0; r < RINGS.length; r++) for (let i = 0; i < N; i++) { const a = r ? M * M + (r - 1) * N + i : rim[i], b = r ? M * M + (r - 1) * N + (i + 1) % N : rim[(i + 1) % N], x = M * M + r * N + i, y = M * M + r * N + (i + 1) % N; idx.push(a, b, x, b, y, x); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(total * 3), 3)); g.setIndex(idx);
-    if (this.real) g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(total * 4), 4, true)); this.land = new THREE.Mesh(g, this.real ? this.real.land : this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; if (this.real) this.land.renderOrder = 2; this.root.add(this.land);      // (the ground is the dearest dot of the new look, so whatever stands on it is drawn first and hides it)
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(total * 4), 4, true)); this.land = new THREE.Mesh(g, this.real ? this.real.land : this.dirt); this.land.receiveShadow = true; this.land.castShadow = !!this.place.world.ground.shadow; this.land.frustumCulled = false; if (this.real) this.land.renderOrder = 2; this.root.add(this.land);      // (the ground is the dearest dot of the new look, so whatever stands on it is drawn first and hides it)
     this.#land([0, 0, n, n]);
   }
   // rewrite heights and colours in a box of corners. `reach`: paint only shows this far from the start yet (while growing)
@@ -153,7 +153,7 @@ export class Scene {
         for (let c = 0; c < 3; c++) { const old = Float32Array.from({ length: N }, (_, a) => B[from + a * 3 + c]); let sum = 0; for (let a = -wide; a <= wide; a++) sum += old[(a + N) % N]; for (let a = 0; a < N; a++) { B[from + a * 3 + c] = sum / (2 * wide + 1); sum += old[(a + wide + 1) % N] - old[(a - wide + N) % N]; } }
       });
     }
-    this.real?.ground([i0, k0, i1, k1], all, edge, reach);
+    if (this.real) this.real.ground([i0, k0, i1, k1], all, edge, reach); else this.plain.slopes(P, this.land.geometry, [i0, k0, i1, k1], edge);
     for (const at of [pos, col]) { at.clearUpdateRanges(); if (!all && !edge) at.addUpdateRange((i0 * M + k0) * 3, ((i1 - i0) * M + k1 - k0 + 1) * 3); at.needsUpdate = true; }
   }
 
@@ -165,8 +165,8 @@ export class Scene {
     const { place: P } = this, add = (o, stage) => { o.userData.stage = stage; this.extra.push(o); this.root.add(o); return o; };
     for (const w of P.water ? [P.water].flat() : []) {
       if (this.real) { this.real.water(w, add); continue; }
-      const [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, Math.min(56, Math.ceil(a / 1.2)), Math.min(56, Math.ceil(b / 1.2))).rotateX(-Math.PI / 2);
-      const mat = new THREE.MeshLambertMaterial({ color: w.colour ?? '#6fbcc4', transparent: true, opacity: 1 - (w.clear ?? 0.25), flatShading: true, fog: false, emissive: w.colour ?? '#6fbcc4', emissiveIntensity: w.glow ?? 0.12 }), wave = (w.wave ?? 0.03).toFixed(4);
+      const [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, Math.min(56, Math.ceil(a / 1.2)), Math.min(56, Math.ceil(b / 1.2))).rotateX(-Math.PI / 2); this.plain.widen(g, [x, z, a, b]);
+      const mat = new THREE.MeshLambertMaterial({ color: w.colour ?? '#6fbcc4', transparent: true, opacity: 1 - (w.clear ?? 0.25), flatShading: true, fog: false, emissive: w.colour ?? '#6fbcc4', emissiveIntensity: (w.glow ?? 0.12) * Math.min(1, this.lightNow().light.faint ?? 1) }), wave = (w.wave ?? 0.03).toFixed(4);
       const more = this.plain.water(mat, { ...P.world.real?.water, ...w.real }, w); if (!P.world.ground) this.plain.land(P);
       mat.onBeforeCompile = (sh) => { more(sh); sh.uniforms.uTime = this.u.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 wp = position.xz + vec2(${x.toFixed(2)}, ${z.toFixed(2)}); transformed.y += ${wave} * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9));`); };
       mat.customProgramCacheKey = () => `water${P.world.id}${wave},${x.toFixed(2)},${z.toFixed(2)}`;
@@ -175,7 +175,7 @@ export class Scene {
     for (const q of P.weather ? [P.weather].flat() : []) { const w = this.real && q.real ? { ...q, ...q.real } : q; // snow, rain, leaves, embers, fireflies: one draw call, moved by the graphics chip
       const n = Math.min(this.real ? 1600 : 900, Math.round(w.count ?? 300)), [a, b, d] = w.size ?? [0.05, 0.05, 0.05], g = new THREE.InstancedBufferGeometry(), shape = (w.flat || w.thin ? new THREE.PlaneGeometry(a, b) : new THREE.OctahedronGeometry(1, 0).scale(a / 2, b / 2, d / 2)), src = shape.index ? shape.toNonIndexed() : shape, seeds = new Float32Array(n * 4);
       for (let i = 0; i < n * 4; i++) seeds[i] = hash(i, 3, 1, 9); g.setAttribute('position', src.attributes.position); g.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
-      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff') }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, thin: { value: w.thin ? 1 : 0 }, soft: { value: this.real ? 1 : 0 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 }, round: { value: new THREE.Vector2(w.flat && this.real ? 2 / a : 0, w.flat && this.real ? 1.7 / b : 0) } },
+      const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.u.uTime, tint: { value: new THREE.Color(w.colour ?? '#ffffff').multiplyScalar(w.blink ? 1 : Math.min(1, this.lightNow().light.faint ?? 1)) }, see: { value: w.opacity ?? 0.9 }, k: { value: new THREE.Vector4(w.fall ?? 0.8, w.drift ?? 0.4, w.spin ?? 0, w.top ?? 9) }, low: { value: w.low ?? -0.5 }, thin: { value: w.thin ? 1 : 0 }, soft: { value: this.real ? 1 : 0 }, wide: { value: w.wide ?? 34 }, blink: { value: w.blink ?? 0 }, round: { value: new THREE.Vector2(w.flat && this.real ? 2 / a : 0, w.flat && this.real ? 1.7 / b : 0) } },
         vertexShader: `#include <common>\n#include <fog_pars_vertex>\nattribute vec4 seed; uniform float uTime, low, wide, blink, thin, soft; varying float vT; uniform vec4 k; varying float vA; varying vec2 vC; uniform vec2 round;
           void main() { vC = position.xy * round; vec3 o = vec3((seed.x - 0.5) * wide, 0.0, (seed.z - 0.5) * wide); o.y = low + mod(seed.y * k.w - uTime * k.x * (0.7 + 0.6 * seed.w), k.w);
             o.x += k.y * sin(uTime * (0.5 + seed.w) + seed.x * 40.0); o.z += k.y * cos(uTime * (0.4 + seed.y) + seed.z * 40.0);
@@ -207,8 +207,8 @@ export class Scene {
         b?.all.forEach((m) => { this.root.remove(m); m.dispose(); });
         const room = Math.ceil(list.length * 1.25) + 3; if (this.real) { const all = this.real.meshes(K, this.shape(list[0].kind)[list[0].v].real, key.endsWith(':far'), room); all.forEach((m) => this.root.add(m)); this.batches.set(key, b = { mesh: all[0], all, room, K }); } else {
         const geometry = this.shape(list[0].kind)[list[0].v].geometry, cut = geometry.attributes.fx.array.some((x, i) => i % 4 === 3 && x > 0);
-        let mat = cut ? this.cutaway : this.solid; if (K.clear) { this.glass ??= {}; mat = this.glass[K.clear] ??= this.#paint({ transparent: true, depthWrite: false, opacity: 1 - K.clear }); }
-        const mesh = new THREE.InstancedMesh(geometry, mat, room); mesh.setColorAt(0, c.set('#fff')); mesh.castShadow = K.shadow ?? (K.stage === 'big'); mesh.receiveShadow = !K.clear; mesh.userData.stage = K.stage; if (K.clear) mesh.renderOrder = 2;
+        let mat = cut ? this.cutaway : this.solid; if (K.clear && K.mist) mat = this.plain.mist; else if (K.clear) { this.glass ??= {}; mat = this.glass[K.clear] ??= this.#paint({ transparent: true, depthWrite: false, opacity: 1 - K.clear }); }
+        const mesh = new THREE.InstancedMesh(geometry, mat, room); mesh.setColorAt(0, c.set('#fff')); if (K.mist) mesh.renderOrder = 1; mesh.castShadow = K.shadow ?? (K.stage === 'big'); mesh.receiveShadow = !K.clear; mesh.userData.stage = K.stage; if (K.clear) mesh.renderOrder = 2;
         this.root.add(mesh); this.batches.set(key, b = { mesh, all: [mesh], room, K }); }
       }
       b.list = list; for (const m of b.all) m.count = list.length;
@@ -257,7 +257,7 @@ export class Scene {
   }
   // k: 0 = plain drawing-board light … 1 = the place's own
   #light(k) {
-    const L = this.lightNow(); this.u.uGlow.value = k * (L.light.glow ?? 1); if (!this.real) this.plain.light(k, this.place, L);
+    const L = this.lightNow(); this.u.uGlow.value = k * (L.light.glow ?? 1); this.u.uLit.value.set(L.light.lit ?? 1, L.light.faint ?? 1); if (!this.real) this.plain.light(k, this.place, L);
     if (!this.lamps || this.lamps.some((l) => !l.parent)) { this.lamps = (L.light.lamps ?? []).slice(0, 3).map((l) => { const o = new THREE.PointLight(l.colour ?? '#ffcf8a', 0, l.range ?? 9, 1.6); o.position.set(l.x, l.y, l.z); o.userData.power = l.power ?? 12; this.root.add(o); return o; }); }
     for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? this.lampNow(L.air)); this.real?.light(k); if (this.real) for (const l of this.lamps) l.color.lerp(c.set('#ffffff'), l.userData.pale ? 0 : 0.35), l.userData.pale = true;
   }

@@ -4,7 +4,7 @@
 //
 // Options for every shape:
 //   at: [x, y, z]     where its BOTTOM MIDDLE sits (for a ball: its middle)      turn: rad round y      lean: [about x, about z] rad
-//   solid: true       he can stand on it / walk into it                          glow: 0..1 shines by itself, whatever the light
+//   solid: true       he can stand on it / walk into it                          glow: 0..1 shines by itself, whatever the light (over 0.52: a lamp or a window, dimmer by day). 2 = takes the colour of the sky behind it (simple look)
 //   sway: 0..1        moves in the wind, more the higher up (leaves, grass, flags)
 //   cut: true         may be cut away when it hides him or the room (walls)
 // colour 'tint' = takes the colour of the single thing (thing.colour, or one of the kind's `tints`)

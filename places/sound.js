@@ -18,10 +18,13 @@ import { RATE, luck, make, noise, echo, soundOf, soundOfKind } from './tones.js'
 const { sin, cos, abs, min, max, hypot, PI, floor } = Math, BEAT = 1 / 12, STEP_MIN = 0.09;
 const still = () => ({ x: 0, y: 0, z: 0, turn: 0, tip: 0, roll: 0, size: 1 });
 
-/** the end of the line: volume → compressor → loudspeaker */
+/** the loudest a dot of sound can ever be, 1 = all the loudspeaker has. Up to 0.6 nothing is changed, above that it bends over softly */
+export const LIMIT = 0.7;
+const bend = () => { const n = 2049, d = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = abs(x), k = 0.6; d[i] = Math.sign(x) * (a < k ? a : k + (LIMIT - k) * Math.tanh((a - k) / (LIMIT - k))); } return d; };
+/** the end of the line: volume → compressor → limit → loudspeaker. The compressor needs 3 ms to notice something loud, so the limit behind it is there for whatever is quicker, or for a mistake */
 export function desk(ctx) {
   const vol = ctx.createGain(), press = ctx.createDynamicsCompressor(); press.threshold.value = -16; press.knee.value = 12; press.ratio.value = 8; press.attack.value = 0.003; press.release.value = 0.2;
-  vol.gain.value = LOUD; vol.connect(press).connect(ctx.destination); return { vol, press };
+  const stop = ctx.createWaveShaper(); stop.curve = bend(); vol.gain.value = LOUD; vol.connect(press).connect(stop).connect(ctx.destination); return { vol, press, stop };
 }
 export const LOUD = 0.5;
 
@@ -136,10 +139,13 @@ export class Sound {
     document.addEventListener('visibilitychange', () => this.#wake()); addEventListener('pagehide', () => this.ctx?.suspend().catch(() => 0));
     app.onopen.push((p) => this.open(p)); app.onframe.push((dt) => this.frame(dt));
   }
+  // whatever goes wrong in here ends the sound and nothing else: every way in from the page (a touch, a place, a picture, a step, the button) goes through `safe`
+  #safe(f) { try { return f(); } catch (e) { this.#broken(e); } }
   #show() { this.button.innerHTML = ICON(!this.off); this.button.setAttribute('aria-label', this.off ? 'Sound is off' : 'Sound is on'); this.button.setAttribute('aria-pressed', String(!this.off)); }
   get wanted() { return !this.off && !document.hidden && !!this.app.place; }
   /** the engine runs only while there is something to hear: switched off, hidden or in the menu it costs nothing */
-  #wake() {
+  #wake() { this.#safe(() => this.#awake()); }
+  #awake() {
     clearTimeout(this.sleep); if (this.wanted && !this.ctx && this.touched) this.#start(); const C = this.ctx; if (!C) return;
     if (this.wanted) { if (C.state !== 'running') C.resume().catch(() => 0); this.vol.gain.cancelScheduledValues(C.currentTime); this.vol.gain.setTargetAtTime(LOUD, C.currentTime, 0.12); if (!this.bed) this.open(this.app.place); return; }
     if (C.state !== 'running') return; if (document.hidden) { C.suspend().catch(() => 0); return; }
@@ -147,17 +153,19 @@ export class Sound {
   }
   #start() { try { const A = window.AudioContext ?? window.webkitAudioContext; this.ctx = new A({ latencyHint: 'interactive' }); Object.assign(this, desk(this.ctx)); } catch (e) { console.warn('No sound here: ' + e.message); this.ctx = null; this.touched = false; } }
   /** a place opens (or null: the menu) */
-  open(place) {
+  open(place) { this.#safe(() => this.#open(place)); }
+  #open(place) {
     if (this.bed) { this.closing++; const b = this.bed; b.gone = () => this.closing--; b.close(); this.bed = null; } if (!place || this.off) return this.#wake();
     if (!this.ctx) return this.#wake(); try { this.bed = new Bed(this.ctx, this.vol, place, this.store, luck(1 + floor(Math.random() * 1e9))); } catch (e) { console.warn('This place stays silent: ' + e.message); this.off = true; this.#show(); return; } this.wait = 0; this.#wake();
   }
   /** steps come from here: walk.js calls it in the very tick in which a foot touches something */
-  step(hit) { try { this.#step(hit); } catch (e) { this.#broken(e); } }
-  #broken(e) { console.error('The sound broke: ' + e.stack); const b = this.bed; this.bed = null; b?.close(0); this.off = true; this.#show(); }      // the picture and his steps go on without it
+  step(hit) { this.#safe(() => this.#step(hit)); }
+  #broken(e) { console.error('The sound broke: ' + e.stack); const b = this.bed; this.bed = null; this.off = true; try { this.#show(); this.vol?.gain.setValueAtTime(0, this.ctx.currentTime); b?.close(0); } catch { /* then it stays silent as it is */ } try { this.ctx?.suspend()?.catch?.(() => 0); } catch { /* it had never begun */ } }      // the picture and his steps go on without it
   #step(hit) { const B = this.bed, C = this.ctx; if (!B || C.state !== 'running' || this.off) return; if (C.currentTime - this.feet[hit.side] < STEP_MIN) return; this.feet[hit.side] = C.currentTime; const name = hit.body ? (B.at('thud', hit, 4, { g: clamp(hit.down * 0.3, 0.15, 0.9), must: true, low: B.recipe.steps ?? 0 }), 'thud') : B.step(hit); this.log?.push({ name, at: C.currentTime, now: performance.now(), down: hit.down }); }
-  frame(dt) {
+  frame(dt) { this.#safe(() => this.#frame(dt)); }
+  #frame(dt) {
     const B = this.bed; if (!B || this.ctx.state !== 'running') return; this.wait += dt; if (this.wait < BEAT) return; const long = min(this.wait, 0.3); this.wait = 0; const { app } = this, c = app.view.camera, e = c.matrixWorld.elements, n = hypot(e[0], e[2]) || 1, ear = { x: c.position.x, y: c.position.y, z: c.position.z, rx: e[0] / n, rz: e[2] / n }, on = app.walking;
-    if (!on) { const a = app.look.at; for (const k of ['x', 'y', 'z']) ear[k] = a[k] + (ear[k] - a[k]) * 0.3; } try { B.beat(app.scene.t, long, ear, on, on ? app.walk.hero.balance.vel.length() : 0); } catch (x) { this.#broken(x); }
+    if (!on) { const a = app.look.at; for (const k of ['x', 'y', 'z']) ear[k] = a[k] + (ear[k] - a[k]) * 0.3; } B.beat(app.scene.t, long, ear, on, on ? app.walk.hero.balance.vel.length() : 0);
   }
   /** for tests: how much is going on */
   get stats() { return { state: this.ctx?.state ?? 'none', nodes: this.bed?.nodes.size ?? 0, most: this.bed?.most ?? 0, live: this.bed?.live ?? 0, closing: this.closing, off: this.off }; }

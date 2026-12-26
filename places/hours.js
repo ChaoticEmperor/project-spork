@@ -18,10 +18,10 @@ export function atHour(world, light, hour) {
   if (hour === 'morning') o = { ...day, sun: [az - 118, 19], haze: day.haze + 0.7, light: 0.82, grey: day.grey * 0.8, fog: [F[0] * 0.7, F[1] * 0.72, F[2] * 0.8] };      // the sun on the other side, mist in the low places
   else if (hour === 'noon') o = { ...day, sun: [az + (az > 180 ? -30 : 30), 64], haze: max(0.5, day.haze * 0.7), light: 1.04, grey: day.grey * 0.7, fog: [F[0] * 1.3, F[1] * 1.35, F[2]] };
   else if (hour === 'evening') o = { ...day, sun: [az + 22, 11], haze: day.haze + 0.5, light: 0.62, grey: day.grey * 0.7, clouds: max(0.45, day.clouds ?? 0), sunlight: 1.2, fog: [F[0], F[1] * 0.85, F[2]] };
-  else o = { ...day, own: 1, sky: NIGHT, sun: [az - 24, 44], sunColour: '#9db8e8', light: 0.36, sunlight: 0.7, skylight: 1.9, grey: 0, clouds: 0, haze: 1.3, fog: [F[0], F[1] * 0.9, F[2]] };
+  else o = { ...day, own: 1, sky: NIGHT, sun: [az - 24, 44], sunColour: '#9db8e8', light: min(0.36, air.light ?? 1), sunlight: 0.7, skylight: 1.9, grey: 0, clouds: 0, haze: 1.3, fog: [F[0], F[1] * 0.9, F[2]] };
   // lamps: hardly anything at noon, everything at night. What a dark place had already stays
-  const k = hour === 'night' ? 1 : hour === 'evening' ? 0.75 : 0.35; o.glow = max(air.glow ?? 1.2, hour === 'night' ? 2.2 : 0) * (hour === 'noon' ? 0.85 : 1); o.rooms = hour === 'night' ? max(2.2, air.rooms ?? 1) : (air.rooms ?? 1) * clamp(k + 0.1, 0, 1); o.lamp = (air.lamp ?? 0.25) * k;
-  return { light: { ...light, stars: hour === 'night' && !rain ? max(1, light.stars ?? 0) : 0 }, air: o };
+  const k = hour === 'night' ? 1 : hour === 'evening' ? 0.75 : 0.35; const lit = { morning: 0.45, noon: 0.3, evening: 0.85, night: 1 }[hour]; o.glow = max(air.glow ?? 1.2, hour === 'night' ? 2.2 : 0) * lit; o.stars = hour === 'night'; o.faint = (air.glow ?? 1.2) * min(1, howBright(o, air)); o.rooms = hour === 'night' ? max(2.2, air.rooms ?? 1) : (air.rooms ?? 1) * clamp(k + 0.1, 0, 1); o.lamp = (air.lamp ?? 0.25) * k;
+  const faint = howBright(o, air); return { light: { ...light, lit, faint, stars: hour === 'night' && !rain ? max(1, light.stars ?? 0) : 0 }, air: o };
 }
 /** how bright all of it is, compared with the design: the simple look has its own brightness and only needs to know by how much */
-export const howBright = (air, design) => min(1.7, ((air.light ?? 1) / (design?.light ?? 1)) ** 0.7);
+export const howBright = (air, design) => min(1.7, ((air.light ?? 1) / (design?.light ?? 1)) ** (air.stars ? 0.95 : 0.7));

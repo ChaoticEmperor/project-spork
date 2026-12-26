@@ -151,5 +151,5 @@ function frame(now) {
   // readout twice a second. Pictures per second, not work: a phone that keeps up shows its screen's own rhythm
   times.push(took); if (now - seen > 500) { const r = view.renderer.info.render, ms = times.reduce((a, b) => a + b, 0) / times.length; $('read').innerHTML = `<span>${ms.toFixed(1)} ms</span> <span>${r.calls} calls</span> <span>${(r.triangles / 1000).toFixed(0)}k tris</span> <span>${now - app.openedAt < 12000 ? `open ${(app.buildTime / 1000).toFixed(1)} s` : `${{ high: 'High', phone: 'Phone', lean: 'Lighter', simple: 'Simple' }[app.place.world.real ? scene.level : 'simple']} ${view.renderer.getPixelRatio().toFixed(1)}x`}</span>`; seen = now; times.length = 0; }
 }
-app.editor = new Editor(app); app.sound = new Sound(app, $('sound'));
+app.editor = new Editor(app); try { app.sound = new Sound(app, $('sound')); } catch (e) { console.error(e); app.sound = { step() {} }; }      // (without sound the page goes on)
 see(false); requestAnimationFrame(frame); route(); body.classList.add('ready');

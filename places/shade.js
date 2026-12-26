@@ -138,7 +138,7 @@ const std = (o) => new THREE.MeshStandardMaterial({ fog: false, roughness: 1, ..
 
 /** u: all shared uniforms. flags: { CUT, ROOMS, clear } */
 // soft: smoke, cloud, flame, spray. Seen through more and more towards its outline, torn by noise, so a plain ball has no edge any more
-export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false, spin = false, split = false } = {}) {
+export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false, spin = false, split = false, day = false } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
@@ -216,14 +216,14 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       if (vEdge.z > 0.0) tilt += sign(vEdge.xy) * smoothstep(vec2(bev), vec2(0.0), toEdge) * 0.8;                                                                                                // rounded edges, without a single extra triangle
       normal = normalize(normal + TB * (tilt - slope * 0.7));`],
     ['#include <normal_fragment_maps>', `float seen = vShade * rel.a * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);`],
-    ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
+    ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * ${day ? 'uFaint' : 'uLamp'} * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
       ${gems ? `if (vStuff == ${number('crystal')}) { totalEmissiveRadiance = crystal(at, A.x, TB, normal, vCol, vGlow * uGlow * uLamp); diffuseColor.rgb = vCol * 0.12; }` : ''}
       #ifdef CUT
       if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
-    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
-  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}), ...(spin ? { SPIN: 1 } : {}), ...(split ? { SPLIT: 1 } : {}) });
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom, uFaint;'],
+  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}), ...(spin ? { SPIN: 1 } : {}), ...(day ? { DAY: 1 } : {}), ...(split ? { SPLIT: 1 } : {}) });
 }
 
 // A room behind a window: the ray goes on behind the glass until it meets a wall, the floor or the ceiling of a box ("interior mapping", van Dongen 2008). No picture, no geometry

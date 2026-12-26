@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // plain.js — the simple look, for weak phones: plain colours and flat faces, but cared for like a small model on a table. scene.js draws it, this file adds what makes it stand on the ground:
 //   sky and light     the same sky as the new look (air.js), worked out once on the processor and kept as a picture of 64 × 40 dots. Sun, light of the sky and light from the ground follow from it
-//   haze              thicker near the ground, in the colour the sky has over there. The colour is worked out per corner, only one exp() per dot
+//   haze              thicker near the ground, in the colour the sky has over there. All of it is worked out per corner, a dot only mixes
 //   dark corners      painted into the colours of the corners: per kind, from which side its own parts stand in the way (`wash`), and on the ground, from what stands around (`corners`)
 //   soft dark spots   under things on floors, decks and islands, and under his feet: one draw call each, two triangles per spot
-//   grain             one read of a small picture (128 × 128, 85 KB)
-// Cost against the old simple look: 1 read per dot more, 1 to 3 draw calls more, no pass, no shadow picture more.
+//   grain             one read of a small picture (128 × 128, 85 KB), only within 20 m of the eye. Further away there are soft blots in the colours of the corners, which cost nothing
+// Cost against the old simple look: 1 read per dot more near the eye, 1 to 3 draw calls more, no pass, no shadow picture more.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
-import { HALF, clamp, lerp, hash, hypot } from './kit.js';
+import { HALF, clamp, lerp, hash, hypot, step, noise } from './kit.js';
 import { SKY, workOut, film } from './air.js';
 import { LAND } from './shade.js';
 import { howBright } from './hours.js';
@@ -18,22 +18,25 @@ const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b, c = new THREE.Col
 const PAPER = '#f6ecd9';                                      // the drawing board of "Watch it grow", before there is light
 
 /** GLSL for the materials in scene.js */
-export const VERTEX = /* glsl */`uniform vec3 uPaper, uToSun, uAcross, uAway, uSunDir; uniform vec4 uHaze; uniform float uDay; varying vec4 vHaze; varying vec2 vGrain;
-  vec4 hazeAt(vec3 w) { // (three colours of the horizon, towards the sun, beside it and away from it, instead of a read of the sky)
-    w -= cameraPosition; float y = w.y * uHaze.z, k = dot(w.xz, uSunDir.xz) * inversesqrt(dot(w.xz, w.xz) * dot(uSunDir.xz, uSunDir.xz) + 1e-6); y += y < 0.0 ? -1e-3 : 1e-3;
-    return vec4(mix(uPaper, mix(uAcross, k > 0.0 ? uToSun : uAway, k * k), uDay), uDay * (uHaze.y * exp(-max(0.0, cameraPosition.y) * uHaze.z) * min((1.0 - exp(-y)) / y, 40.0) + uHaze.w)); }`;
-export const FRAGMENT = /* glsl */`uniform vec4 uHaze; uniform float uHazeBack; uniform sampler2D uGrain; varying vec4 vHaze; varying vec2 vGrain;`;
-export const GRAIN = /* glsl */`{ vec4 g = texture2D(uGrain, vGrain); diffuseColor.rgb *= 0.86 + 0.28 * g.r; }`;
-export const HAZE = /* glsl */`outgoingLight = mix(outgoingLight, vHaze.rgb, 1.0 - exp(-max(0.0, vFar - uHaze.x - uHazeBack) * vHaze.a));\n#include <opaque_fragment>`;
+export const VERTEX = /* glsl */`uniform vec3 uPaper, uToSun, uAcross, uAway, uSunDir; uniform vec4 uHaze; uniform float uDay, uHazeBack; varying vec4 vHaze; varying vec2 vGrain;
+  vec4 hazeAt(vec3 w) { // → colour of the haze at a spot and how much of it lies before that spot (three colours of the horizon, towards the sun, beside it and away from it, instead of a read of the sky)
+    w -= cameraPosition; float far = max(0.0, length(w) - uHaze.x - uHazeBack), y = w.y * uHaze.z, k = dot(w.xz, uSunDir.xz) * inversesqrt(dot(w.xz, w.xz) * dot(uSunDir.xz, uSunDir.xz) + 1e-6); y += y < 0.0 ? -1e-3 : 1e-3;
+    return vec4(mix(uPaper, mix(uAcross, k > 0.0 ? uToSun : uAway, k * k), uDay), 1.0 - exp(-far * uDay * (uHaze.y * exp(-max(0.0, cameraPosition.y) * uHaze.z) * min((1.0 - exp(-y)) / y, 40.0) + uHaze.w))); }`;
+export const FRAGMENT = /* glsl */`uniform sampler2D uGrain; varying vec4 vHaze; varying vec2 vGrain;`;
+export const GRAIN = /* glsl */`{ float near = 1.0 - vFar * 0.05; if (near > 0.0) diffuseColor.rgb *= 1.0 + min(near * 2.0, 1.0) * 0.28 * (textureLod(uGrain, vGrain, log2(vFar * 0.16)).r - 0.5); }`;      // (which size of the picture is read follows from the distance: inside an `if` the chip cannot find out by itself)
+export const HAZE = /* glsl */`outgoingLight = mix(outgoingLight, vHaze.rgb, vHaze.a);\n#include <opaque_fragment>`;
 
 export class Plain {
   constructor(scene) {
     this.host = scene; const D = new Uint8Array(W * H * 4).fill(255), sky = this.sky = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); sky.colorSpace = THREE.SRGBColorSpace; sky.minFilter = sky.magFilter = THREE.LinearFilter; sky.needsUpdate = true;
-    this.u = { uSky: { value: sky }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uHaze: { value: new THREE.Vector4(20, 0.01, 0.1, 0) }, uHazeBack: { value: 0 }, uGrain: { value: grain() }, uPaper: { value: new THREE.Color(PAPER) }, uDay: { value: 1 }, uToSun: { value: new THREE.Color() }, uAcross: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uLand: { value: null }, uFar: { value: null }, uCell: { value: 0.5 }, uCorner: { value: 61 } };
+    this.u = { uSky: { value: sky }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uHaze: { value: new THREE.Vector4(20, 0.01, 0.1, 0) }, uHazeBack: { value: 0 }, uGrain: { value: grain() }, uPaper: { value: new THREE.Color(PAPER) }, uDay: { value: 1 }, uToSun: { value: new THREE.Color() }, uAcross: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAbove: { value: new THREE.Color() }, uLand: { value: null }, uFar: { value: null }, uCell: { value: 0.5 }, uCorner: { value: 61 } };
     this.own = { ...this.u, uDisc: { value: new THREE.Color(0, 0, 0) }, uBelow: { value: new THREE.Color() }, uSea: { value: 0 } };
     this.dome = new THREE.Mesh(bowl(), new THREE.ShaderMaterial({ uniforms: this.own, side: THREE.DoubleSide, depthWrite: false, vertexShader: `varying vec3 vDir, vSky; uniform vec3 uBelow, uPaper; uniform float uSea, uDay; ${SKY} void main() { vDir = position; vec3 d = normalize(position); vSky = mix(uPaper, mix(skyAt(d, d.y), uBelow, uSea * smoothstep(0.0, 0.35, -d.y)), uDay); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `varying vec3 vDir, vSky; uniform vec3 uDisc, uSunDir; uniform float uDay; void main() { vec3 c = vSky + uDay * uDisc * smoothstep(0.9988, 0.9995, dot(normalize(vDir), uSunDir)); gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n gl_FragColor.rgb += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 200.0; }` }));      // (the last line: a trace of noise, or a phone shows the sky in steps)
     this.dome.frustumCulled = false; this.dome.renderOrder = 3; this.dome.visible = false; scene.scene.add(this.dome);
+    // sheets of haze (glow: 2 and clear, the city under roofs.js): only the colour of the air over there, thinning out towards the edge of the sheet, so that no edge shows
+    this.mist = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, vertexShader: `${VERTEX} varying vec2 vP; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vHaze = hazeAt(w.xyz); vGrain = vec2(0.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `varying vec4 vHaze; varying vec2 vP; void main() { vec2 q = vP * vP; gl_FragColor = vec4(vHaze.rgb, 0.5 * smoothstep(5000.0, 1200.0, q.x + q.y));\n#include <colorspace_fragment>\n}` });
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2); this.spotMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6, vertexShader: 'varying vec2 vP; varying float vA; void main() { vP = position.xz; vA = instanceColor.r; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vP; varying float vA; void main() { vec2 p = vP * vP; float r = sqrt(dot(p, p)); gl_FragColor = vec4(0.03, 0.025, 0.04, vA * smoothstep(1.0, 0.25, r)); }' });
     this.feet = new THREE.InstancedMesh(flat, this.spotMat, 3); this.feet.setColorAt(0, c.set('#fff')); this.feet.frustumCulled = false; this.feet.visible = false; this.feet.renderOrder = 1; scene.scene.add(this.feet); this.flat = flat;
   }
@@ -43,7 +46,7 @@ export class Plain {
   /** k: 0 = drawing board … 1 = the place's own light. L: the place's `light` with the hour in it, air: the same for `real.air` */
   light(k, place, { light, air }) {
     const S = this.host; if (!this.lit) {
-      this.lit = true; const o = workOut(light, air), D = this.sky.image.data; for (let i = 0; i < W * H; i++) { const [r, g, b] = film(o.bright[i * 3], o.bright[i * 3 + 1], o.bright[i * 3 + 2], o.exposure); c.setRGB(r, g, b).convertLinearToSRGB(); D[i * 4] = c.r * 255; D[i * 4 + 1] = c.g * 255; D[i * 4 + 2] = c.b * 255; } this.sky.needsUpdate = true; [['uToSun', 0.12], ['uAcross', 0.5], ['uAway', 0.88]].forEach(([k, a]) => { const j = (floor(H * 0.17) * W + floor(a * W)) * 3; this.u[k].value.setRGB(...film(o.bright[j], o.bright[j + 1], o.bright[j + 2], o.exposure)); });
+      this.lit = true; const o = workOut(light, air), D = this.sky.image.data; for (let i = 0; i < W * H; i++) { const [r, g, b] = film(o.bright[i * 3], o.bright[i * 3 + 1], o.bright[i * 3 + 2], o.exposure); c.setRGB(r, g, b).convertLinearToSRGB(); D[i * 4] = c.r * 255; D[i * 4 + 1] = c.g * 255; D[i * 4 + 2] = c.b * 255; } this.sky.needsUpdate = true; { const j = (floor(H * 0.55) * W + (W >> 1)) * 3; this.u.uAbove.value.setRGB(...film(o.bright[j], o.bright[j + 1], o.bright[j + 2], o.exposure)); } [['uToSun', 0.12], ['uAcross', 0.5], ['uAway', 0.88]].forEach(([k, a]) => { const j = (floor(H * 0.17) * W + floor(a * W)) * 3; this.u[k].value.setRGB(...film(o.bright[j], o.bright[j + 1], o.bright[j + 2], o.exposure)); });
       this.u.uSunDir.value.copy(o.sunDir); this.u.uHaze.value.set(o.haze[0] * 1.3, o.haze[1] * 0.6, o.haze[2], o.haze[3]); const j = ((floor(H * 0.6) * W) + (W >> 1)) * 3; this.own.uBelow.value.setRGB(...film(o.bright[j], o.bright[j + 1], o.bright[j + 2], o.exposure)); this.own.uSea.value = o.below ? 1 : 0;
       // the place keeps the brightness its plain colours were chosen for. How it is shared between sun and sky, and which colour each of them has, comes from the sky
       const hemi = light.hemi ?? ['#e9f3f4', '#e79a78', 2.3], sun = light.sun ?? ['#fff0d2', 2.3, 306, 51]; c.set(hemi[0]); let all = hemi[2] * lum(c.r, c.g, c.b); c.set(sun[0]); all += sun[1] * lum(c.r, c.g, c.b) * sin(sun[3] * PI / 180); all = min(3.2, all * 1.1) * howBright(air, place.world.real?.air);
@@ -82,8 +85,9 @@ export class Plain {
       if (K.unit) { const [a, h, b] = o.s, t = o.top + h * o.size; if (h < 0.08 || o.top > place.height(o.x, o.z) + 0.6) continue; const A = max(1, ceil(a / 0.24)), E = max(1, ceil(b / 0.24)); for (let i = 0; i <= A; i++) for (let k = 0; k <= E; k++) { const x = (i / A - 0.5) * a * o.size, z = (k / E - 0.5) * b * o.size; put(o.x + x * C + z * S, o.z - x * S + z * C, t); } continue; }
       const f = this.host.shape(o.kind)[o.v].foot; if (!f || o.top > place.height(o.x, o.z) + 0.6) continue; const k = o.size, [sx, sy, sz] = o.s ?? [1, 1, 1], soft = K.stage === 'small' ? 0.35 : 1; for (const [x, z, y] of f) put(o.x + (x * sx * C + z * sz * S) * k, o.z + (-x * sx * S + z * sz * C) * k, o.top + y * sy * k * soft); }
     for (let I = 0; I < n; I++) for (let J = 0; J < n; J++) { const x = (I + 0.5) / n * w - w / 2, z = (J + 0.5) / n * w - w / 2; if (abs(x) < HALF && abs(z) < HALF) { const g = H[floor((x + HALF) / cell + 0.5) * M + floor((z + HALF) / cell + 0.5)]; if (g > G[J * n + I]) G[J * n + I] = g; } }
-    const step = []; for (let a = 0; a < 8; a++) for (const r of [0.2, 0.45, 0.85, 1.5]) step.push(cos(a * PI / 4 + 0.2) * r / w * n, sin(a * PI / 4 + 0.2) * r / w * n, r * r);
-    for (let i = 0; i < M; i++) for (let k = 0; k < M; k++) { const x = ((i * cell - HALF) / w + 0.5) * n, z = ((k * cell - HALF) / w + 0.5) * n, y = H[i * M + k]; let lost = 0; for (let a = 0; a < 96;) { let most = 0; for (let j = 0; j < 4; j++, a += 3) { const up = G[((z + step[a + 1]) | 0) * n + ((x + step[a]) | 0)] - y; if (up > 0.03) { const f = up * up / (up * up + step[a + 2]); if (f > most) most = f; } } lost += most; } if (lost > 0) out[i * M + k] = 1 - 0.8 * (lost / 8) ** 0.75; }      // (34 m are wider than the ground by 2 m on each side, so no step leaves the picture)
+    const rays = []; for (let a = 0; a < 8; a++) for (const r of [0.2, 0.45, 0.85, 1.5]) rays.push(cos(a * PI / 4 + 0.2) * r / w * n, sin(a * PI / 4 + 0.2) * r / w * n, r * r);
+    for (let i = 0; i < M; i++) for (let k = 0; k < M; k++) { const x = ((i * cell - HALF) / w + 0.5) * n, z = ((k * cell - HALF) / w + 0.5) * n, y = H[i * M + k]; let lost = 0; for (let a = 0; a < 96;) { let most = 0; for (let j = 0; j < 4; j++, a += 3) { const up = G[((z + rays[a + 1]) | 0) * n + ((x + rays[a]) | 0)] - y; if (up > 0.03) { const f = up * up / (up * up + rays[a + 2]); if (f > most) most = f; } } lost += most; } if (lost > 0) out[i * M + k] = 1 - 0.8 * (lost / 8) ** 0.75; }      // (34 m are wider than the ground by 2 m on each side, so no step leaves the picture)
+    const blot = noise(place.recipe.seed, 'blots'); for (let i = 0; i < M; i++) for (let k = 0; k < M; k++) { const x = i * cell - HALF, z = k * cell - HALF; out[i * M + k] *= 1 + 0.07 * step(HALF, HALF - 3, max(abs(x), abs(z))) * (blot(x * 0.75, z * 0.75) + blot(x * 0.27 + 9, z * 0.27)); }
     return out;
   }
   /** soft dark spots under things on floors, decks and islands, where the ground's own corners cannot show it. One draw call */
@@ -105,13 +109,26 @@ export class Plain {
     const { M, H, cell } = place, u = this.u; if (u.uLand.value?.image.width !== M) { u.uLand.value?.dispose(); u.uLand.value = tiny(M); u.uCorner.value = M; u.uCell.value = cell; } const D = u.uLand.value.image.data; for (let i = 0; i < M; i++) for (let k = 0; k < M; k++) D[(k * M + i) * 4 + 1] = half(H[i * M + k]); u.uLand.value.needsUpdate = true;
     if (!u.uFar.value) { const n = 96, T = u.uFar.value = tiny(n), E = T.image.data; for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const x = i / (n - 1) * 150 - 75, z = k / (n - 1) * 150 - 75; E[(k * n + i) * 4 + 1] = half(place.world.ground && max(abs(x), abs(z)) > HALF - 2 ? place.outside(x, z) : -9); } T.needsUpdate = true; }
   }
+  /** the open sea: its sheet is pulled out to where nobody can see its end, or that end shows as a second horizon. Only on the sides that are far away */
+  widen(g, [x, z, a, b]) { if (a < 150) return; const P = g.attributes.position; for (let i = 0; i < P.count; i++) for (const [k, mid, size] of [[0, x, a], [2, z, b]]) { const at = P.array[i * 3 + k], out = mid + at; if (abs(abs(at) - size / 2) < 0.01 && abs(out) > 60) P.array[i * 3 + k] = Math.sign(out) * 240 - mid; } }
+  /** smooth slopes for the ground: with flat faces a low sun draws stripes on it, for the triangles outside the 30 m are long and thin and each of them looks a little another way. box: which corners are new, edge: also the land outside */
+  slopes(place, g, [i0, k0, i1, k1], edge) {
+    const { M, n, H, cell } = place, A = g.attributes.position.array, N = g.attributes.normal, B = N.array, out = (x, z) => place.outside(x, z), set = (j, x, y, z) => { const l = 127 / hypot(x, y, z); B[j * 4] = x * l; B[j * 4 + 1] = y * l; B[j * 4 + 2] = z * l; };
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const j = i * M + k, x = i * cell - HALF, z = k * cell - HALF; set(j, (i > 0 ? H[j - M] : out(x - cell, z)) - (i < n ? H[j + M] : out(x + cell, z)), 2 * cell, (k > 0 ? H[j - 1] : out(x, z - cell)) - (k < n ? H[j + 1] : out(x, z + cell))); }
+    if (edge) for (let j = M * M; j < A.length / 3; j++) { const x = A[j * 3], z = A[j * 3 + 2], e = 0.6; set(j, out(x - e, z) - out(x + e, z), 2 * e, out(x, z - e) - out(x, z + e)); }
+    N.needsUpdate = true;
+  }
   water(mat, look, w) {
-    const deep = new THREE.Color(w.colour ?? '#6fbcc4').multiplyScalar(0.55), foam = look.foam ?? 0, dark = Math.max(0.5, (look.dark ?? 0.8) * 0.8), murk = max(1.6, (look.murk ?? 1) * 1.4); return (sh) => {
+    const open = (w.area?.[2] ?? 110) >= 150, foam = look.foam ?? 0, deep = new THREE.Color(w.colour ?? '#6fbcc4').multiplyScalar(0.55), dark = Math.max(0.5, (look.dark ?? 0.8) * 0.8), murk = max(foam ? 3.4 : 1.6, (look.murk ?? 1) * 1.4); if (foam) deep.setRGB(deep.r * 0.3, deep.g * 1.7, deep.b * 1.85);      // (the sea: clear turquoise near the shore, a deeper blue-green further out)
+     return (sh) => {
       Object.assign(sh.uniforms, this.u, { uDeep: { value: deep } }); sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX} varying vec3 vW; varying float vFar;`).replace('#include <project_vertex>', '#include <project_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vFar = -mvPosition.z; vHaze = hazeAt(vW); vGrain = vW.xz * 0.4;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAGMENT} uniform float uTime; uniform vec3 uDeep; varying vec3 vW; varying float vFar; ${LAND}`)
-        .replace('#include <color_fragment>', `vec3 toEye = normalize(cameraPosition - vW); float depth = max(0.0, vW.y - highAt(vW.xz)), way = depth / max(0.25, toEye.y * 0.66 + 0.34), gr = texture2D(uGrain, vGrain + uTime * 0.012).r; diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, 1.0 - exp(-way * ${dark.toFixed(2)})) * (0.93 + 0.14 * gr);
-          float mirror = 0.03 + 0.5 * pow(1.0 - clamp(toEye.y, 0.0, 1.0), 5.0), line = ${foam.toFixed(2)} * smoothstep(0.075, 0.03, depth + 0.05 * (gr - 0.5) + 0.018 * sin(uTime * 0.8)) * 0.9; diffuseColor.a *= clamp(max(1.0 - exp(-way * ${murk.toFixed(2)}), mirror), 0.0, 1.0); diffuseColor.a = max(diffuseColor.a, line) * smoothstep(0.0, 0.03, depth); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), line);`)
-        .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, vHaze.rgb, mirror);\n${HAZE}`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAGMENT} uniform float uTime; uniform vec3 uDeep, uAbove; varying vec3 vW; varying float vFar; ${LAND}`)
+        .replace('#include <color_fragment>', `vec3 toEye = normalize(cameraPosition - vW); float glance = 1.0 - clamp(toEye.y, 0.0, 1.0), mirror = glance * glance; mirror = 0.03 + ${foam ? 0.3 : 0.5} * mirror * mirror * glance;
+          ${open ? 'if (vFar > 70.0) { diffuseColor.rgb = uDeep; diffuseColor.a = min(1.0, opacity * 1.4); } else' : ''} { // (the open sea far out needs neither depth nor foam)
+            float depth = max(0.0, vW.y - highAt(vW.xz)), way = depth / max(0.25, toEye.y * 0.66 + 0.34), gr = textureLod(uGrain, vGrain + uTime * 0.012, log2(vFar * 0.16)).r; diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, 1.0 - exp(-way * ${dark.toFixed(2)})) * (0.93 + 0.14 * gr);
+            diffuseColor.a *= clamp(max(1.0 - exp(-way * ${murk.toFixed(2)}), mirror), 0.0, 1.0); ${foam ? `float line = ${foam.toFixed(2)} * smoothstep(0.075, 0.03, depth + 0.05 * (gr - 0.5) + 0.018 * sin(uTime * 0.8)) * 0.9; diffuseColor.a = max(diffuseColor.a, line); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), line);` : ''} diffuseColor.a *= smoothstep(0.0, 0.03, depth);
+            ${open ? 'diffuseColor.a = max(diffuseColor.a, smoothstep(30.0, 70.0, vFar) * min(1.0, opacity * 1.4));' : ''} }`)
+        .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, uAbove, mirror);\n${HAZE}`);
     };
   }
 }
