@@ -166,7 +166,7 @@ export class Stalk {
 
   #lost() {
     const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return 'trouble';
-    const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] && !this.first && (l0 > 0 ? 'both, in' : 'both, out');
+    const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] * (this.first ? 1.6 : 1) && (l0 > 0 ? 'both, in' : 'both, out');
     const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] ? 'far' : N.late > 0.35 ? 'late' : '';
   }
 
@@ -183,7 +183,7 @@ export class Stalk {
   // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
   resting() {
     const { b, g } = this; if (!this.rests) return false;
-    if (!b.low || g.apart === 0 && b.standTime > 0.1 || b.actions.stance) { this.rests = false; return false; }
+    if (!b.low || abs(wrap(b.input.heading - b.heading)) > this.now.stay || b.actions.stance) { this.rests = false; return false; }
     this.halt = true; this.t = this.K.both; this.K.h = this.now.restH; g.down = g.stepOut = g.soon = false; g.want.copy(b.balance.com); this.drive(); return true;
   }
   #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }

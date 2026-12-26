@@ -534,7 +534,7 @@ export const SNEAK = {
   grip: 0.5,                                   // on one foot he counts on no more grip than this
   follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
   knee: [60, 8],                               // resting, the knees are kept pointing forward this firmly (N·m/rad, N·m·s/rad)
-  lies: 0, restH: 0.60,                        // at rest his weight lies this far ahead of the middle between his feet, and his hips are this high (m)
+  lies: 0, restH: 0.60, stay: 0.6,                        // at rest his weight lies this far ahead of the middle between his feet, and his hips are this high (m). Told to face another way by more than `stay` (rad) he steps round
   rush: [0.03, 15, 0.8],                       // falling to the side of the free foot by more than this (m), that foot hurries: this much per metre, at most this much faster
   answer: 1,                                   // how fully the foothold answers for what the sole could not put right
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
