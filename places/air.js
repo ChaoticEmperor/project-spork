@@ -5,6 +5,7 @@
 //   sun: [azimuth, height]   degrees, as in light.sun       haze: 0.. how much dust and moisture (1 = clear day, 4 = milky)
 //   clouds: 0..1             soft clouds                     grey: 0..1   the sun is behind a closed layer of cloud
 //   own: 0..1                how much of the place's four own sky colours (light.sky) is mixed in: 1 for night, caves, other planets
+//   sky: ['#…' × 4]          other colours for `own` than light.sky, from the horizon up
 //   light: 1                 how bright all of it is after the eye got used to it: 1 a sunny day, 0.5 dusk, 0.1 a lit street at night
 //   sunlight: 1, skylight: 1.5 more or less of one of them     sunColour: '#…' instead of the colour the air gives it
 //   fog: [start, metres, high]   haze near the ground: where it starts, how far one sees, how high it lies (m)
@@ -82,7 +83,7 @@ export class Air {
     const sum = (P) => { const E = [0, 0, 0]; for (let y = 0; y < H; y++) { const e0 = (max(0, y - 0.5) / (H - 1)) ** 2 * PI / 2, e1 = (min(H - 1, y + 0.5) / (H - 1)) ** 2 * PI / 2, w = (sin(e1) ** 2 - sin(e0) ** 2) / 2 * 2 * PI; for (let x = 0; x < W; x++) { const s = x === 0 || x === W - 1 ? 0.5 : 1; for (let k = 0; k < 3; k++) E[k] += P[(y * W + x) * 3 + k] * w * s / (W - 1); } } return E; };
     const cover = clamp(a.clouds * 0.35 + a.grey * 0.65), sunny = max(0, 1 - a.grey * 1.02) * a.sunlight, sky = sum(px), mean = lum(sky) / PI, sunE = T.slice();
     if (a.sunColour) { hue.set(a.sunColour); const k = lum(sunE) / max(1e-4, lum([hue.r, hue.g, hue.b])); [hue.r, hue.g, hue.b].forEach((v, i) => { sunE[i] = v * k; }); }
-    const stops = (light.sky ?? ['#dfeef2', '#a9cfe0', '#6faed0', '#3f86b8']).map((s) => new THREE.Color(s)), own = lum(stops.reduce((q, c) => [q[0] + c.r / 4, q[1] + c.g / 4, q[2] + c.b / 4], [0, 0, 0]));
+    const stops = (a.sky ?? light.sky ?? ['#dfeef2', '#a9cfe0', '#6faed0', '#3f86b8']).map((s) => new THREE.Color(s)), own = lum(stops.reduce((q, c) => [q[0] + c.r / 4, q[1] + c.g / 4, q[2] + c.b / 4], [0, 0, 0]));
     const spread = lum(sunE) * max(0.05, D.y) * 0.45;       // the part of the sun that a closed layer of cloud lets through, spread over the whole sky
     for (let y = 0; y < H; y++) { const el = (y / (H - 1)) ** 2 * PI / 2, t = min(0.999, sin(el) * 200 / 150) * 3, n = Math.floor(t); hue.copy(stops[n]).lerp(stops[min(3, n + 1)], t - n); const g = (1 + 2 * sin(el)) / 3 * (mean + spread / PI) * 1.05;
       for (let x = 0; x < W; x++) { const j = (y * W + x) * 3, grey = [g * 0.95, g, g * 1.07], o = [hue.r, hue.g, hue.b]; for (let k = 0; k < 3; k++) px[j + k] = lerp(lerp(px[j + k], grey[k], a.grey), o[k] / max(own, 0.004) * mean, a.own) * a.skylight; } }

@@ -27,7 +27,7 @@ const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litte
 // Nothing outside is as white or as black as a screen can be: fresh snow gives back about two thirds here, or it burns out in the sun and has no shape left
 const EARTH_REAL = {
   meadow: { stuff: 'grass', colour: '#5d6a33', blades: 0.75 }, soil: { stuff: 'soil', colour: '#6b5642' }, beach: { stuff: 'sand', colour: '#c0a67e' }, stones: { stuff: 'gravel', colour: '#7f7a72' }, snow: { stuff: 'snow', colour: '#cfd5da', high: 0.2 },
-  'ice, slippery': { stuff: 'ice', colour: '#7f9ca8' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 5 }, coral: { stuff: 'concrete', colour: '#96503e' }, teal: { stuff: 'concrete', colour: '#3f6b6e' }, mustard: { stuff: 'concrete', colour: '#a5823f' }, cream: { stuff: 'concrete', colour: '#bdb29c' }, night: { stuff: 'asphalt', colour: '#3a3d47' },
+  'ice, slippery': { stuff: 'ice', colour: '#93a9b3' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 5 }, coral: { stuff: 'concrete', colour: '#84493a' }, teal: { stuff: 'concrete', colour: '#3b5f62' }, mustard: { stuff: 'concrete', colour: '#937642' }, cream: { stuff: 'concrete', colour: '#aba18e' }, night: { stuff: 'asphalt', colour: '#4a4d59' },
 };
 /** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
 export function weave(H, n) {
@@ -46,7 +46,7 @@ export class Real {
     this.host = scene; this.view = scene.view; const R = this.renderer = this.view.renderer, S = scene.scene; const dot = () => { const t = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; };
     this.u = {
       ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
-      uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
+      uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uG: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector3()) }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
     };
     // his own light: the same sun once more with nothing but its shadow
     const him = this.him = new THREE.DirectionalLight('#ffffff', 0), k = him.shadow; him.castShadow = true; k.mapSize.setScalar(512); k.bias = -0.0008; k.normalBias = 0.012; k.radius = 2; Object.assign(k.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 16 }); him.visible = false; S.add(him, him.target);
@@ -68,7 +68,7 @@ export class Real {
     this.mirror = this.look.mirror ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null; this.u.uMirror.value = this.mirror?.texture ?? null; this.mirrorMat ??= shade.mirrored(this.u);
     this.land = this.mats[this.mirror ? 'land mirror' : 'land'] ??= shade.land(this.u); if (this.mirror) this.land.defines.MIRROR = 1; this.glow = level.glow ? this.glow ?? new Glow(R) : null;
     this.fresh(); this.stale = true; this.air.dome.visible = true; this.u.uWet.value = this.look.wet ?? 0; this.u.uRain.value = this.look.rain ?? 0;
-    if (place.world.ground) this.#paints(); const g = this.look.grass; if (place.paints.some((p, i) => this.u.uQ.value[i]?.x > 0)) { const [side, blades, fine] = level.grass; const M = this.grass = new THREE.Mesh(shade.grassPatch(side, blades, fine), this.mats.grass ??= shade.grass(this.u, { uStep: { value: 0.2 }, uSide: { value: side }, uMid: { value: new THREE.Vector2() }, uTall: { value: 0.11 }, uGrow: { value: 1 } })); this.g = null; M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; this.tall = g?.tall ?? 0.11; this.side = side; this.host.root.add(M); }
+    this.u.uCorner.value = 0; if (place.world.ground) this.#paints(); const g = this.look.grass; if (place.paints.some((p, i) => this.u.uQ.value[i]?.x > 0)) { const [side, blades, fine] = level.grass; const M = this.grass = new THREE.Mesh(shade.grassPatch(side, blades, fine), this.mats.grass ??= shade.grass(this.u, { uStep: { value: 0.2 }, uSide: { value: side }, uMid: { value: new THREE.Vector2() }, uTall: { value: 0.11 }, uGrow: { value: 1 } })); this.g = null; M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; this.tall = g?.tall ?? 0.11; this.side = side; this.host.root.add(M); }
     this.setDots();
   }
   setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
@@ -82,8 +82,8 @@ export class Real {
 
   // ── the ground ──
   #paints() {
-    const { uP, uQ } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
-      const r = p.real ?? (p.extra ? EARTH_REAL[p.name] : null) ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
+    const { uP, uQ, uG } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
+      const r = p.real ?? (p.extra ? EARTH_REAL[p.name] : null) ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); if (r.bladeColour) c.set(r.bladeColour); uG.value[i].set(c.r, c.g, c.b); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
       uQ.value[i].set(p.hot ? -6 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, r.high ?? 0);
     });
   }
@@ -104,8 +104,8 @@ export class Real {
     u.uFar.value.dispose(); const t = u.uFar.value = new THREE.DataTexture(D, FAR, FAR, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   }
   water(w, add) {
-    const L = { deep: '#0f3f47', shallow: '#4d8f86', murk: 0.9, dark: 0.8, waves: 1, foam: 0, flow: [0, 0], ...this.look.water, ...w.real }, [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, min(40, Math.ceil(a / 1.5)), min(40, Math.ceil(b / 1.5))).rotateX(-Math.PI / 2);
-    const own = { uWave: { value: (w.wave ?? 0.03) * 0.7 }, uShallow: { value: new THREE.Color(L.shallow) }, uDeep: { value: new THREE.Color(L.deep) }, uWater: { value: new THREE.Vector4(L.waves * 0.5, L.murk, L.dark, L.foam) }, see: { value: 1 }, uFlow: { value: new THREE.Vector2(...L.flow) } }, mat = shade.water(this.u, w, own); mat.uniforms = { see: own.see }; const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.renderOrder = 1; o.userData.see = 1; this.u.uSea.value = max(this.u.uSea.value, w.y ?? 0);
+    const L = { deep: '#0f3f47', shallow: '#4d8f86', murk: 0.9, dark: 0.8, waves: 1, foam: 0, sky: 1, flow: [0, 0], ...this.look.water, ...w.real }, [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, min(40, Math.ceil(a / 1.5)), min(40, Math.ceil(b / 1.5))).rotateX(-Math.PI / 2);
+    const own = { uWave: { value: (w.wave ?? 0.03) * 0.7 }, uShallow: { value: new THREE.Color(L.shallow) }, uDeep: { value: new THREE.Color(L.deep) }, uWater: { value: new THREE.Vector4(L.waves * 0.5, L.murk, L.dark, L.foam) }, see: { value: 1 }, uOpen: { value: L.sky }, uFlow: { value: new THREE.Vector2(...L.flow) } }, mat = shade.water(this.u, w, own); mat.uniforms = { see: own.see }; const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.renderOrder = 1; o.userData.see = 1; this.u.uSea.value = max(this.u.uSea.value, w.y ?? 0);
   }
 
   // ── the things ──
@@ -113,7 +113,7 @@ export class Real {
     const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', out = []; let first = null;
     if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), key = `thing ${cut} ${rooms} ${K.clear ?? 0}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear: K.clear }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
-    out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !K.clear; if (K.clear) M.renderOrder = 2; const leafy = M.geometry === g.leaves; if (!K.clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !K.clear && K.stage !== 'paths' && K.stage !== 'small') M.layers.enable(MIRROR); }); return out;
+    out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !K.clear; if (K.clear) M.renderOrder = 2; const leafy = M.geometry === g.leaves; if (!K.clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !K.clear && K.stage !== 'paths' && K.stage !== 'small' && K.real?.mirror !== false) M.layers.enable(MIRROR); }); return out;
   }
   /** a box is wood here and stone there: so each stretched thing carries its own material */
   made(b) {

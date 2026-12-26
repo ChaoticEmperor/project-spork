@@ -94,7 +94,7 @@ export function broadleaf(b, d, { trunk = 0.2, fork = 1.7, crown, bark = '#75614
 }
 /** a palm top at (x, y, z) with n leaves, each `long` metres */
 export function palmTop(b, d, { at = [0, 4, 0], n = 15, long = 2.1, colour = 'tint', far = false } = {}) {
-  for (let i = 0; i < n; i++) { const a = i * 2.39996 + 0.3 * d(i), t = i / (n - 1), up = lerp(0.25, 1.75, t ** 0.8), l = long * (0.85 + 0.3 * d(i + 30)); b.card('palm', l * 0.5, l, colour, { at: [at[0], at[1] - 0.12 * t, at[2]], turn: a, lean: [up, 0.3 * (d(i + 60) - 0.5)], bend: 1.35 - 0.5 * t, parts: far ? 2 : 5, cup: 0.12 * l, round: [at[0], at[1] - 1.3, at[2]], sway: 0.3, shade: 1 - 0.35 * t }); }
+  for (let i = 0; i < n; i++) { const a = i * 2.39996 + 0.3 * d(i), t = i / (n - 1), up = lerp(0.25, 1.75, t ** 0.8), l = long * (0.85 + 0.3 * d(i + 30)); b.card('palm', l * 0.5, l, colour, { at: [at[0], at[1] - 0.12 * t, at[2]], turn: a, lean: [up, 0.3 * (d(i + 60) - 0.5)], hue: t > 0.8 ? [0.95, 0.72, 0.5] : t > 0.55 && d(i + 90) < 0.5 ? [1, 0.88, 0.5] : [0.72 + 0.28 * d(i + 90), 0.8 + 0.2 * d(i + 90), 0.7 + 0.3 * d(i + 120)], bend: 1.35 - 0.5 * t, parts: far ? 2 : 5, cup: 0.12 * l, round: [at[0], at[1] - 1.3, at[2]], sway: 0.3, shade: 1 - 0.35 * t }); }
 }
 /** a rosette of n leaves lying outward: fern, agave, young banana */
 export function rosette(b, d, { leaf = 'fern', n = 11, long = 0.62, wide = 0.3, lean = [0.3, 0.95], bend = 1.05, colour = 'tint', sway = 0.4, far = false } = {}) {

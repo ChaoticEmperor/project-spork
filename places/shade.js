@@ -94,7 +94,7 @@ const HOLE = /* glsl */`
   #ifdef HOLE
   if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
   #endif`;
-const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
+const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); seen = 0.13 + 0.87 * seen; irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
   mat.defines = { ...mat.defines, ...defines };
@@ -111,7 +111,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
-      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie;`],
+      attribute float made; attribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; uniform vec4 uA[${N}]; varying vec3 vW, vCol; varying float vBase, vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; varying vec4 vSoil; uniform vec4 uP[${PAINTS}];\n${LAND}`],
     ['#include <begin_vertex>', `#include <begin_vertex>
       float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? made : kind.x) + 0.5); vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
@@ -127,10 +127,11 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       #if defined(CUT) && defined(USE_INSTANCING)
       if (fx.w > 1.5) transformed.y += 0.04 / length(instanceMatrix[1].xyz);
       #endif
-      ${WIND}`],
+      ${WIND}
+      vSoil = vec4(0.0, 0.0, 0.0, 99.0); if (uCorner > 1.0 && max(abs(vW.x), abs(vW.z)) < 14.9) vSoil = vec4(uP[int(texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).r + 0.5)].rgb, vW.y - highAt(vW.xz));`],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}
-      varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
+      varying vec4 vSoil; varying vec3 vCol; varying float vGlow, vCut, vShade; varying vec2 vUv2; varying vec4 vEdge; flat varying int vStuff, vLid; flat varying float vDie; uniform vec2 uLook; uniform float uKnee, uWet; ${LIDS}
       ${rooms ? ROOM : ''}`],
     ['#include <clipping_planes_fragment>', `
       #ifdef CUT
@@ -142,6 +143,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
       vec3 paint = vCol * mix(vec3(1.0), pic.rgb * C.rgb, C.w) * (1.0 + 0.22 * stain);
       float rub = B.w * smoothstep(0.014 * (0.7 + 1.3 * stain + rel.b), 0.0, rim) * step(0.02, small); paint = mix(paint, paint * 1.35 + 0.03, 0.55 * rub);                                    // edges are rubbed lighter
       float dirt = B.w * smoothstep(0.42 + 0.4 * stain, 0.0, vBase) * (1.0 - 0.4 * rel.b); paint = mix(paint, paint * vec3(0.52, 0.47, 0.4), 0.75 * dirt);                                      // the foot of things is dirty
+      float mud = B.w * smoothstep(0.09 + 0.14 * stain + 0.05 * noise3(vW.xz * 1.9 + vW.y), -0.02, vSoil.a); paint = mix(paint, vSoil.rgb * (0.55 + 0.6 * rel.b), min(1.0, 1.6 * mud));                                                                           // earth splashed up from what it stands on
       float lid = 0.0; vec2 dx = dFdx(vW.xz), dy = dFdy(vW.xz); if (vLid >= 0) { // moss or snow on what looks upward, thicker in the hollows
         vec4 L = uA[vLid]; vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); vec2 q = vW.xz * L.y; vec4 a = textureGrad(uColour, vec3(q, L.x), dx * L.y, dy * L.y), r = textureGrad(uRelief, vec3(q, L.x), dx * L.y, dy * L.y);
         lid = smoothstep(-0.1, 0.12, (up.y - 0.62) * 1.3 + 0.5 * stain + 0.45 * (a.a - 0.5) - 0.3 * (rel.b - 0.5) + LIDS[vLid].a); paint = mix(paint, LIDS[vLid].rgb * mix(vec3(1.0), a.rgb * uC[vLid].rgb, uC[vLid].w), lid); rel = mix(rel, r, lid); }
@@ -174,7 +176,11 @@ const ROOM = /* glsl */`
     vec2 p = vec2(e.x * up.y - e.y * up.x, dot(e.xy, up)), hs = abs(up.y) > 0.5 ? e.zw : e.wz; d.xy = vec2(d.x * up.y - d.y * up.x, dot(d.xy, up));
     float id = floor(k * 97.0), deep = 2.2 + 1.6 * die(id); vec2 a = vec2(-hs.x - 0.35 - die(id + 1.0), hs.x + 0.35 + die(id + 2.0)), b = vec2(-hs.y - 0.75, hs.y + 0.45);
     float tx = ((d.x > 0.0 ? a.y : a.x) - p.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), ty = ((d.y > 0.0 ? b.y : b.x) - p.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), tz = deep / d.z, t = min(tx, min(ty, tz)); vec3 h = vec3(p, 0.0) + d * t;
-    vec3 wall = mix(vec3(0.75, 0.62, 0.45), vec3(0.45, 0.55, 0.52), die(id + 3.0)), c = t == ty ? (d.y > 0.0 ? vec3(0.8) : vec3(0.3, 0.2, 0.13)) : wall; if (t == tz) { vec2 q = vec2(h.x + die(id + 4.0) - 0.4, h.y - b.x); if (abs(q.x) < 0.5 && q.y < 1.9 && die(id + 5.0) > 0.4) c = vec3(0.16, 0.1, 0.07) * (0.7 + 0.5 * step(0.5, fract(q.y * 3.1))); else if (abs(q.x + 0.9) < 0.32 && abs(q.y - 1.5) < 0.25) c = vec3(0.5, 0.25, 0.18); }
+    vec3 wall = mix(vec3(0.75, 0.62, 0.45), vec3(0.55, 0.5, 0.46), die(id + 3.0)), c = t == ty ? (d.y > 0.0 ? vec3(0.8) : vec3(0.3, 0.2, 0.13)) : wall; if (t == tz) { vec2 q = vec2(h.x + die(id + 4.0) - 0.4, h.y - b.x); if (abs(q.x) < 0.5 && q.y < 1.9 && die(id + 5.0) > 0.4) c = vec3(0.16, 0.1, 0.07) * (0.7 + 0.5 * step(0.5, fract(q.y * 3.1))); else if (abs(q.x + 0.9) < 0.32 && abs(q.y - 1.5) < 0.25) c = vec3(0.5, 0.25, 0.18); }
+    if (hs.x > 0.9) { // a wide one is a shop: shelves full of goods on its walls, a counter in front
+      if (t != ty) { vec2 s = vec2(t == tz ? h.x : h.z + 7.0, h.y - b.x) / vec2(0.19, 0.43), q = floor(s), f = fract(s); float g = die(q.x * 3.1 + q.y * 17.0 + id), k1 = die(g * 31.0); vec3 goods = mix(vec3(0.5, 0.13, 0.08), mix(vec3(0.1, 0.27, 0.25), vec3(0.62, 0.45, 0.16), step(0.66, k1)), step(0.4, k1)) * (0.6 + 0.8 * die(g * 7.0)); c = f.y < 0.09 ? vec3(0.3, 0.19, 0.11) : f.y < 0.38 + 0.45 * g && abs(f.x - 0.5) < 0.28 + 0.2 * k1 ? goods : wall * 0.3; }
+      float tc = 0.75 / d.z; vec3 hc = vec3(p, 0.0) + d * tc; if (tc < t && hc.y < b.x + 1.12) { h = hc; t = tc; c = hc.y > b.x + 1.06 ? vec3(0.5, 0.36, 0.22) : vec3(0.23, 0.14, 0.09) * (0.8 + 0.3 * step(0.08, fract(hc.x * 2.2))); }
+    }
     vec3 lamp = vec3(mix(a.x, a.y, 0.35 + 0.3 * die(id + 6.0)), b.y - 0.28, deep * 0.5); vec3 l = lamp - h; float I = 1.5 / (0.5 + dot(l, l)) + 0.22; c *= I * lit;
     if (length(cross(lamp - vec3(p, 0.0), d)) < 0.14 && lamp.z < t * d.z) c = lit * 2.6;                                                   // the lamp itself
     float cur = die(id + 7.0), edge = hs.x * (0.25 + 0.5 * cur); if (cur > 0.35 && abs(p.x) > hs.x - edge) c = mix(c, lit * mix(vec3(0.5, 0.2, 0.14), vec3(0.62, 0.52, 0.36), die(id + 8.0)) * (0.35 + 0.2 * sin(p.x * 70.0)), 0.88);      // curtains
@@ -255,7 +261,7 @@ export function land(u) {
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = k.rough;'],
     ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0; vec3 Tx = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz), Tz = normalize((viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz); normal = normalize(normal + Tx * k.n.x + Tz * k.n.y);'],
     ['#include <normal_fragment_maps>', 'float seen = k.deep * corners(vW, up);'],
-    ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * (1.6 - 1.4 * k.h) * uGlow : vec3(0.0);'],
+    ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * 2.2 * (1.0 - k.h) * (1.0 - k.h) * uGlow : vec3(0.0);'],
     ['#include <lights_fragment_begin>', LIGHTS],
     ['#include <lights_fragment_maps>', occlude(`
       #ifdef MIRROR
@@ -271,18 +277,18 @@ export function water(u, w, own) {
     ['#include <begin_vertex>', `#include <begin_vertex>
       vec2 wp = (modelMatrix * vec4(position, 1.0)).xz; transformed.y += uWave * (sin(wp.x * 1.1 + uTime * 1.3) + sin(wp.y * 1.4 - uTime * 1.1 + wp.x * 0.6) + 0.6 * sin((wp.x - wp.y) * 2.3 + uTime * 1.9)); vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;`],
   ], [
-    ['#include <common>', `#include <common>\n${SHARED}${LAND}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow;
+    ['#include <common>', `#include <common>\n${SHARED}${LAND}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow; uniform float uOpen;
       vec3 ripple(vec2 p) { vec4 a = texture(uRelief, vec3(p, 17.0)); return vec3(a.xy * 2.0 - 1.0, a.b); }`],
     ['#include <clipping_planes_fragment>', `
-      float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05;
-      vec3 r1 = ripple(vW.xz * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple(vW.xz * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * noise3(vW.xz * 0.011 + t * 0.02)) * smoothstep(0.0, 0.12, depth + 0.03);
+      float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05, wn = noise3(vW.xz * 0.011 + t * 0.02); vec2 bent = 9.0 * vec2(wn, noise3(vW.zx * 0.017 + 0.3));      // the picture is pushed about, or its repeat shows as stripes far out
+      vec3 r1 = ripple((vW.xz + bent * 0.3) * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple((vW.xz * mat2(0.83, 0.56, -0.56, 0.83) + bent) * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * wn) * smoothstep(0.0, 0.12, depth + 0.03);
       vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * uWater.z)); float murk = 1.0 - exp(-depth * uWater.y);
       // foam: where it runs out on the shore, a line that comes and goes, torn by noise
       float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam, 0.0, 1.0);
       diffuseColor.rgb = mix(body * murk, vec3(0.82), foam); float seeThrough = (1.0 - murk);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.07 + 0.0035 * min(far, 60.0), 0.9, foam);'],
     ['#include <normal_fragment_begin>', 'vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz); float faceDirection = 1.0;'],
-    ['#include <normal_fragment_maps>', 'float seen = 1.0;'],
+    ['#include <normal_fragment_maps>', 'float seen = uOpen * corners(vW, vec3(0.0, 1.0, 0.0));'],      // trees and banks hide part of the sky from a brook
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()],
     ['#include <opaque_fragment>', `float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0); diffuseColor.a = clamp(max(max(murk, foam), fres), 0.0, 1.0) * smoothstep(0.0, 0.012, depth); outgoingLight = (totalDiffuse + totalSpecular) / max(diffuseColor.a, 0.05); outgoingLight = min(outgoingLight, vec3(30.0));
       diffuseColor.a = mix(diffuseColor.a, 1.0, smoothstep(30.0, 90.0, far)); ${END.replace('#include <opaque_fragment>', '')} diffuseColor.a *= see;\n#include <opaque_fragment>`],
@@ -298,7 +304,7 @@ export function person(mat, u) {
 /** short grass round the middle of attention. side: tufts along one edge of the patch, blades per tuft, fine: 1 or 3 triangles per blade */
 export function grass(u, own) {
   const m = patch(std({ side: THREE.DoubleSide }), 'grass', { ...u, ...own }, [
-    ['#include <common>', `#include <common>\nuniform float uTime, uStep, uTall, uGrow; uniform int uSide; uniform vec2 uMid; uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform sampler2D uCorners; varying vec3 vW, vCol; varying float vBase;\n${LAND}
+    ['#include <common>', `#include <common>\nuniform float uTime, uStep, uTall, uGrow; uniform int uSide; uniform vec2 uMid; uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform vec3 uG[${PAINTS}]; uniform sampler2D uCorners; varying vec3 vW, vCol; varying float vBase;\n${LAND}
       float r1(vec2 p, float s) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973) + s * 0.317); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`],
     ['#include <begin_vertex>', `
       vec2 cell = floor(uMid / uStep) + vec2(float(gl_InstanceID % uSide), float(gl_InstanceID / uSide)) - 0.5 * float(uSide); float blade = floor(position.z + 0.5); vec2 at = (cell + vec2(r1(cell, 1.0), r1(cell, 2.0))) * uStep, k = vec2(r1(cell, 3.0 + blade), r1(cell, 23.0 + blade)); vec3 transformed = vec3(0.0); vW = vec3(0.0); vBase = 0.0; vCol = vec3(0.0);
@@ -308,7 +314,7 @@ export function grass(u, own) {
         float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.025) tall *= 0.0;
         float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
         if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
-        vCol = uP[id].rgb * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);
+        vCol = uG[id] * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);
       }`],
     ['#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * vec3(0.0, 1.0, 0.0);'],
   ], [
