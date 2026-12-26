@@ -1,7 +1,7 @@
 // util.js — the handful of math helpers everything else is written with.
 import { Vector3, Quaternion } from 'three';
 
-export const { sin, cos, min, max, sqrt, abs, PI, acos, asin, atan2, hypot, exp, sign } = Math;
+export const { sin, cos, min, max, sqrt, abs, PI, acos, asin, atan2, hypot, exp, sign, ceil } = Math;
 export const clamp = (x, a, b) => min(b, max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

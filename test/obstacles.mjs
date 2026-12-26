@@ -15,7 +15,7 @@ export const STATIONS = {
   stairs: [-1, 34.6, -P / 2, 18, (k) => (t, i, b) => to(i, b, -19, 34.6 + off(k), 4.8), (b) => b.pelvis.p.x < -15, (k) => [mix(k) * 1.5, 0]],
   stairswalk: [-1.5, 34.6, -P / 2, 18, (k) => (t, i, b) => to(i, b, -19, 34.6 + off(k), 1.4), (b) => b.pelvis.p.x < -15, (k) => [mix(k) * 0.8, 0]],
   up: [-2.6, 34.6, -P / 2, 13, (k) => (t, i, b) => to(i, b, -20, 34.6 + off(k), pick(k, [1.4, 1, 1.4, 4.8])), (b) => b.pelvis.p.x < -7.6, (k) => [mix(k) * 1.2, 0]],
-  down: [-8.3, 34.6, P / 2, 9, (k) => (t, i, b) => to(i, b, 2, 34.6 + off(k), pick(k, [1.4, 1, 1.4, 3.3])), (b) => b.pelvis.p.x > -3.2, (k) => [-mix(k) * 0.9, 0, 0.9]],
+  down: [-8.3, 34.6, P / 2, 14, (k) => (t, i, b) => to(i, b, 2, 34.6 + off(k), pick(k, [1.4, 1, 1.4, 3.3])), (b) => b.pelvis.p.x > -3.2, (k) => [-mix(k) * 0.9, 0, 0.9]],
   rampup: [-18.5, 34.6, P / 2, 18, (k) => (t, i, b) => to(i, b, 2, 34.6 + off(k), 4.8), (b) => b.pelvis.p.x > -3.4, (k) => [-mix(k) * 1.5, 0]],
   rampwalk: [-17, 34.6, P / 2, 18, (k) => (t, i, b) => to(i, b, 2, 34.6 + off(k), 1.4), (b) => b.pelvis.p.x > -3.4, (k) => [-mix(k) * 0.8, 0]],
   rampdown: [-7.6, 34.6, -P / 2, 10, (k) => (t, i, b) => to(i, b, -20, 34.6 + off(k), pick(k, [1.4, 4.8])), (b) => b.pelvis.p.x < -15, (k) => [-mix(k) * 0.9, 0, 0.9]],

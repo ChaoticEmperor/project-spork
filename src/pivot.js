@@ -34,13 +34,14 @@ export class Pivot {
   wants() {
     const { b } = this, far = abs(this.left);
     if (this.go ? far < (b.wish > RUN_FROM ? T.runFrom : T.goFrom) || far > T.goTill : far < T.from) return false;
-    return b.mode === 'stand' && b.time > 0.3 && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch < 0.05 && !b.input.crouch && !b.rest.busy && !b.actions.odd
-      && b.trouble < 0.25 && b.balance.margin > 0 && b.gait.legs.every((L) => L.touch);
+    return b.mode === 'stand' && b.time > 0.3 && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch < 0.05 && !b.input.crouch && !b.actions.odd
+      && b.trouble < 0.25 && (b.rest.busy || b.balance.margin > 0 && b.gait.legs.every((L) => L.touch));
   }
 
   start() {
     const { b } = this, [A, B] = b.gait.legs;
-    this.dir = sign(this.left); this.on = true; this.time = this.wait = this.steps = 0; b.rest.step = null; b.rest.settled = true;
+    this.dir = sign(this.left); this.on = true; this.time = this.wait = this.steps = 0; const up = b.rest.busy ? b.rest.step : null; b.rest.step = null; b.rest.settled = true; this.hasty = !!up;
+    if (up) { up.state = 'stance'; this.#next(up); return; }                          // caught with one foot in the air: that one swings on into the turn
     const outer = this.dir > 0 ? B : A, inner = this.dir > 0 ? A : B;               // the outer foot first: the inner one mostly points outward already, that is half the way
     this.#next(this.#fits(outer) ? inner : outer);   // …unless the outer one can stay: then one step will do
   }
@@ -108,6 +109,7 @@ export class Pivot {
   // may the foot go now?
   get free() {
     if (this.off) return false;
+    if (this.hasty) { this.hasty = false; return true; }
     const { N, S, b } = this, d = v1.copy(N.ankle).sub(S.ankle).setY(0).normalize(), far = v2.copy(b.balance.icp).sub(this.aim).dot(d);
     return this.time > T.early && (far < T.lift || this.wait > 0.7);
   }
@@ -125,7 +127,7 @@ export class Pivot {
   get square() { const { N, S } = this; return N.state !== 'swing' && abs(wrap(yawOf(N.foot.q) - yawOf(S.foot.q))) < T.square; }
 
   // lost it? Then the walking clock has to catch him
-  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && b.balance.margin < -T.slip) || b.trouble > 0.6; }
+  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && !this.hasty && b.balance.margin < -T.slip) || b.trouble > 0.6; }
 
   // How fast the hips should turn (rad/s): a moment after head and chest, and never further than the standing foot lets them
   rate(now) {

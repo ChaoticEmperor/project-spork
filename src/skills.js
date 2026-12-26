@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, SIZE, WALK, JUMP, LEAP, FALL, SHOVE } from './config.js';
-import { clamp, lerp, smooth, max, min, abs, sqrt, sin, cos, exp, atan2, PI, UP, X, yawOf, wrap, euler, rotationError } from './util.js';
+import { clamp, lerp, smooth, max, min, abs, sqrt, sin, cos, exp, asin, atan2, PI, UP, X, yawOf, wrap, euler, rotationError } from './util.js';
 
 const { ANKLE_H, HIP_DROP } = SIZE;
 const g = PHYSICS.gravity, dt = PHYSICS.dt;
@@ -55,27 +55,34 @@ export class Jump {
 
     if (this.phase === 'load') {
       // let the hips drop. The push starts while they still fall: catching the drop is the first half of the push
-      const shift = 0.025 + 0.085 * clamp(this.fwd, -0.4, 1.3);           // lean the weight where we want to go
+      const shift = J.shift + 0.085 * clamp(this.fwd, -0.4, 1.3);           // lean the weight where we want to go
       gait.stand(shift, J.turn);
       acc.x *= 2.2; acc.z *= 2.2;
       this.drop = min(J.drop, this.drop + J.dropRate * dt); acc.y = -this.drop;
       const k = smooth(this.t / 0.2);
       over.lean = lerp(0.05, J.dipLean, k); over.hips = J.dipHips; over.kp = 170; over.kd = 26; over.cap = 110;
       this.#arms(lerp(0, J.back, k), lerp(0, J.back * 0.8, k), 0.22, lerp(0.25, 0.5, k), 260, 30);
-      const v = -P.v.y, A = this.up * this.up / (2 * (J.high - J.turn));
-      if (b.pelvisY - v * v / (2 * A) < J.turn || this.t > 0.5) { this.phase = 'push'; this.t = 0; this.y0 = b.pelvisY; this.low = min(b.pelvisY - v * v / (2 * A), b.pelvisY); this.low = clamp(this.low, 0.5, 0.85); }
+      const v = max(0, -P.v.y), low = b.pelvisY - v * v / (2 * J.catch);      // where the hips would stop if the legs caught them now
+      if (low < J.turn || this.t > 0.6) { this.phase = 'push'; this.t = 0; this.low = clamp(low, 0.5, 0.85); this.k = 0; }
     } else if (this.phase === 'push') {
       gait.stand(0.05);
-      const travel = max(0.1, J.high - this.low), k = P.v.y < 0 ? 0 : clamp((b.pelvisY - this.low) / travel, 0, 1);
-      acc.y = clamp((this.up * this.up) / (2 * travel), 5, 26) * (k < 0.85 ? 1 : 0.8);
-      v1.copy(b.fwd).multiplyScalar(this.fwd).sub(b.balance.vel);
-      acc.x = clamp(v1.x * 9, -8, 8); acc.z = clamp(v1.z * 9, -8, 8);
-      for (const L of gait.legs) { // up on the toes at the end
-        b.rig.holdWorld(L.foot, euler(q1, yawOf(L.foot.q), 0.7 * smooth((k - 0.6) / 0.4)), 220, 5);
-        for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((k - 0.45) / 0.3));
+      const travel = max(0.1, J.high - this.low), k = this.k = P.v.y < 0 ? this.k : max(this.k, clamp((b.pelvisY - this.low) / travel, 0, 1));
+      const even = this.up * this.up / (2 * travel);                       // one even push from the lowest point up to the toes
+      acc.y = P.v.y < 0 ? max(J.catch, even) : clamp(even + J.keep * (this.up * sqrt(k) - b.balance.vel.y), 5, 30);
+      // his weight stays in the middle between the feet, and is over the TOES of both by the time they leave. Behind them, one foot alone would carry the push, and no calf is that strong
+      const T = max(0.1, 2 * (J.high - b.pelvisY) / (this.up + max(0, b.balance.vel.y))), V = b.balance.vel;
+      v2.copy(gait.legs[0].ankle).add(gait.legs[1].ankle).multiplyScalar(0.5).sub(b.balance.com);
+      const ahead = v2.dot(b.fwd) + J.toes, aside = v2.dot(b.left), go = V.dot(b.fwd);
+      v1.copy(b.fwd).multiplyScalar(abs(this.fwd) > 0.1 ? (this.fwd - go) * 9 : 2 * (ahead - go * T) / (T * T)).addScaledVector(b.left, J.centre * aside - 12 * V.dot(b.left));
+      acc.x = clamp(v1.x, -8, 8); acc.z = clamp(v1.z, -8, 8);
+      muscles.legInertia = 0;
+      for (const L of gait.legs) { // hips and knees first, then the calves: he leaves the floor from his toes
+        b.rig.holdWorld(L.foot, euler(q1, yawOf(L.foot.q), J.heel * smooth((k - J.heelFrom) / (1 - J.heelFrom))), 220, 5);
+        for (const c of L.sole) if (c.sz < 0) c.load = max(0.001, 1 - smooth((k - J.heelFrom + 0.15) / 0.3));
       }
-      gait.aimSpin(k, this.up, J.fold + this.split * J.foldSplit);
-      over.lean = lerp(J.dipLean, J.pushLean, k); over.hips = J.dipHips; over.kp = 170; over.kd = 26; over.cap = 110;
+      gait.aimSpin(k, this.up, J.fold + this.split * J.foldSplit); muscles.spinHold = smooth((k - J.spinFrom) / 0.3);
+      over.lean = lerp(J.dipLean, J.pushLean, smooth(k / J.unroll)); over.hips = J.dipHips;     // the back straightens first, then the hips, the knees and the calves. Still straightening at take-off, it would throw him over backwards
+      over.kp = 170; over.kd = 26; over.cap = 110;
       over.twist = -this.lead * J.twist * k;
       const s = smooth(k * 1.15); this.#arms(lerp(J.back, J.up, s), lerp(J.back * 0.8, J.up * 0.6, s), lerp(0.22, 0.4, s), 0.4, 300, 32);
       if (b.pelvisY > J.high || P.v.y > this.up || inAir || this.t > 0.6) {
@@ -87,13 +94,15 @@ export class Jump {
       const { x: px, z: pz } = P.p, vel = b.balance.vel;
       const floor = b.terrain.height(px + vel.x * 0.2, pz + vel.z * 0.2, P.p.y - 0.3, b.groundY);
       const tl = fallTime(P.p.y, P.v.y, floor + 0.93), k = smooth(1 - tl / J.reach); // 0 one knee up → 1 reach for the floor
+      // both feet land around the spot where his fall ends, not around his hips: with all his weight over the foot behind, that leg alone would have to catch him and throw him aside
+      v4.copy(b.balance.com).addScaledVector(vel, max(0, tl) + J.stop).sub(P.p).setY(0).clampLength(0, 0.4);      // …a fixed spot on the floor, so the feet do not sweep over it as they touch down
       for (const L of gait.legs) {
         for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false;
         for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; }
         b.rig.setTone(L.foot, 0, 0.5); b.rig.setTone(L.thigh, 0, 1);
         const front = L.side * this.lead, F = front > 0 ? J.lead : J.rear;
         v1.set(0, lerp(-F.down, -0.80, k), 0).addScaledVector(b.left, L.side * lerp(0.02, 0.04, k))
-          .addScaledVector(b.fwd, lerp(F.out, front * J.apart / 2 - 0.02, k)).addScaledVector(vel, k * 0.13);
+          .addScaledVector(b.fwd, lerp(F.out, front * J.apart / 2 + J.under, k)).addScaledVector(v4, k);
         gait.hang(L, v1, lerp(16, 22, k), lerp(F.knee, 0.12, k));
       }
       over.lean = lerp(J.airLean, J.landLean, k); over.hips = lerp(J.airHips, 0.2, k); over.twist = -this.lead * J.twist;
@@ -128,7 +137,9 @@ export class Jump {
       if (want >= end && this.t > 0.1) return this.#done();
     }
     const up = clamp((b.pelvisY - J.soft) / (WALK.stand - J.soft), 0, 1);
-    over.lean = lerp(J.softLean, 0.04, up * (this.low ? 1 : 0.6)); over.hips = J.softHips; over.kp = 150; over.kd = 25; over.cap = 110;
+    // the chest sinks forward no faster than his feet can stand it: rushed, it takes all the weight onto the heels and he sits down backwards
+    const bent = asin(clamp(v1.set(0, 0, 1).applyQuaternion(b.chest.q).y * -1, -1, 1));
+    over.lean = min(lerp(J.softLean, 0.04, up * (this.low ? 1 : 0.6)), bent + J.nod); over.hips = J.softHips; over.kp = 150; over.kd = 25; over.cap = 110;
     over.twist = -this.lead * J.twist * (1 - up);
     this.#arms(-0.55 * (1 - up), -0.3 * (1 - up), lerp(0.55, 0.12, up), lerp(0.7, 0.3, up), 90, 18);
     const both = gait.legs.every((L) => L.touch), out = b.balance.margin;
