@@ -21,6 +21,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | Crouch | C | Crouch |
 | Aim, fire | hold right mouse, left click | Aim, Fire |
 | Shove | G | "Shove him" when he is in front of you, near enough for your hands and not on his way out of reach. Otherwise "Shove me" |
+| Wave, clap, cheer, jab, cross, pick up, kneel, throw, kick | 1 to 9 | Actions, then pick one. Wave, clap and cheer also work while he walks |
 | X-ray, slow motion | X, T | X-ray, Slow |
 | Back to start | R | Tune → Back to start |
 
@@ -39,6 +40,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
 | `ways.js` | walking backwards and sideways while he faces ahead, and what a sneak needs besides: which foot goes first, toes that land first, steps that open and close |
+| `actions.js` | wave, punch, throw, kick …: turns a short list of goals (`ACTIONS` in `config.js`) into movement |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
 | `support.js` | the optional hand on the hips |
@@ -96,6 +98,18 @@ group.quaternion.copy(part.q).slerp(bodyRotation, alpha);
 5. **Pull.** The springs ask for accelerations. `muscles.js` works out the push from the floor those need, shares it between the soles that really touch (respecting friction and foot size), then sums torques from the tips of the limbs to the pelvis. The named muscles in `strands.js` make those torques. Each one acts on two bones, plus on the child and minus on the parent.
 
 Step 5 is why the springs can stay soft. Gravity and floor contact are already accounted for, so the springs only correct errors.
+
+## Actions: goals instead of poses
+
+An action is a short list of goals in `ACTIONS` (`config.js`): "this fist to that point by 0.6 s, still moving at 1.5 m/s", "turn hips and chest so far", "weight onto this foot", "this foot to that point, and stand on it". `actions.js` turns every goal into movement with one and the same solver:
+
+1. From where the hand or foot really is, it plans the smoothest way to the goal. That curve follows from place and speed at both ends, nobody draws it. It is worked out again 240 times a second.
+2. Two-bone geometry gives the angles for shoulder and elbow, or hip and knee. The muscles are told place, speed and push. With the place alone their own damping would fight every quick move.
+3. For the weight, the capture point is what gets steered from foot to foot. The feet then only have to push from behind, and the new foot never has to catch him.
+4. A `gate` stops the clock until something is really so: no foot leaves the floor before his weight is off it.
+5. Shoved, off balance, or you push the stick? The action gives way at once. If a foot is in the air, it comes down where he is falling to.
+
+A new action is one more entry in `ACTIONS`. `node test/actions.mjs 12 myaction` plays it from a stand, after a stop, shoved, broken off by the stick and twice in a row. `none` instead of a name shows how often he falls in the same situations without any action.
 
 ## Bones and muscles
 

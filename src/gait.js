@@ -5,7 +5,7 @@
 //   · a wanted path for the leg that swings   (thigh / knee / foot targets)
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, WALK, STROLL, RUN, STAND, TURN, LEAP, CROUCH, RUN_FROM, ANKLE, SIZE } from './config.js';
+import { PHYSICS, WALK, STROLL, RUN, STAND, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE } from './config.js';
 import { Climb } from './climb.js';
 import { Ways } from './ways.js';
 import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, sign, asin, acos, atan2, hypot, PI, UP, X, Z, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
@@ -111,7 +111,7 @@ export class Gait {
   // the pressure off the very edge, where a foot starts to roll.
   #laySole(L) {
     const yaw = yawOf(L.foot.q), fx = sin(yaw), fz = cos(yaw);
-    const tip = this.down && L.peel > 0.2 && L.side !== this.lead;     // only the toes of this foot are on the floor
+    const tip = L.peel > 0.2 && (this.down && L.side !== this.lead || this.b.actions.stance);     // only the toes of this foot are on the floor
     for (const c of L.sole) {
       if (tip) { c.p.set(c.sx * SOLE.half, -ANKLE_H, c.sz < 0 ? 0.15 : RUN.toeEdge).applyQuaternion(L.foot.q).add(L.ankle); continue; }
       const z = c.sz < 0 ? -SOLE.heel : L.front, x = c.sx * SOLE.half;
@@ -122,6 +122,7 @@ export class Gait {
   supportPoints() {
     const pts = [];
     for (const L of this.legs) if (L.state !== 'swing') for (const c of L.sole) pts.push(c.p);
+    if (this.b.actions.knee) pts.push(this.b.actions.knee.p);
     return pts;
   }
 
@@ -593,7 +594,7 @@ export class Gait {
     const soon = this.soon = this.apart > 0 && !step && this.#roomToDrop(R); this.stalled = soon ? this.stalled + dt : 0;
     const k = rest.k, w = soon ? 0.5 + F.side * CROUCH.onFront : lerp(0.5, rest.weight, k), t = rest.time, foot = (L) => (L.state === 'swing' ? L.lift : L.ankle), span = v2.copy(foot(legs[0])).sub(foot(legs[1]));
     const mid = v1.copy(foot(legs[1])).addScaledVector(span, w).addScaledVector(b.fwd, lerp(0.045, STAND.middle, k) + shift + k * STAND.sway * sin(t * 0.9)).addScaledVector(b.left, k * STAND.sway * sin(t * 0.63 + 1));
-    const acc = muscles.wantAcc, goX = k * rest.rate * span.x, goZ = k * rest.rate * span.z;
+    const acc = muscles.wantAcc; let goX = k * rest.rate * span.x, goZ = k * rest.rate * span.z;
     // Down in a crouch he rests on the front foot and the toes of the other one. The rear heel comes up once his weight has settled over them, and stays up
     // (while he waits until he is still, his weight goes back a little. The rear foot is about to go back: with his weight ahead of the front ankle he would end up falling over that foot)
     if (soon) mid.addScaledVector(b.fwd, -CROUCH.leanBack);
@@ -613,7 +614,9 @@ export class Gait {
       const S = legs[this.uneven() > 0 ? 1 : 0], far = v2.copy(S.ankle).sub(mid).dot(b.left);
       mid.addScaledVector(b.left, far).addScaledVector(b.fwd, S.side === this.lead ? 0 : CROUCH.ahead); this.stepOut = v2.copy(balance.icp).sub(S.ankle).dot(b.left) * -S.side < CROUCH.shift && (S.side === this.lead || v2.dot(b.fwd) > CROUCH.over1);   // (with his weight on the heel he would drop back behind the foot he stands on)
     }
-    acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z));
+    const act = b.actions.stance;                                          // an action says where his weight goes, how fast and how high the hips are
+    if (act) { mid.copy(act.mid); goX = act.v.x * balance.omega / 9; goZ = act.v.z * balance.omega / 9; this.stepOut = false; muscles.legInertia = 0; muscles.weights.Myaw = ACT.yaw[b.actions.air ? 1 : 0]; muscles.weights.Mtilt = b.actions.air ? ACT.tiltOne : ACT.tilt; }
+    acc.set(22 * (mid.x - com.x) + 9 * (goX - vel.x), 0, 22 * (mid.z - com.z) + 9 * (goZ - vel.z)); if (act) acc.sub(act.off);
     if (this.waits > 0 && this.ways.low) this.ways.leanOver(acc, R, F);
     if (this.apart > 0) acc.clampLength(0, CROUCH.glide);                  // one foot in front of the other is a narrow stand: shift the weight gently, or the hips are thrown round
     // one foot lower than the other (sideways on a stair or a ramp)? Bend the upper knee until the lower foot stands too, or it hangs in the air and he tips over that way
@@ -625,15 +628,17 @@ export class Gait {
     if (soon) h = STAND.h;                                                 // (not quite still yet: first come to rest, then down in one go)
     this.falls = this.apart > 0 && !soon && b.pelvisY > CROUCH.h; if (this.falls) h = CROUCH.h + deep;             // on the way down he simply lets himself drop, and the legs catch him at the bottom
     for (const L of legs) if (L !== step && (!(b.rough > 0) || !low)) { v3.copy(L.thigh.jointPos).sub(L.ankle); h = min(h, sqrt((LEG * STAND.leg) ** 2 - min(0.3, v3.x * v3.x + v3.z * v3.z)) + ANKLE_H + HIP_DROP); }   // feet apart: come down until both legs reach the floor
-    this.#followHeight(acc, h - low);
+    if (act) acc.y = clamp(act.ha + WALK.heightKp * (min(act.h, h + 1) - b.pelvisY) + WALK.heightKd * (act.hv - b.pelvis.v.y), -6, 6); else this.#followHeight(acc, h - low);
     muscles.contacts.length = 0;
     if (step) this.#easyStep(step, legs[1 - step.i]);
     for (const L of legs) {
+      if (act && L === b.actions.air) { for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false; rig0(b, L); for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } b.actions.swing(L); continue; }
       if (L === rest.step && L.state === 'swing') { for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = false; continue; }
       L.state = 'stance'; L.floating = L.air > 0.012;
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = !L.floating;
       if (L.floating) { for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } rig0(b, L); this.#reachDown(L); } else this.#plant(L, null);
     }
+    if (act) b.actions.kneel();
   }
 
   // One unhurried step out of a stand: weight onto the other leg first, then this foot goes where a relaxed foot belongs.
@@ -751,10 +756,10 @@ export class Gait {
     // hip and foot fix where the knee CAN be; this spring picks "pointing forward" out of that circle
     const face = other ? b.heading : yawOf(b.pelvis.q);                   // (standing, the knees go with the hips. Held towards the heading they wound him up like a spring)
     v1.set(sin(face), 0, cos(face)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
-    twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik);
-    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], b.crouch), lerp(6, CROUCH.knee[1], b.crouch));   // (a leg bent this deep turns the hips along with its knee, so hold it loosely)
+    twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik); const act = b.actions.stance, deep = act ? 1 : b.crouch;   // (an action moves his weight about: these springs are not in the plan, and stiff ones push him off his balance)
+    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), act && L.peel > 0.5 ? 0 : lerp(140, CROUCH.knee[0], deep), lerp(6, CROUCH.knee[1], deep));   // (a leg bent this deep turns the hips along with its knee, so hold it loosely)
     // (a deep crouch: the foot helps to keep the knee over it. The hip alone would turn the hips instead)
-    rig.holdWorld(L.foot, q1, L.points === null ? ANKLE.stiffness : CROUCH.foot, ANKLE.damping, b.crouch > 0 ? q2.copy(L.shin.q).slerp(q3.copy(L.ik.upper).multiply(q4.setFromAxisAngle(X, L.ik.angle)), L.points === null ? 0 : CROUCH.kneeFoot * b.crouch) : null);            // glue the sole flat with an implicit spring
+    rig.holdWorld(L.foot, q1, act ? lerp(lerp(ANKLE.stiffness, ACT.ankle[0], act.soft), CROUCH.foot, smooth((L.peel - 0.2) / 0.4)) : L.points === null ? ANKLE.stiffness : CROUCH.foot, act ? ACT.ankle[1] : ANKLE.damping, b.crouch > 0 ? q2.copy(L.shin.q).slerp(q3.copy(L.ik.upper).multiply(q4.setFromAxisAngle(X, L.ik.angle)), L.points === null ? 0 : CROUCH.kneeFoot * b.crouch) : null);            // glue the sole flat with an implicit spring
   }
 
   // Deep in a crouch the shin leans so far forward that a flat foot would need more ankle than there is. Lift the heel by what is missing
@@ -766,7 +771,7 @@ export class Gait {
     const { b, G } = this, was = L.peel;
     const back = v1.copy(L.thigh.jointPos).sub(L.ankle).dot(b.fwd);
     const rest = !other && this.down && L.side !== this.lead ? CROUCH.heel * b.crouch * clamp((CROUCH.heelFrom - b.pelvisY) / 0.16, 0, 1) * clamp((abs(this.ahead()) - CROUCH.heelApart) / 0.1, 0, 1) : 0;      // resting in a crouch: up on the toes of the rear foot, as far as the hips have come down. Any sooner and the straight leg drags the foot forward. And only if that foot is well behind: up on its toes right under him it leaves nothing to stand on behind his weight
-    const goal = rest > 0 ? rest : !other && this.apart > 0 ? this.#stiffAnkle(L) : other?.state !== 'swing' ? 0 : b.crouch > 0.5 ? max(other.s > CROUCH.walkFrom ? CROUCH.walkHeel * smooth((back + 0.04) / 0.22) : 0, this.#stiffAnkle(L)) : other.s > 0.5 && !b.crouch ? G.heelUp * min(1, b.speed / G.heelFull) * smooth((back - G.heelFrom) / G.heelSpan) : 0;
+    const goal = b.actions.stance ? max(b.actions.heel[L.i], this.#stiffAnkle(L)) : rest > 0 ? rest : !other && this.apart > 0 ? this.#stiffAnkle(L) : other?.state !== 'swing' ? 0 : b.crouch > 0.5 ? max(other.s > CROUCH.walkFrom ? CROUCH.walkHeel * smooth((back + 0.04) / 0.22) : 0, this.#stiffAnkle(L)) : other.s > 0.5 && !b.crouch ? G.heelUp * min(1, b.speed / G.heelFull) * smooth((back - G.heelFrom) / G.heelSpan) : 0;
     L.peel = max(0, was + clamp(goal - was, -4 * dt, (rest ? CROUCH.heelRate : 6) * dt));
     if (L.peel < 1e-3) { // flat on the floor, or still rolling down from the heel: the toes come down softly instead of slapping
       L.peel = 0; L.down = min(1, L.down + dt / G.footDown);

@@ -21,13 +21,13 @@ export class SteadyHand {
 export class Input {
   constructor(el, ui) {
     this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, id: null }; this.look = { x: 0, y: 0 };
-    this.jump = false; this.crouch = false; this.aim = false; this.fire = false; this.shove = false;
+    this.jump = false; this.crouch = false; this.aim = false; this.fire = false; this.shove = false; this.act = null;     // act: number of the action in the list
     this.touch = matchMedia('(pointer: coarse)').matches; this.pushTime = 0; this.wheel = 0;
     this.#keyboard(); this.#pointer(el); this.#pads(ui);
   }
 
   #keyboard() {
-    const used = /^(Key[WASDCGXTRF]|Arrow|Shift|Space|Control)/;
+    const used = /^(Key[WASDCGXTRF]|Arrow|Shift|Space|Control|Digit)/;
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input,button,select,textarea') && e.code !== 'KeyW') { if (/^(Space|Enter|Tab|Arrow)/.test(e.code)) return; }
       if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return;
@@ -38,6 +38,7 @@ export class Input {
       if (e.code === 'KeyC') this.crouch = !this.crouch;
       if (e.code === 'KeyF') this.aim = !this.aim;
       if (e.code === 'KeyG') this.shove = true;
+      if (/^Digit[1-9]$/.test(e.code)) this.act = +e.code[5] - 1;
       this.onKey?.(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));

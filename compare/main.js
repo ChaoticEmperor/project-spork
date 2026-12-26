@@ -25,11 +25,14 @@ const CLIPS = {
   turn: { file: 'turn-left-90', once: true }, jump: { file: 'jump-start', once: true }, land: { file: 'jump-land', once: true }, crouch: { file: 'crouch-idle' },
   back: { file: 'walk-backwards', speed: 0.94, left: 0.43 }, sideL: { file: 'strafe-right', speed: 0.70, left: 0.39 }, sideR: { file: 'strafe-left', speed: 0.70, left: 0.95 },      // (the clips are called left and right as seen by somebody who faces him)
   sneak: { file: 'crouch-walk', speed: 0.57, left: 2.43 }, quiet: { file: 'walk-stealth', speed: 1.00, left: 0.13 }, about: { file: 'turn-left-180', once: true }, turnR: { file: 'turn-right-90', once: true }, brisk: { file: 'walk-happy', speed: 1.30, left: 0.1 },
+  wave: { file: 'greeting', once: true }, clap: { file: 'clapping' }, cheer: { file: 'cheer-two-arms' }, jab: { file: 'punch-jab', once: true }, cross: { file: 'punch-cross', once: true }, throw: { file: 'throw-ball', once: true },
+  pickup: { file: 'pick-up', once: true }, kneel: { file: 'kneel', once: true }, kick: { file: 'kick-front', once: true },
 };
 // The rows of buttons. A group without a move stays hidden
 const GROUPS = { basic: 'Basic', moves: 'Moves', actions: 'Actions' };
 // group: which row of buttons · gait: the clip while he travels · ask: what we tell ours to do (m/s), so that he really goes as fast as the clip · go: which way, [left, forward]
 // strafe: keep facing ahead · crouch: stay down · turn: how far (rad, + = left), with the clip of the same name · warm: seconds he runs before you see him
+// does: an action of ours, src/actions.js. [when ours gets there, when the clip gets there, when a clip that goes round and round fades out again] (s): both hit at the same moment
 // begins / ends: starts from / comes to a stand · every: start again after this long (s) · look: how long the tools watch (s) · view: seen from here at first
 const ACTS = {
   stand:  { group: 'basic', name: 'Stand', look: 4, note: 'Both just stand.' },
@@ -50,6 +53,15 @@ const ACTS = {
   turnR:  { group: 'moves', name: 'Turn right', look: 2.6, turn: -Math.PI / 2, every: 4.2, note: 'A quarter turn to the right on the spot.' },
   slow:   { group: 'moves', name: 'Go slow', look: 3.4, gait: 'walk', ask: 0.6, begins: true, every: 5.4, note: 'From a stand to 0.6 m/s. There is no start clip: the baked one fades into Walk_Relaxed in 0.3 s, played at two thirds of its pace.' },
   brisk:  { group: 'moves', name: 'Go brisk', look: 3.4, gait: 'brisk', ask: 1.35, begins: true, every: 5.4, note: 'From a stand to 1.35 m/s. There is no start clip: the baked one fades into Walk_Happy in 0.3 s.' },
+  wave:   { group: 'actions', name: 'Wave', look: 4.4, does: [0.75, 0.80], every: 6, view: 'front', note: 'Same wave, 0.68 s each. Clip: Greeting.' },
+  clap:   { group: 'actions', name: 'Clap', look: 3.6, does: [0.67, 0.71, 3.32], every: 5.6, view: 'front', note: 'A clap every 0.37 s. Clip: Clapping.' },
+  cheer:  { group: 'actions', name: 'Cheer', look: 3.2, does: [0.83, 0.75, 2.79], every: 5.2, view: 'front', note: 'The clip stretches faster, and its balance point leaves the soles.' },
+  jab:    { group: 'actions', name: 'Jab', look: 1.8, does: [0.59, 0.24], every: 4, note: 'The clip hits in 0.1 s. That needs more grip than soles have and 1.5 times the strength of his waist.' },
+  cross:  { group: 'actions', name: 'Cross', look: 2.0, does: [0.66, 0.30], every: 4.2, note: 'Hips first, then chest, shoulder, elbow. In the clip all of them move in the same instant.' },
+  throw:  { group: 'actions', name: 'Throw', look: 2.4, does: [0.97, 0.66], every: 4.6, note: 'A real ball: it leaves his hand by physics alone. The clip has none, and ends in a stand nobody could hold.' },
+  pickup: { group: 'actions', name: 'Pick up', look: 2.8, does: [0.95, 0.80], every: 5, note: 'Hands to the floor and up. The clip stops 20 cm above it.' },
+  kneel:  { group: 'actions', name: 'Kneel', look: 5, does: [2.2, 1.9], every: 7.4, note: 'The clip drags its loaded foot 57 cm over the floor. Ours lifts it, and he also gets up again.' },
+  kick:   { group: 'actions', name: 'Kick', look: 2.8, does: [1.1, 0.40], every: 5, note: 'Ours brings his weight over one foot first, and kicks with the rear leg, here the right one. In the clip the floor would have to pull him down.' },
 };
 const GO = 0.8;               // one-off moves begin this long after the start
 const FADE = 0.3;
@@ -109,7 +121,7 @@ async function boot() {
     I.move.set(x * v, 0, z * v); I.heading = A.turn && t > GO ? A.turn : 0;
   }
   function tick() {
-    order(time); if (act === 'jump' && !warm && time <= GO && time + DT > GO) hero.input.jump = true;
+    order(time); if (!warm && time <= GO && time + DT > GO) { if (act === 'jump') hero.input.jump = true; if (ACTS[act].does) hero.input.act = act; }
     hero.tick(); world.step(); ticks++;
     for (const e of hero.events) { if (e.type === 'step') { ourSteps.push(hero.time); if (e.side === 1) leftLanded = hero.time; } if (e.type === 'fall') falls++; }
     hero.events.length = 0; const A = ACTS[act], [x, z] = way(A); pace.v += (hero.balance.vel.x * x + hero.balance.vel.z * z - pace.v) * DT / 0.8; peak = Math.max(peak, hero.balance.com.y);
@@ -139,6 +151,9 @@ async function boot() {
       else if (g < JUMP.crouch) baked.pose(still, layer('jump', 0), smooth(g / JUMP.crouch));
       else if (g < down) baked.pose(layer('jump', g - JUMP.crouch, { lift }), layer('land', 0, { lift }), smooth((g - down + 0.14) / 0.14)).above();
       else baked.pose(layer('land', g - down), still, smooth((g - down - 1.2) / 0.35));
+    } else if (A.does) {
+      const C = CLIPS[act], [ours, his, till] = A.does, s = g - ours + his, end = till ? smooth((g - till) / 0.35) : smooth((s - C.clip.length) / 0.35), k = Math.min(smooth((s + 0.25) / 0.25), 1 - end);      // it fades in, so that it is there when the clip begins
+      if (k <= 0) baked.pose(still); else baked.pose(still, layer(act, s < 0 && !till ? 0 : s), k);
     } else if (act === 'crouch') baked.pose(still, layer('crouch', t), smooth(g / 0.35) - smooth((t - 3.4) / 0.35));
     else baked.pose(still);
   }

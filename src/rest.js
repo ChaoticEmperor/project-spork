@@ -88,5 +88,5 @@ export class Rest {
   // Feet side by side like a soldier: after a moment, one easy step puts that right. Only one: he does not fidget.
   // Up again out of a deep crouch his feet are still far apart: the one behind comes along
   get long() { const [A, B] = this.b.gait.legs, w = (A.ankle.x - B.ankle.x) * this.b.left.x + (A.ankle.z - B.ankle.z) * this.b.left.z; return this.idle && this.front !== 0 && (this.apart > S.ahead + S.long || w > S.wide + S.long * 1.5) && this.b.pelvisY > S.up && this.b.balance.margin > 0.02 && this.b.balance.vel.length() < 0.15; }
-  get wantsStep() { return this.b.mode === 'stand' && !this.step && this.k > 0.1 && this.long || !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3; }
+  get wantsStep() { return !this.b.actions.on && (this.b.mode === 'stand' && !this.step && this.k > 0.1 && this.long || !this.settled && this.idle && this.b.standTime > S.after && this.b.balance.vel.lengthSq() < 0.0025 && abs(this.b.headingRate) < 0.05 && this.front === 0 && this.k > 0.3); }
 }

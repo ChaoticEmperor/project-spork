@@ -20,6 +20,8 @@ export class Sound {
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
   }
   step(v) { this.#burst(380 + v * 90, 0.07, 0.12 + v * 0.05); this.#tone(95, 55, 0.07, 0.10 + v * 0.03); }
+  clap() { this.#burst(1500, 0.06, 0.4, 0.9, 'bandpass'); }
+  whoosh() { this.#burst(700, 0.16, 0.22, 0.5, 'bandpass'); }
   thud(k) { this.#burst(260, 0.18, 0.5 * k + 0.1); this.#tone(80, 38, 0.2, 0.5 * k + 0.1); }
   shot() { this.#burst(2600, 0.10, 0.55, 0.6); this.#tone(210, 60, 0.12, 0.4, 'triangle'); }
   ding() { this.#tone(1250, 1240, 0.35, 0.16); this.#tone(1880, 1870, 0.25, 0.08); }
