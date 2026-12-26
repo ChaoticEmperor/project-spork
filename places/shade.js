@@ -108,6 +108,9 @@ const SHARED = /* glsl */`
   // which way the picture runs on this surface, from how it moves across the screen
   mat2x3 along(vec3 n, vec2 uv) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 a = dFdx(uv), b = dFdy(uv); vec3 x = cross(q1, n), y = cross(n, q0), T = x * a.x + y * b.x, B = x * a.y + y * b.y; float k = max(dot(T, T), dot(B, B)); k = k > 0.0 ? inversesqrt(k) : 0.0; return mat2x3(T * k, B * k); }
   ${SPILL}
+  // water drinks the light on its way down and up again, red first: what stands in it or lies on its bottom takes the colour of the water with depth (real.js, water). Above the line a hand of wet stone
+  uniform float uSea; uniform vec3 uDrink; uniform vec4 uPool;
+  bool pool(vec2 p) { return all(lessThan(abs(p - uPool.xy), uPool.zw)); }
   float noise3(vec2 p) { return texture(uColour, vec3(p, 18.0)).r * 2.5 - 1.0; }
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
@@ -198,11 +201,12 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       #ifdef HOLE
       if (uTrack.z > 1.5) { soaked = printAt(vW.xz, length(vec4(dx, dy)) * 0.7, false).in1 * smoothstep(0.8, 0.95, (vec4(normalize(vNormal), 0.0) * viewMatrix).y); paint *= 1.0 - 0.5 * soaked; }      // he comes out of the water and leaves wet soles on stone and wood (trace.js)
       #endif
+      float dip = 0.0; if (vW.y < uSea + 0.12 && pool(vW.xz)) { float d = uSea - vW.y; dip = smoothstep(-0.07 - 0.04 * stain, -0.01, d); paint *= (1.0 - 0.45 * dip) * exp(-max(0.0, d) * 1.6 * uDrink); }
       diffuseColor.rgb = paint; float glowing = vGlow * uGlow;
       ${soft ? `{ float e = abs(dot(normalize(vNormal), normalize(vViewPosition))); vec2 q = (vW.xz + (vW.y + uTime * ${flow.toFixed(2)}) * ${flow ? 'vec2(0.25, 0.35)' : 'vec2(0.7, 1.1)'}) * ${(soft === 1 ? 0.35 : soft).toFixed(3)}; float wisp = noise3(q) + 0.55 * noise3(q.yx * 2.9 + 0.3);
         diffuseColor.a *= smoothstep(0.2, 1.05, e + ${flow || soft >= 0.5 ? '0.5' : '0.75'} * wisp) * clamp((length(vViewPosition) - 0.9) / 2.4, 0.0, 1.0); diffuseColor.rgb = vCol; rel = vec4(0.5, 0.5, 0.5, 1.0); }` : ''}`],
     ['#include <color_fragment>', ''],
-    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5); roughnessFactor = mix(roughnessFactor, 0.25, 0.7 * soaked);'],
+    ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(B.y, B.x, rel.b), 0.95, dirt * 0.6); float wet = uWet * clamp(0.65 + 0.6 * stain, 0.0, 1.0); roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.75); diffuseColor.rgb *= 1.0 - 0.32 * wet * step(B.z, 0.5); roughnessFactor = mix(roughnessFactor, 0.25, 0.7 * max(soaked, dip));'],
     ['#include <metalnessmap_fragment>', 'float metalnessFactor = B.z * (1.0 - dirt);'],
     ['#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal); float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
       #ifdef DOUBLE_SIDED
@@ -294,7 +298,7 @@ export function land(u) {
     ['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;'],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}${LAND}${WADE}${PRINTS}
-      uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
+      uniform float uMarks, uRain, uShore; uniform vec3 uSunE;
       #ifdef MIRROR
       uniform sampler2D uMirror; uniform vec2 uScreen;
       #endif
@@ -327,12 +331,13 @@ export function land(u) {
       vec3 side = abs(up); int from = max(side.x, side.z) > side.y * (1.0 + 0.35 * n2) ? (side.x > side.z * (1.0 + 0.4 * nz) ? 1 : 2) : 0; vec2 spot = from == 1 ? vW.zy : from == 2 ? vW.xy : vW.xz, dx = from == 1 ? dX.zy : from == 2 ? dX.xy : dX.xz, dy = from == 1 ? dY.zy : from == 2 ? dY.xy : dY.xz; layered = from == 0 ? 0.0 : 1.0; layerLod = log2(max(1.0, max(abs(dX.y), abs(dY.y)) * 115.0));
       Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.14, rough = uP[p1].w == uP[p2].w ? 0.55 : 0.8, t = smoothstep(-soft, soft, (m2 + rough * q.h + high(p2)) - (m + rough * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }
       // wet: near the water, in the rain, in puddles. Water darkens what drinks it, fills the low spots and makes them a mirror
-      float over = vW.y - uSea, soak = max(k.wet, smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42, soak * step(0.3, k.rough)); k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
+      float over = vW.y - uSea, soak = max(min(k.wet, 1.0), smoothstep(0.16 + 0.12 * nz, 0.02, over)), film = smoothstep(0.0, 0.25, soak * 1.5 - 0.62 - k.h * 0.75 + 0.35 * nz) * step(0.35, k.wet); film = max(film, 0.75 * smoothstep(0.05 + 0.03 * nz, 0.0, over) * step(-90.0, uSea)); k.c *= mix(1.0, 0.42 + 0.4 * smoothstep(1.05, 1.18, k.wet), soak * step(0.3, k.rough));      // (a flooded field, wet: 1.2, is no wet soil but muddy water, which throws light back)
+      k.rough = mix(mix(k.rough, 0.35, soak * 0.8), 0.05, film); k.n *= 1.0 - 0.92 * film; k.deep = mix(k.deep, 1.0, film);
       if (uRain > 0.0 && film > 0.05) { float t = uTime * 1.3; k.n += film * uRain * 0.35 * (rings(vW.xz * 4.0, t).xy + rings(vW.zx * 5.3 + 0.5, t * 1.17 + 0.4).yx); }
       if (uTrack.z > 0.5 && from == 0) { // he walks (trace.js)
         if (film > 0.05) { vec3 r = wade(vW.xz); k.n += film * 0.5 * r.xy; k.c += film * 0.05 * max(0.0, r.z); }
         Print q = printAt(vW.xz, length(vec4(dX.xz, dY.xz)) * 0.7, true); if (q.in1 + q.wall + q.lip > 0.004) { vec4 D = DENT[q.kind]; float dry = 1.0 - film; k.n += dry * (D.x * (0.45 * q.lip - q.wall) * q.out1 + 0.35 * D.x * q.ribs * q.along); k.c *= mix(vec3(1.0), q.kind == 3 ? vec3(0.74, 0.82, 0.9) : vec3(1.0 - D.y), dry * q.in1) * (1.0 + 0.12 * dry * q.lip); k.deep *= 1.0 - dry * (0.3 * q.wall + 0.2 * q.in1) * step(0.5, D.x); k.rough = mix(k.rough, 0.22, D.w * q.in1 * dry); } }
-      if (over < 0.0) { float t = uTime * 0.035; vec2 q = vW.xz * 0.42; float ca = min(texture(uColour, vec3(q + t, 17.0)).r, texture(uColour, vec3(q * 1.31 - t * 1.2 + 0.3, 17.0)).r) * 2.5; k.c *= 1.0 + (ca * 1.5 - 0.5) * smoothstep(0.0, -0.12, over) * smoothstep(-2.5, -0.4, over) * uSunE.g * 0.35; }      // the net of light on the bottom
+      if (over < 0.0) { float t = uTime * 0.035; vec2 q = vW.xz * 0.42; float ca = min(texture(uColour, vec3(q + t, 17.0)).r, texture(uColour, vec3(q * 1.31 - t * 1.2 + 0.3, 17.0)).r) * 2.5; k.c *= 1.0 + (ca * 1.5 - 0.5) * smoothstep(0.0, -0.12, over) * smoothstep(-2.5, -0.4, over) * uSunE.g * 0.35; if (pool(vW.xz)) k.c *= exp(over * 1.6 * uDrink); }      // the net of light on the bottom
       if (uMarks > 0.5 && max(abs(vW.x), abs(vW.z)) < 15.0) { float lock = texelFetch(uLand, ivec2((vW.xz + 15.0) / uCell + 0.5), 0).b; if (fract((vW.x + vW.z) * 1.4) < 0.5) k.c = mix(k.c, vec3(0.9, 0.45, 0.03), lock); }
       diffuseColor.rgb = k.c;`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = k.rough;'],
@@ -341,7 +346,7 @@ export function land(u) {
     ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += uQ[p1].x < 0.0 ? diffuseColor.rgb * -uQ[p1].x * 2.2 * (1.0 - k.h) * (1.0 - k.h) * uGlow : vec3(0.0);'],
     ['#include <lights_fragment_begin>', LIGHTS],
     ['#include <lights_fragment_maps>', occlude(`
-      radiance *= 1.0 + 1.6 * film;      // still water mirrors the sky; the soft light of a grey day alone would leave it a black stain from above
+      radiance *= (1.0 + 1.6 * film) * mix(1.0, uShore * uShore, film * step(over, 0.12) * step(-90.0, uSea));      // still water mirrors the sky; the soft light of a grey day alone would leave it a black stain from above
       #ifdef MIRROR
       if (soak > 0.3) { vec2 s = gl_FragCoord.xy / uScreen, j = (vec4(normal, 0.0) * viewMatrix).xz * 0.09; s.x += j.x; float blur = 0.004 + 0.09 * k.rough; vec4 r = vec4(0.0); for (int i = 0; i < 5; i++) r += texture2D(uMirror, s + vec2(0.0, j.y + (float(i) - 1.6) * blur)); r *= 0.2; radiance = mix(radiance, r.rgb, r.a); }      // the lights of the street, drawn out downwards as on a wet road
       #endif`)], ['#include <opaque_fragment>', END],
@@ -358,17 +363,20 @@ export function water(u, w, own) {
     ['#include <common>', `#include <common>\n${SHARED}${LAND}${WADE}\n uniform vec3 uShallow, uDeep; uniform vec4 uWater; uniform float see; uniform vec2 uFlow; uniform float uOpen;
       vec3 ripple(vec2 p) { vec4 a = texture(uRelief, vec3(p, 17.0)); return vec3(a.xy * 2.0 - 1.0, a.b); }`],
     ['#include <clipping_planes_fragment>', `
-      float floorY = highAt(vW.xz), depth = max(0.0, vW.y - floorY), far = length(vW - cameraPosition); vec2 f = uFlow * uTime; float t = uTime * 0.05, wn = noise3(vW.xz * 0.011 + t * 0.02); vec2 bent = 9.0 * vec2(wn, noise3(vW.zx * 0.017 + 0.3));      // the picture is pushed about, or its repeat shows as stripes far out
+      float floorY = highAt(vW.xz), far = length(vW - cameraPosition), stone = max(abs(vW.x), abs(vW.z)) < 16.9 ? texture2D(uCorners, vW.xz / 34.0 + 0.5).b : -60.0; if (stone < vW.y + 0.2) floorY = max(floorY, stone);      // a rock that rises to the surface is a shallow place too, so the water thins out over it instead of ending in a line
+      float depth = max(0.0, vW.y - floorY); for (int i = 0; i < 2; i++) if (uBody[i].y < vW.y + 0.5) depth = min(depth, 0.02 + max(0.0, length(uBody[i].xz - vW.xz) - 0.045) * 1.6);      // and so does his leg
+      float down = (cameraPosition.y - vW.y) / far, way = depth / sqrt(1.0 - (1.0 - down * down) * 0.565);      // the way of the light through the water: bent at the surface (1.33), up to one and a half times the depth
+      vec2 f = uFlow * uTime; float t = uTime * 0.05, wn = noise3(vW.xz * 0.011 + t * 0.02); vec2 bent = 9.0 * vec2(wn, noise3(vW.zx * 0.017 + 0.3));      // the picture is pushed about, or its repeat shows as stripes far out
       vec3 wave = wade(vW.xz), r1 = ripple((vW.xz + bent * 0.3) * 0.33 + f * 0.33 + vec2(t, t * 0.6)), r2 = ripple(vW.zx * 0.71 + f.yx * 0.71 + vec2(-t * 1.3, t)), r3 = ripple((vW.xz * mat2(0.83, 0.56, -0.56, 0.83) + bent) * 0.06 + vec2(t * 0.25, -t * 0.2)); vec2 near1 = vec2(1.0) / (1.0 + far * vec2(0.05, 0.012)), tilt = ((r1.xy * 0.6 + r2.xy * 0.5) * near1.x + r3.xy * 0.7 * near1.y) * uWater.x * (0.75 + 0.6 * wn) * smoothstep(0.0, 0.12, depth + 0.03) + 0.6 * wave.xy;
-      vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * uWater.z)); float murk = 1.0 - exp(-depth * uWater.y);
+      vec3 body = mix(uShallow, uDeep, 1.0 - exp(-way * uWater.z)); float murk = 1.0 - exp(-way * uWater.y);
       // foam: where it runs out on the shore, a line that comes and goes, torn by noise
       float tear = noise3(vW.xz * 0.45 + t * 0.4) * 0.6 + noise3(vW.zx * 1.7 - t * 0.5) * 0.5, roll = 0.5 + 0.5 * sin(uTime * 0.8 + depth * 26.0 + 3.0 * noise3(vW.xz * 0.05)), foam = uWater.w * (smoothstep(0.055 + 0.03 * tear, 0.0, depth) * 0.9 + smoothstep(0.55, 0.95, roll + 0.35 * tear) * smoothstep(0.24, 0.05, depth) * 0.75 * smoothstep(-0.25, 0.35, tear)); foam = clamp(foam + 0.2 * wave.z * step(0.0, wave.z), 0.0, 1.0);
       diffuseColor.rgb = mix(body * murk, vec3(0.82), foam); float seeThrough = (1.0 - murk);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.07 + 0.0035 * min(far, 60.0), 0.9, foam);'],
     ['#include <normal_fragment_begin>', 'vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz); float faceDirection = 1.0;'],
     ['#include <normal_fragment_maps>', 'float seen = uOpen * corners(vW, vec3(0.0, 1.0, 0.0));'],      // trees and banks hide part of the sky from a brook
-    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()],
-    ['#include <opaque_fragment>', `float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0); diffuseColor.a = clamp(max(max(murk, foam), fres), 0.0, 1.0) * smoothstep(0.0, 0.012, depth); outgoingLight = (totalDiffuse + totalSpecular) / max(diffuseColor.a, 0.05); outgoingLight = min(outgoingLight, vec3(30.0));
+    ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude('radiance *= 0.5 + 0.5 * pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.0);')],      // (the material counts with 4% straight down as for plastic, water has 2%)
+    ['#include <opaque_fragment>', `float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0); diffuseColor.a = clamp(max(max(murk, foam), fres), 0.0, 1.0) * smoothstep(0.0, 0.03, depth); outgoingLight = (totalDiffuse + totalSpecular) / max(diffuseColor.a, 0.05); outgoingLight = min(outgoingLight, vec3(30.0));
       diffuseColor.a = mix(diffuseColor.a, 1.0, smoothstep(30.0, 90.0, far)); ${END.replace('#include <opaque_fragment>', '')} diffuseColor.a *= see;\n#include <opaque_fragment>`],
   ]);
 }

@@ -41,7 +41,7 @@ export default {
   // the new look (README): a clear day with fair-weather clouds
   real: {
     air: { sun: [236, 47], exposure: 1.18, haze: 1.4, clouds: 0.42, fog: [30, 420, 16], ground: '#b59d78' }, grass: { tall: 0.2 },
-    water: { deep: '#0a3546', shallow: '#3c9a92', murk: 1.1, dark: 0.75, waves: 1.6, foam: 1, flow: [0.02, -0.05] },
+    water: { deep: '#06506b', shallow: '#36b3b0', drink: [0.95, 0.13, 0.05], murk: 0.5, dark: 0.42, waves: 1.6, foam: 1, flow: [0.02, -0.05] },
     stuff: { '#fff7ea': 'painted', '#8a5a40': 'wood', '#c48d62': 'wood', '#a5714c': 'wood', '#bd8659': 'wood', '#a5744e': 'bark', '#94643f': 'bark', [C.cream]: 'painted', [C.mustard]: 'wood' }, colours: { [C.mustard]: '#927654', '#a5714c': '#93795c', '#bd8659': '#a58c6c', '#8a5a40': '#6f5a45', '#c48d62': '#97795a', '#7a4a3a': '#5f5042' },
   },
   weather: (p) => ({ count: Math.round(20 + 40 * p.rich), colour: '#ffffff', size: [0.05, 0.02, 0.05], fall: 0.02, drift: 1.8, top: 0.25, low: 0.02, blink: 2.2, opacity: 0.8 }),   // glitter, low over sand and water
