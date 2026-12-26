@@ -646,8 +646,8 @@ export const ACTIONS = {
     { hand: 'front', from: 0, by: 0.5, to: [0.16, -0.08, 0.28] }, { hand: 'rear', from: 0, by: 0.5, to: [0.18, -0.10, 0.24] },
     { foot: 'rear', leg: true, from: 0.55, by: 0.85, to: [0, 0.5, 0.50], speed: [0, 6, 0], pitch: 0.5 },
     { foot: 'rear', leg: true, from: 0.85, by: 1.04, to: [0, 1.94, 0.84], pitch: -0.1 }, { lean: -0.4, bow: -0.3, from: 0.65, by: 1.06 },
-    { foot: 'rear', leg: true, from: 1.10, by: 1.42, to: [0, 0.4, 0.48], pitch: 0.4 }, { ahead: 0.075, from: 0.6, by: 1.0 }, { ahead: 0.025, from: 1.35, by: 1.8 }, { lean: 0, bow: 0, from: 1.4, by: 2.0 },
-    { foot: 'rear', from: 1.42, by: 1.85, to: [0.22, 0, -0.12], down: true }, { weight: 0.5, in: 0, from: 1.62, by: 2.4 }, { ahead: 0.035, from: 1.9, by: 2.4 },
+    { foot: 'rear', leg: true, from: 1.10, by: 1.35, to: [0, 0.4, 0.48], pitch: 0.4 }, { ahead: 0.075, from: 0.6, by: 1.0 }, { ahead: 0.025, from: 1.35, by: 1.8 }, { lean: 0, bow: 0, from: 1.4, by: 2.0 },
+    { foot: 'rear', from: 1.35, by: 1.78, to: [0.22, 0, -0.12], down: true }, { weight: 0.5, in: 0, from: 1.62, by: 2.4 }, { ahead: 0.035, from: 1.9, by: 2.4 },
     { hand: 'both', from: 1.8, by: 2.5, free: true },
   ] },
 };
