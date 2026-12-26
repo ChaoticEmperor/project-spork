@@ -133,7 +133,7 @@ export class Scene {
   #land([i0, k0, i1, k1], reach = 1e9) {
     const { place: P } = this, { M, n, H, cell, world, paints, p } = P, pos = this.land.geometry.attributes.position, col = this.land.geometry.attributes.color, A = pos.array, B = col.array, seed = P.recipe.seed;
     const tone = (paints.length ? paints : [{ colour: '#edc9a0' }]).map((k) => { const w = new THREE.Color(k.colour); return [w.r, w.g, w.b, k.vary ?? 0.07]; });
-    if (!this.real) { this.shade ??= this.plain.corners(P); if (P.water) this.plain.land(P); } const dark = this.real ? null : this.shade;
+    if (!this.real) { this.shade ??= this.plain.corners(P); if (P.water) this.plain.land(P); } const dark = this.real || this.growing && !this.growing.shaded ? null : this.shade;
     const dye = (j, k, a, b) => { const t = tone[k] ?? tone[0], f = b < 0 ? 1 : (1 + t[3] * (2 * hash(a, b, seed, 5) - 1)) * (dark ? dark[j] : 1); B[j * 3] = t[0] * f; B[j * 3 + 1] = t[1] * f; B[j * 3 + 2] = t[2] * f; if (this.marks && b >= 0 && P.W[j] && (a + b) % 4 < 2) { const w = P.W[j] / 255; B[j * 3] += (0.9 - B[j * 3]) * w; B[j * 3 + 1] += (0.45 - B[j * 3 + 1]) * w; B[j * 3 + 2] += (0.03 - B[j * 3 + 2]) * w; } };
     i0 = Math.max(0, i0 - 1); k0 = Math.max(0, k0 - 1); i1 = Math.min(n, i1 + 1); k1 = Math.min(n, k1 + 1);
     for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const j = i * M + k, x = i * cell - HALF, z = k * cell - HALF; A[j * 3] = x; A[j * 3 + 1] = H[j]; A[j * 3 + 2] = z; dye(j, reach > 90 || hypot(x - P.start.x, z - P.start.z) < reach ? P.P[j] : 0, i, k); }
@@ -269,6 +269,7 @@ export class Scene {
   #grown(t) {
     let from = 0; const part = {}; for (const [name, , long] of STAGES) { part[name] = clamp((t - from) / long); from += long; }
     if (this.land) { this.land.scale.y = 0.001 + ease(part.ground); if (part.ground < 1 || part.paths <= 1 && !this.growing.painted) { this.#land([0, 0, this.place.n, this.place.n], part.paths * 26); this.growing.painted = part.paths >= 1; if (part.paths >= 1) this.#land([0, 0, this.place.n, this.place.n]); } }
+    if (!this.real) { if (part.big >= 1 && !this.growing.shaded && this.land) { this.growing.shaded = true; this.#land([0, 0, this.place.n, this.place.n]); } if (this.plain.spots) this.plain.spots.visible = part.small > 0.5; }      // no dark corner before there is something that makes it
     for (const o of this.extra) this.#see(o, ease(part[o.userData.stage]));
     for (const o of this.signs) o.visible = part.small > 0.5;
     for (const b of this.batches.values()) {
