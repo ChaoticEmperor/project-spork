@@ -512,7 +512,7 @@ export const SNEAK = {
   table: [
     { v: 0.0, step: 1.1, both: 0.40, lift: 0.07, h: 0.60 },
     { v: 0.55, step: 1.0, both: 0.34, lift: 0.08, h: 0.61 },
-    { v: 0.95, step: 0.70, both: 0.22, lift: 0.08, h: 0.66 },
+    { v: 0.95, step: 0.70, both: 0.22, lift: 0.08, h: 0.71 },
   ],
   trust: 0.08,                                 // a foot that has just landed may carry him fully after this time (s)
   press: [0.0, 0.14], inside: 0.015,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle

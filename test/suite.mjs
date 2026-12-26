@@ -1,4 +1,4 @@
-import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js';
+import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { sneak } from './sneak.mjs';
 const which = process.argv[2] ?? 'all'; const P = Math.PI;
 const scenario = (...a) => { const r = play(...a); if (r.fell !== null) process.exitCode = 1; return r; }, check = (ok, name, note) => { console.log((ok ? 'ok  ' : 'FAIL') + ` ${name.padEnd(26)} ${note}`); if (!ok) process.exitCode = 1; };
 const push = (s, x, z) => s.brain.push({ x, y: 0, z });
@@ -30,6 +30,11 @@ if (/all|freeze/.test(which)) {
 }
 if (/all|crouch/.test(which)) {
   scenario('crouch idle', 5, (t, i) => { go(i, 0, 0); i.crouch = t > 1 && t < 4; }); for (const v of [0.5, 0.9]) scenario('crouch walk ' + v, 9, (t, i) => { go(i, v, 0); i.crouch = t > 2 && t < 7; });
+}
+
+if (/all|sneak/.test(which)) {
+  // long slow steps and soft feet, not the hasty little ones that are only there to catch him (test/sneak.mjs has the long version)
+  for (const [kind, most, least] of [['sneak', 80, 0.4], ['quiet', 90, 0.6]]) { const o = sneak(kind, 'straight', 5), soft = o.down.reduce((a, x) => a + x, 0) / o.down.length; check(!o.fell && o.rate < most && o.length > least && soft < 0.15, kind + ': rhythm', `${o.v.toFixed(2)} m/s, ${o.rate.toFixed(0)} steps a minute of ${(o.length * 100).toFixed(0)} cm, soles land at ${soft.toFixed(2)} m/s`); const s = sneak(kind, 'let go', 6); check(!s.fell && s.rest < 3, kind + ': let go', `at rest after ${s.rest.toFixed(2)} s`); }
 }
 
 // Shoving: no push without a touch, he and I get the same push in opposite directions, and from near by it still throws him over
