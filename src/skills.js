@@ -19,12 +19,12 @@ const fallTime = (y, vy, land) => (vy + sqrt(max(0, vy * vy + 2 * g * (y - land)
 export class Jump {
   constructor(body) { this.b = body; this.phase = ''; this.t = 0; this.up = 2.7; this.fwd = 0; this.lead = 1; this.vault = null; }
 
-  start(up = 2.7) {
+  start(up = 2.7, far = 1.6) {     // up, far: take-off speed, and the most of it that goes forward (m/s)
     const { b } = this, ahead = b.gait.ahead();
     b.setMode('jump'); b.gait.plantBoth(); b.gait.running = false; b.gait.pick();
     this.phase = 'load'; this.t = 0; this.up = up; this.vault = null; this.drop = 0;
     this.lead = abs(ahead) > 0.04 ? (ahead > 0 ? 1 : -1) : -this.lead;      // the foot in front leads. Level feet: take turns
-    this.fwd = clamp(b.input.move.dot(b.fwd), -0.6, 1.6);
+    this.fwd = clamp(b.input.move.dot(b.fwd), -0.6, far);
     b.gait.down = false; this.split = max(0, abs(b.gait.ahead()) - JUMP.split);      // a long flat-footed stance: the push tips him back more
   }
 

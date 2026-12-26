@@ -31,16 +31,21 @@ export class Stalk {
     this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
   }
 
-  get wanted() { return this.b.quiet ? QUIET : SNEAK; }
+  get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
   get style() { return this.on || this.rests ? this.now : this.wanted; }      // (one step is all of one kind, whatever the stick says meanwhile)
 
   // ── when? ───────────────────────────────────────────────────────────────────
-  // Down on purpose, on a level floor, going ahead, and nothing the matter
-  get fits() {
-    const { b, g } = this, C = this.wanted;
-    return C.on && b.low && !g.running && !g.leap && !g.climb.active && !b.aim && !b.input.strafe && !(b.rough > 0) && (this.on || !(b.alert > 0)) && b.crouch > C.from && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < C.turnTill;
-  }
-  quit() { this.on = false; this.calm = 0; }
+  // On a level floor, going ahead, and nothing the matter
+  get may() { const { b, g } = this; return this.wanted.on && !g.running && !g.leap && !g.climb.active && !(b.rough > 0) && (this.on || !(b.alert > 0)) && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < this.wanted.turnTill; }
+  // …and down on purpose, with nothing else to do. (On his way already, this is no reason to break off in mid-step: see `done`)
+  get fits() { const { b } = this; return this.may && b.low && !b.aim && !b.input.strafe && b.crouch > this.wanted.from; }
+  // Told to come up, to aim, or to jump? One foot in the air and hardly any speed is no place to change over: the quick steps set that foot down close ahead of him, his weight never got over it, and he
+  // fell back (jump) or, already speeding up, forward (coming up). So he finishes the step first, with his weight over the foot that has landed
+  get done() { const { b } = this; return !b.low || !!b.aim || b.input.strafe; }
+  quit() { this.on = this.hop = false; this.calm = 0; }
+
+  // A jump out of the sneak: the free foot comes down (a little quicker than usual), and as soon as his weight is between both feet he jumps off both of them. → true while he has to wait for that
+  jumps() { if (!this.on || this.b.skills.vault.wants()) return false; this.hop = true; return !!this.wanted.on; }
 
   // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
   sets() {
@@ -111,19 +116,21 @@ export class Stalk {
   clock() {
     const { b, g } = this;
     if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
-    if (!this.fits && !(b.low && b.wish < 0.05 && !g.leap)) return this.#leave('fits');
-    const { S, N, K } = this, C = this.style, { icp } = b.balance;
+    if (!this.may) return this.#leave('fits');
+    const { S, N, K } = this, C = this.style, { icp } = b.balance, halts = b.wish < 0.05 || this.hop;
+    if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
     this.#turn(); this.v += clamp(min(b.speed, lerp(9, C.turnPace, smooth(abs(wrap(this.to - b.heading)) / 0.15))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
-    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
+    if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
-      this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < C.rest[2]);
-      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
+      this.halt = halts && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < (this.hop ? C.hop[6] : C.rest[2]));
+      if (this.halt) { if (this.hop && b.balance.margin > C.hop[0] && b.balance.vel.length() < C.hop[1]) { this.#rest(); this.rests = false; b.input.jump = false; b.skills.jump.start(C.hop[3], C.hop[4]); return true; } if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
+      if (this.done && !halts && this.t >= K.both && f > C.ready[0]) return this.#leave('up');
       if (f > C.ready[1] && this.t > K.both * 0.4 && l > -C.ready[3] - 0.02 && S.touch) this.#lift(N);
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
@@ -132,7 +139,7 @@ export class Stalk {
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
-      this.pace += (1 + clamp((max(l, f - 0.02) - C.rush[0]) * C.rush[1], 0, C.rush[2]) - this.pace) * 0.05; rate = this.pace;
+      this.pace += (1 + clamp((max(l, f - 0.02) - C.rush[0]) * C.rush[1], 0, C.rush[2]) + (this.hop ? C.hop[2] : 0) - this.pace) * 0.05; rate = this.pace;
       N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;
       if (N.touch && N.force > 8 && N.s > 0.7) { b.onStep?.(N); const e = b.events.at(-1); if (e) e.soft = true; this.#land(N); return true; }
     }
@@ -211,7 +218,7 @@ export class Stalk {
     const u = this.halt ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
     muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Fh = C.push; muscles.weights.Myaw = C.yaw;
     // what the rest of the body is told
-    now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = C.lean; now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
+    now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = this.hop ? C.hop[5] : C.lean; now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;
