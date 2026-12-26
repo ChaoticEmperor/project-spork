@@ -8,13 +8,14 @@ const go = (i, v, h) => { i.heading = h; i.move.set(Math.sin(h) * v, 0, Math.cos
 // name: [speed, quiet, most steps a minute, shortest step (m)]
 const KINDS = { creep: [0.3, false, 80, 0.2], sneak: [0.57, false, 80, 0.4], fast: [0.95, false, 95, 0.55], quiet: [0.98, true, 90, 0.6] };
 // what the stick does after 3 s
-const WAYS = { straight: (t, i, v) => go(i, v, 0), 'turn 60': (t, i, v, s) => go(i, v, t > 0 ? s * 1.05 : 0), bend: (t, i, v, s) => go(i, v, Math.max(0, t) * 0.3 * s), 'let go': (t, i, v) => go(i, t < 0 ? v : 0, 0), shoved: (t, i, v) => go(i, v, 0) };
+const WAYS = { straight: (t, i, v) => go(i, v, 0), 'turn 60': (t, i, v, s) => go(i, v, t > 0 ? s * 1.05 : 0), bend: (t, i, v, s) => go(i, v, Math.max(0, t) * 0.3 * s), 'let go': (t, i, v) => go(i, t < 0 ? v : 0, 0), shoved: (t, i, v) => go(i, v, 0),
+  'turn 90': (t, i, v, s) => go(i, v, t > 0 ? s * 1.57 : 0), 'come up': (t, i, v) => { go(i, t < 0 ? v : 1.35, 0); i.crouch = t < 0; if (t > 0) i.quiet = false; }, jump: (t, i, v, s, o) => { go(i, v, 0); if (t > 0 && !o.asked) { o.asked = true; i.jump = true; } }, 'other way': (t, i, v) => { go(i, t < 0 ? v : v < 0.97 ? 0.98 : 0.57, 0); if (t > 0) i.quiet = v < 0.97; } };       // (other way: sneak to quiet, and back)
 
 export function sneak(kind, way, k) {
   const [v0, quiet] = KINDS[kind], v = +(process.env.SPEED ?? v0), R = random(k), s = makeSim(), b = s.brain, start = 1 + R(), side = R() < 0.5 ? 1 : -1, wait = 3 + R() * 2, a = R() * 6.28, o = { fell: false, steps: [], down: [], chest: [], tip: [], hips: [], long: 0, all: 0, rest: 0 }, u = new Vector3(), was = [0, 0]; let from = null, hit = false;
   run(s, start, { onTick: () => { b.input.crouch = true; b.events.length = 0; } });
   run(s, wait + 7, { onTick: () => {
-    const t = b.time - start - wait; b.input.crouch = true; b.input.quiet = quiet; WAYS[way](t, b.input, v, side); if (way === 'shoved' && !hit && t > 0) { hit = true; b.push(new Vector3(Math.sin(a) * 25, 0, Math.cos(a) * 25)); }
+    const t = b.time - start - wait; b.input.crouch = true; b.input.quiet = quiet; WAYS[way](t, b.input, v, side, o); if (way === 'shoved' && !hit && t > 0) { hit = true; b.push(new Vector3(Math.sin(a) * 25, 0, Math.cos(a) * 25)); }
     if (fallen(s)) o.fell = true; o.all++; if (b.gait.ways.stalk?.on) o.long++;
     if (t > 0 && b.balance.vel.length() > 0.12) o.rest = t;
     for (const e of b.events) if (e.type === 'step' && t > -1) { o.steps.push([t, e.p.clone()]); o.down.push(-was[e.side > 0 ? 0 : 1]); } b.events.length = 0; b.gait.legs.forEach((L, i) => (was[i] = L.foot.v.y));
