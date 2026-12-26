@@ -140,7 +140,7 @@ export default {
 
   ground: {
     cell: 0.25,
-    paints: [{ name: 'wet street', colour: '#415266', vary: 0.12, real: { stuff: 'wetstreet', colour: '#4c4c4d', wet: 0.64 } }, { name: 'joint', colour: '#334255', real: { stuff: 'wetstreet', colour: '#464647', wet: 0.68 } }, { name: 'puddle', colour: '#2a6078', vary: 0.03, grip: 0.6, real: { stuff: 'wetstreet', colour: '#3a3b3d', wet: 1 } }, { name: 'drain', colour: '#1c232f', real: { stuff: 'concrete', colour: '#45474a', wet: 0.7 } }, { name: 'yard', colour: '#26303c', real: { stuff: 'concrete', colour: '#5c5e60', wet: 0.45 } }, { name: 'painted line', colour: C.mustard, real: { stuff: 'wetstreet', colour: '#a8843a', wet: 0.45 } }],
+    paints: [{ name: 'wet street', colour: '#415266', vary: 0.12, real: { stuff: 'wetstreet', colour: '#48484a', wet: 0.6 } }, { name: 'joint', colour: '#334255', real: { stuff: 'wetstreet', colour: '#434345', wet: 0.64 } }, { name: 'puddle', colour: '#2a6078', vary: 0.03, grip: 0.6, real: { stuff: 'wetstreet', colour: '#3a3b3d', wet: 1 } }, { name: 'drain', colour: '#1c232f', real: { stuff: 'concrete', colour: '#45474a', wet: 0.7 } }, { name: 'yard', colour: '#26303c', real: { stuff: 'concrete', colour: '#5c5e60', wet: 0.45 } }, { name: 'painted line', colour: C.mustard, real: { stuff: 'wetstreet', colour: '#a8843a', wet: 0.45 } }],
     height: () => 0,
     paint(x, z, h, s, p) {
       if (abs(x) > FRONT) return 'yard'; const n = p.plan.wet(x / 2.4, z / 3.4), more = lerp(0.62, 0.3, p.rich); if (abs(x) > KERB - 0.3) return 'drain'; if (n > more) return 'puddle';
