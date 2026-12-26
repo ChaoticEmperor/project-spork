@@ -46,7 +46,7 @@ export class Muscles {
     this.limbOf = rig.parts.map((p) => /^(thigh|shin|foot)/.test(p.name) ? this.limbs[p.name.endsWith('L') ? 0 : 1] : null);
     this.dual = new Float64Array(6); this.trial = new Float64Array(6);
     this.grad = new Float64Array(6); this.stepv = new Float64Array(6); this.hess = new Float64Array(36);
-    this.com = new Vector3();
+    this.com = new Vector3(); this.head = rig.byName.head;
     for (const k of ['_n', '_r0', '_r1', '_r2', '_a1', '_c1', '_c2', '_ch', '_ea']) this[k] = new Vector3();
     this.outside = { F: new Vector3(), M: new Vector3() }; // wrench about the centre of mass from the hip support
     this.effort = { F: new Vector3(), M: new Vector3() };  // what our own hands are pushing against right now
@@ -267,7 +267,7 @@ export class Muscles {
       const A = this.acc[p.i], l = this.limbOf[p.i];
       A.f.addScaledVector(a0, p.mass);
       A.f.addScaledVector(this._d.copy(w0).cross(l ? l.h : t2.copy(p.p).sub(cu)), p.mass);
-      if (!l) { this.#inertia(p, w0, t2); A.n.add(t2); }
+      if (!l && p !== this.head) { this.#inertia(p, w0, t2); A.n.add(t2); }      // (not the head: the neck keeps it level while the trunk rocks under it, or it nods with every push)
     }
   }
 
