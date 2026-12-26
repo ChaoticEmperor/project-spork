@@ -167,7 +167,7 @@ More rules that paid off here:
 ## Tests and tuner
 
 ```bash
-npm test                                # 33 checks, headless
+npm test                                # 35 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
 node test/stick.mjs                     # a player who works the stick: circles, zigzags, jumps in a turn
 node test/sprint.mjs                    # 8 seconds flat out, 24 times
