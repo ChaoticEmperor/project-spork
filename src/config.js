@@ -549,7 +549,7 @@ export const QUIET = { ...SNEAK,
     { v: 0.7, step: 0.82, both: 0.24, lift: 0.09, h: 0.81 },
     { v: 1.0, step: 0.75, both: 0.20, lift: 0.10, h: 0.80 },
   ],
-  lean: 0.42, arm: 0.3, elbow: 0.9, start: 0.5, speedUp: 1,
+  lean: 0.58, arm: 0.3, elbow: 0.9, start: 0.5, speedUp: 1,
 };
 
 // Falling and getting up
