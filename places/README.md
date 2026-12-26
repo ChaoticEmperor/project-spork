@@ -62,7 +62,7 @@ Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours
 - `stuff: 'lava'` with `glow: 3` (or `hot: true` on the paint): dark crust, glowing cracks.
 - The paints every place offers to the owner's hand (snow, ice, lava, stones, meadow, the plain colours) have their materials in one list, `EARTH_REAL` in `real.js`. Do not repeat them in a place.
 - `blades` 0..1 share of short grass that grows on it. `wet` 0..1: over 0.35 puddles form in the low spots of the picture, 1 is a puddle. `steep: 'bank'` = name of the paint that shows where it is too steep. `high` -0.3..0.3: which one lies on top at a border.
-- Borders between paints are made by the shader: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
+- Borders between paints are made by the shader from nine corners of the ground, so they no longer go in steps of 25 cm: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
 - `layers: true`: rock laid down in thin bands by height (canyon walls, a cliff). Walls of earth and rock get their picture from the side by themselves.
 - A paint without `real` gets a material by its name (`GUESS` in `real.js`).
 
@@ -93,11 +93,11 @@ Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boa
 - Shapes: `lumpy` (turned, but not round), `drip`, `quartz`, `rockbar`, `stones` (old wall), `flame`, `roundtree`, `rope`, `puff`, `chip` (a stone of 25 triangles), `lamp`, `print`, `planet`, `volcano`.
 - `real: { soft: 0.3, clear: 0.4 }` on a kind: smoke, cloud, flame, spray. The outline fades and is torn by noise (`soft` = how fine it is torn, per metre; `flow` = metres per second it runs down). `clear` = how much one sees through. Such things lie over each other and every layer costs, so use few and never fill the screen with them.
 - `water: { …, real: { lava: 1.7, flow: [x, z], throws: 0.35 } }`: the sheet is lava, and it lights the land.
-- Cliffs get their picture from the side by themselves. A thin `mat` (under 3 cm) of soil, sand, gravel, leaves, moss, snow, straw or grass has a torn edge by itself.
+- Cliffs get their picture from the side by themselves. Leaves are read one step finer than usual, so twigs stay twigs from afar and do not melt into lobes. Trees outside the 30 m (`far`) let their branches hang, or one sees only trunks. A thin `mat` (under 3 cm) of soil, sand, gravel, leaves, moss, snow, straw or grass has a torn edge by itself.
 - Unlit sky colours are lifted to the brightness of a day sky before `light` counts. For a black sky with a little light in the shade make only the fourth colour (the zenith) grey, as on the moon.
 
 ### What it costs
-`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 116 MB, at High about 185 MB (worked out, not measured) and more with the size of the screen. **None of this has been measured on a phone.**
+`check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 120 MB, at High about 190 MB (worked out, not measured) and more with the size of the screen. After ten places in a row, and after the same ten again, nothing stays behind: 5 shapes, 15 pictures, 12 MB of script memory. With everything rich, him walking and the big shadow redrawn in the same picture, the heaviest places (site, canyon, forest) reach 200,000 to 211,000 triangles; standing, forest reaches 270,000. **None of this has been measured on a phone.**
 
 Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away. `test/stuff.cjs` and `test/leaf.cjs` draw all materials and all leaves on a sheet.
 

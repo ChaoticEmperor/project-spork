@@ -66,11 +66,11 @@ export function leaves() {
 // ── plants ───────────────────────────────────────────────────────────────────
 /** a spruce, h metres high, r wide at the foot. leaf: 'needles' or 'snowy' */
 export function spruce(b, d, { h = 5, r = 1.3, trunk = 0.17, bark = '#6b5443', leaf = 'needles', colour = 'tint', far = false } = {}) {
-  const bend = 0.12 * (d(90) - 0.5); b.limb([[0, -0.1, 0], [0, 0.25, 0], [bend, h * 0.5, 0], [0, h * 0.98, 0]], trunk * 1.25, 0.015, bark, { stuff: 'bark', sides: far ? 4 : 7, foot: 1.35 });
+  const bend = 0.12 * (d(90) - 0.5); b.limb([[0, -0.1, 0], [0, 0.25, 0], [bend, h * 0.5, 0], [0, h * 0.98, 0]], trunk * (far ? 0.7 : 1.25), 0.015, far && leaf === 'snowy' ? '#5f5c58' : bark, { stuff: 'bark', sides: far ? 4 : 7, foot: 1.35 });
   const rows = far ? 8 : 14, turn = d(91) * 6; let k = 0;
   if (!far) for (let i = 0; i < 4; i++) { const a = TAU * d(i + 70), y = 0.5 + 0.16 * i * h / 5; b.limb([[0, y, 0], [0.4 * sin(a), y + 0.03, 0.4 * cos(a)]], 0.02, 0.006, bark, { stuff: 'bark', sides: 3 }); }                     // dry stubs below the crown
   for (let i = 0; i < rows; i++) {
-    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.82 + 0.36 * d(100 + i)), n = Math.round((far ? 4.4 : 6.4) - (far ? 1.6 : 3) * t), lean = lerp(1.78, 0.75, t ** 1.6);
+    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.82 + 0.36 * d(100 + i)), n = Math.round((far ? 4.4 : 6.4) - (far ? 1.6 : 3) * t), lean = lerp(far ? 2.35 : 1.78, far ? 1 : 0.75, t ** 1.6);      // (far trees have few branches: they hang more, so that one sees them from the side and not only the trunk)
     for (let j = 0; j < n; j++) {
       const e = d.range(200 + ++k, -0.3, 0.3), a = turn + i * 2.4 + j / n * TAU + e, L = l * (0.74 + 0.5 * d(300 + k)), up = y + 0.12 * (d(500 + k) - 0.5), g = d(600 + k), o = { round: [0, y - 0.35 * l, 0], sway: 0.35 * (0.4 + t), shade: 0.8 + 0.2 * t, foot0: 0.3 + 0.35 * t, hue: leaf === 'snowy' ? [0.84 + 0.16 * g, 0.85 + 0.15 * g, 0.87 + 0.13 * g] : [0.7 + 0.3 * g, 0.78 + 0.2 * g, 0.62 + 0.38 * d(700 + k)] };      // (snow keeps its white)
       // the branch itself, then two smaller twigs that grow out of its outer half, one of them hanging: many small outlines instead of one large one
