@@ -39,7 +39,7 @@ const ACTS = {
   walk:   { group: 'basic', name: 'Walk', look: 4, gait: 'walk', ask: 0.87, warm: 4, note: 'Same speed. Clip: Walk_Relaxed.' },
   run:    { group: 'basic', name: 'Run', look: 3, gait: 'run', ask: 3.3, warm: 6, note: 'Same speed. The clip (Run_Female) has feet that slide by themselves.' },
   sprint: { group: 'basic', name: 'Sprint', look: 3, gait: 'sprint', ask: 4.72, warm: 7, note: 'Same speed. The clip is called Jog. Its Sprint sister goes 7.1 m/s, too fast for ours.' },
-  start:  { group: 'basic', name: 'Start', look: 2.6, begins: true, gait: 'run', ask: 3.3, every: 4.6, note: 'There is no start clip, so the baked one fades into the run in 0.3 s, as many games do. Ours needs about 1.8 s.' },
+  start:  { group: 'basic', name: 'Start', look: 2.6, begins: true, gait: 'run', ask: 3.3, every: 4.6, note: 'There is no start clip, so the baked one fades into the run in 0.3 s, as many games do. Ours needs about 1.2 s.' },
   stop:   { group: 'basic', name: 'Stop', look: 2.6, ends: true, gait: 'run', ask: 3.3, warm: 4, every: 4.2, note: 'There is no stop clip, so the baked one fades in 0.3 s and its feet slide. Ours really has to brake.' },
   turn:   { group: 'basic', name: 'Turn', look: 2.6, turn: Math.PI / 2, every: 4.2, note: 'A quarter turn to the left on the spot.' },
   jump:   { group: 'basic', name: 'Jump', look: 2.4, every: 4.4, note: 'The jump clips hold only the pose. The page lifts the baked one as high as ours jumps (30 cm).' },

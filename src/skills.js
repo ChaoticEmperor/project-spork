@@ -327,7 +327,7 @@ export class Shove {
     if (!other || other.mode === 'fall' || (b.mode !== 'stand' && b.mode !== 'walk')) return false;
     const d = v1.copy(other.chest.p).sub(b.chest.p), high = abs(d.y), r = d.setY(0).length();
     const away = v2.copy(other.balance.vel).sub(b.balance.vel).dot(d) / max(r, 0.01);                // is he on his way out of reach (m/s)?
-    return r + max(0, away) * SHOVE.soon < this.reach && high < 0.3 && d.dot(b.fwd) > r * 0.8;
+    return r + max(0, away) * SHOVE.soon < this.reach && high < 0.3 && d.dot(b.fwd) > r * 0.8 && d.dot(v2.set(0, 0, 1).applyQuaternion(b.chest.q).applyAxisAngle(UP, b.chest.w.y * SHOVE.throw)) > r * SHOVE.facing;       // (his chest too, by the time the arms fly out: just after a bump it can be swinging away, 60° and more, and then no hand gets there)
   }
 
   start(other) { if (!this.other) { this.other = other; this.t = 0; this.hit = false; this.pushed = 0; for (const h of this.hands) h.pressed = 0; } }

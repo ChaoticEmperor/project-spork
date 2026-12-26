@@ -175,6 +175,7 @@ export class Character {
     wish = min(wish, this.gait.climb.pace);                                                          // on stairs the treads set the pace
     const goal = v1.copy(input.move).setLength(wish || 1e-9);
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
+    if (run === null && !this.aim && !input.strafe && !this.gait.leap) this.gait.launch.letGo(wish);
     this.wanted = wish;                                                 // the speed the player asks for right now (m/s)
 
     // Aim pressed in the middle of a run? His arm goes up at once, but his feet first run out the way they are going. Turned sideways at 3 m/s he had to throw one leg
@@ -228,7 +229,9 @@ export class Character {
       wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
       this.braking = this.gait.running && this.wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
-      const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : this.wish < 0.05 && !this.gait.running && !this.gait.soft ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2;
+      // (let go at a walk, the plan may not run on ahead of him either: he never had that speed, and the next foot came down behind him to keep it up)
+      const least = this.wish < 0.05 && !this.gait.running && !this.gait.soft ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2, ahead = this.wish < 0.05 && !(this.rough > 0) ? (this.speed - max(0, this.balance.vel.dot(this.fwd))) / dt : 0;
+      const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : this.gait.running ? least : max(least, ahead);
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       const way = v2.set(sin(this.heading + e), 0, cos(this.heading + e)), V = this.balance.vel, along = V.dot(way);
       // On his way already, and now back where he came from? Then he does it like a runner: the wish goes straight from the old way to the new one, while the body turns round. Tied to where he
