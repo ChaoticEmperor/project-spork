@@ -48,9 +48,9 @@ export class Posture {
     let lean = over.lean ?? now.lean * lerp(ahead, 1, b.crouch) + (push < 0 && !b.gait.running && b.wanted < 0.1 ? lerp(G.leanBack, 0.03, b.crouch) : 0.03) * push + (moving ? 0 : lerp(0.008, STAND.breath, b.rest.k) * sin(this.breath));
     let bank = over.roll ?? (b.gait.running && moving ? clamp(-b.gait.side / 9.81, -0.4, 0.4) * RUN.bank : b.gait.running ? 0 : clamp(b.speed * b.headingRate / 9.81, -0.35, 0.35) * G.bank);     // into the bend, as hard as the feet really push him round (+ = to the right)
     const was = this.lean, wasTwist = this.twist;
-    // Down into a crouch and up again the back bends by itself. That is a movement with a speed and a push of its own: a goal that merely creeps along,
-    // told to the muscles as if it stood still, took a whole second. Letting himself drop he starts to bend at once
-    let bow = 0; const bows = over.lean === undefined && b.crouch > 0;
+    // Down into a crouch the back bends as a movement with a speed and a push of its own: a goal that merely creeps along, told to the muscles
+    // as if it stood still, took a whole second. Letting himself drop he starts to bend at once. (Not on the way up or when he sneaks: there he only got restless)
+    let bow = 0; const bows = over.lean === undefined && b.crouch > 0 && b.low && b.mode === 'stand';
     if (bows) {
       if (b.gait.apart > 0 && !b.gait.soon) lean += (CROUCH.lean - now.lean) * (b.gait.dropped > 0 ? 1 : 0);
       bow = CROUCH.bend * CROUCH.bend * (lean - this.lean) - 2 * CROUCH.bend * this.leanRate; this.leanRate += bow * dt; this.lean += this.leanRate * dt;
