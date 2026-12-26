@@ -137,3 +137,12 @@ export const wild = {
   grass: ({ tints = ['#5f6b32', '#6d7038', '#52602c'], h = 0.33, w = 0.36 } = {}) => ({ ...BASIC.grass, real: { tints, make: (b, d) => tuft(b, d, { h, w }) } }),
   bush: ({ tints = ['#50602f', '#5d6a34', '#45562d'], leaf = 'twig', far = true, cards = 30 } = {}) => ({ ...BASIC.bush, real: { far, tints, make: (b, d, v, far) => { b.limb([[0, -0.05, 0], [0.04, 0.2, 0.02], [0.1, 0.42, 0.05]], 0.03, 0.01, '#6a5a48', { stuff: 'bark', sides: 4 }); bush(b, d, { balls: [[0, 0.33, 0, 0.46], [0.38, 0.22, 0.12, d.range(0, 0.25, 0.36)]], leaf, cards, size: 0.36, far }); } } }),
 };
+
+// ── winter ──
+/** Frozen water that ran down: a column from y1 down to y0, thick above, with folds. up: true = it grows from the floor instead */
+export function icicle(b, d, k, { x = 0, z = 0, y0 = 0, y1 = 3, r = 0.4, colour = '#9fb9c4', up = false, sides = 12, tip = 0.04 } = {}) {
+  const n = noise(k, 'ice'), rows = Array.from({ length: 9 }, (_, i) => { const t = i / 8, w = up ? 1 - t : t; return [max(tip * r, r * (w ** 0.75) * (0.86 + 0.25 * n(t * 5, k)) + (up ? 0 : 0.05 * r)), lerp(y0, y1, t)]; });
+  standing(b, rows, colour, (a, y) => 1 + 0.17 * n(2.4 * sin(a) + k, 2.4 * cos(a) + y * 0.35) + 0.08 * abs(sin(a * 4 + n(y, k) * 1.5)), { sides, mid: [x, z], stuff: 'ice', angle: 1.0 });
+}
+/** a soft heap: snow, sand, earth. w, h, l: whole size, its foot runs out flat */
+export function heap(b, w, h, l, colour, { at = [0, 0, 0], stuff = 'snow', seed = 1, sides = 22, rough = 0.12 } = {}) { const n = noise(seed, 'heap'), R = [[1.06, -0.06], [0.97, 0.05], [0.84, 0.24], [0.66, 0.53], [0.45, 0.78], [0.22, 0.94], [0.04, 1]]; skin(b, R.map(([r, y]) => Array.from({ length: sides }, (_, j) => { const a = j / sides * TAU, q = r * (1 + rough * n(1.6 * sin(a) + 3, 1.6 * cos(a) + y)); return [at[0] + w / 2 * q * sin(a), at[1] + h * y * (1 + rough * n(r * 3 * sin(a), r * 3 * cos(a))), at[2] + l / 2 * q * cos(a)]; })), colour, { stuff, angle: 1.3 }); }
