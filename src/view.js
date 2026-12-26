@@ -304,6 +304,15 @@ export class View {
   }
   shot(from, to) { const m = this.tracer[this.ti++ % 6]; m.visible = true; m.material.opacity = 0.9; m.position.copy(from).add(to).multiplyScalar(0.5); m.scale.z = from.distanceTo(to); m.lookAt(to); }
 
+  // the balls that are being thrown (actions.js), and those that still lie about
+  #throws() {
+    for (const p of this.people) {
+      const all = p.ch.actions.balls, meshes = p.balls ??= [];
+      while (meshes.length < all.length) { const m = new THREE.Mesh(this.ballShape ??= new THREE.SphereGeometry(1, 18, 14), this.ballSkin ??= new THREE.MeshStandardMaterial({ color: '#f3b229', roughness: 0.6 })); m.castShadow = true; this.scene.add(m); meshes.push(m); }
+      meshes.forEach((m, i) => { const B = all[i]; m.visible = !!B; if (!B) return; const t = B.body.translation(); m.scale.setScalar(B.size); m.position.set(t.x, t.y, t.z); });
+    }
+  }
+
   // ── once per frame ──────────────────────────────────────────────────────────
   frame(dt, alpha, ch) {
     for (const person of this.people) {
@@ -317,6 +326,7 @@ export class View {
       if (this.smooth) this.#pose(person, dt);
     }
     if (this.x.visible) for (const p of this.people) this.#flex(p);
+    this.#throws();
     for (const [b, m] of this.movers) if (!b.isSleeping()) { const t = b.translation(), r = b.rotation(); m.position.set(t.x, t.y, t.z); m.quaternion.set(r.x, r.y, r.z, r.w); }
     this.updateXray(ch);
 

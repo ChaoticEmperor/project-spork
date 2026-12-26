@@ -18,16 +18,24 @@ export class SteadyHand {
   }
 }
 
+// A button that works while another finger holds the stick. A phone only makes a "click" out of a single finger, so go by the finger coming down.
+// (a click without a finger, detail 0, comes from the keyboard)
+export function press(b, down, up) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); down(e); });
+  for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => up?.());
+  b.addEventListener('click', (e) => { if (e.detail === 0) { down(e); up?.(); } });
+}
+
 export class Input {
   constructor(el, ui) {
     this.keys = new Set(); this.stick = { x: 0, y: 0, on: false, id: null }; this.look = { x: 0, y: 0 };
-    this.jump = false; this.crouch = false; this.aim = false; this.fire = false; this.shove = false;
+    this.jump = false; this.crouch = false; this.aim = false; this.fire = false; this.shove = false; this.act = null;     // act: number of the action in the list
     this.touch = matchMedia('(pointer: coarse)').matches; this.pushTime = 0; this.wheel = 0;
     this.#keyboard(); this.#pointer(el); this.#pads(ui);
   }
 
   #keyboard() {
-    const used = /^(Key[WASDCGXTRF]|Arrow|Shift|Space|Control)/;
+    const used = /^(Key[WASDCGXTRF]|Arrow|Shift|Space|Control|Digit)/;
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input,button,select,textarea') && e.code !== 'KeyW') { if (/^(Space|Enter|Tab|Arrow)/.test(e.code)) return; }
       if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return;
@@ -38,6 +46,7 @@ export class Input {
       if (e.code === 'KeyC') this.crouch = !this.crouch;
       if (e.code === 'KeyF') this.aim = !this.aim;
       if (e.code === 'KeyG') this.shove = true;
+      if (/^Digit[1-9]$/.test(e.code)) this.act = +e.code[5] - 1;
       this.onKey?.(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -73,7 +82,6 @@ export class Input {
     stick.addEventListener('pointermove', (e) => { if (S.on && e.pointerId === S.id) move(e); });
     const end = (e) => { if (e.pointerId !== S.id) return; S.on = false; S.x = S.y = 0; knob.style.transform = ''; };
     stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-    const press = (b, down, up) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); down(); }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => up?.()); b.addEventListener('click', (e) => { if (e.detail === 0) { down(); up?.(); } }); };
     press(ui.jump, () => { this.jump = true; }); press(ui.crouch, () => { this.crouch = !this.crouch; }); press(ui.aim, () => { this.aim = !this.aim; });
     press(ui.fire, () => { this.fire = true; }, () => { this.fire = false; }); press(ui.shove, () => { this.shove = true; });
   }

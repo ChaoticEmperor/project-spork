@@ -21,6 +21,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | Crouch | C | Crouch |
 | Aim, fire | hold right mouse, left click | Aim, Fire |
 | Shove | G | "Shove him" when he is in front of you, near enough for your hands and not on his way out of reach. Otherwise "Shove me" |
+| Wave, clap, cheer, jab, cross, pick up, kneel, throw, kick | 1 to 9 | Actions, then pick one. Wave, clap and cheer also work while he walks |
 | X-ray, slow motion | X, T | X-ray, Slow |
 | Back to start | R | Tune → Back to start |
 
@@ -38,6 +39,8 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `posture.js` | spine, head, arm swing, aiming |
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
+| `ways.js` | walking backwards and sideways while he faces ahead, and what a sneak needs besides: which foot goes first, toes that land first, steps that open and close |
+| `actions.js` | wave, punch, throw, kick …: turns a short list of goals (`ACTIONS` in `config.js`) into movement |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
 | `support.js` | the optional hand on the hips |
@@ -96,6 +99,29 @@ group.quaternion.copy(part.q).slerp(bodyRotation, alpha);
 
 Step 5 is why the springs can stay soft. Gravity and floor contact are already accounted for, so the springs only correct errors.
 
+## Actions: goals instead of poses
+
+An action is a short list of goals in `ACTIONS` (`config.js`): "this fist to that point by 0.6 s, still moving at 1.5 m/s", "turn hips and chest so far", "weight onto this foot", "this foot to that point, and stand on it". `actions.js` turns every goal into movement with one and the same solver:
+
+1. From where the hand or foot really is, it plans the smoothest way to the goal. That curve follows from place and speed at both ends, nobody draws it. It is worked out again 240 times a second.
+2. Two-bone geometry gives the angles for shoulder and elbow, or hip and knee. The muscles are told place, speed and push. With the place alone their own damping would fight every quick move.
+3. For the weight, the capture point is what gets steered from foot to foot. The feet then only have to push from behind, and the new foot never has to catch him.
+4. A `gate` stops the clock until something is really so: no foot leaves the floor before his weight is off it.
+5. Shoved, off balance, or you push the stick? The action gives way at once. If a foot is in the air, it comes down where he is falling to.
+
+What went wrong while these moves were built, so you need not find it again:
+
+- **Steer his fall, not his weight.** Plan the weight itself from foot to foot and the new foot has to brake it from beyond its own edge. He topples.
+- **Slow weight shifts need soft ankle and knee springs.** The stiff ones are not in the plan and push him sideways by 25 to 30 N.
+- **A heel that rises too fast hops.** The floor can push a foot but not pull it down.
+- **Give a leg a goal it can only reach stretched.** The first kick aimed at a point 0.64 m from the hip. The leg is 0.85 m long, so the plan itself asked for a bent knee.
+- **Plan a kick as a leg moves:** how far it has swung up and how long it is, seen from the hip (`leg: true`). In a straight line the foot runs right past the hip, and there the knee folds up and flicks open.
+- **The knee points ahead of the leg, not ahead of him.** As soon as a leg rises above level, "always forward" flips the knee over and the hips spin round.
+- **Never straighten the trunk while a leg comes down.** Both turn him the same way, the floor has to hold against it, and that pushes him onto his heel.
+- **A stretched arm is too heavy to throw with.** The chest stays behind and the hips spin the wrong way. Keep the elbow bent while the chest turns (`chest: true`) and shoot the arm out last.
+
+A new action is one more entry in `ACTIONS`. `node test/actions.mjs 12 myaction` plays it from a stand, after a stop, shoved, broken off by the stick and twice in a row. `none` instead of a name shows how often he falls in the same situations without any action.
+
 ## Bones and muscles
 
 The skeleton is 14 rigid bones with human weights and 13 joints. `muscles.js` works out the torque each joint needs, and `strands.js` makes it the way a body does: with 42 named strands (quads, hamstrings, glutes, calves, biceps and so on) that are fixed to two bones and can only pull. Each strand has a lever arm, a strength limit, a short delay before it tenses, and gets weaker the faster it shortens. If the strands cannot deliver a torque, the joint does not get it.
@@ -149,6 +175,7 @@ node test/golden.mjs                    # did the motion change at all since the
 node test/gate.mjs --quick              # worse than the last commit? A few minutes. It can say no, never yes
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
 node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
+node test/ways.mjs                      # backwards, sideways, sneaking: how steady is he?
 node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard
