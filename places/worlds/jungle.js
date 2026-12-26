@@ -1,6 +1,7 @@
 // Jungle temple: a stepped pyramid built stone by stone, paving that has sunk unevenly, a pool, a carved head, vines and green haze.
 import { C, TAU, clamp, lerp, step, hypot, sin, cos, PI, abs, max, min, round } from '../kit.js';
-import { creeper, liana, buttress, idol, standing } from '../looks-1.js';
+import { BASIC } from '../model.js';
+import { wild, thicket, retouch, fire, creeper, liana, buttress, idol, standing } from '../looks-1.js';
 import { broadleaf, palmTop, rosette, tuft } from '../leaves.js';
 
 const START = [0, -12.6, 0];
@@ -41,7 +42,7 @@ export default {
   light: { sky: ['#a9cfa4', '#9fc7a0', '#7fb497', '#5b9a86'], hemi: ['#d3ecc4', '#4c5a35', 1.9], sun: ['#ffeeb0', 2.5, 215, 46], fog: ['#a9cfa4', 13, 58] },
   // the new look (README): steam after the rain, sun through a hole in the roof of leaves
   real: {
-    air: { sun: [215, 50], haze: 3, clouds: 0.5, skylight: 2, fog: [7, 62, 11], ground: '#4c5432' }, grass: { tall: 0.15 },
+    air: { sun: [215, 50], haze: 3, clouds: 0.5, skylight: 2, fog: [8, 105, 10], ground: '#4c5432' }, grass: { tall: 0.15 },
     water: { deep: '#131d12', shallow: '#4b5733', murk: 3.2, dark: 2.4, waves: 0.5, sky: 0.45, flow: [0.01, 0] },
     stuff: { [C.mustard]: 'plaster', [C.coral]: 'plaster' },
     colours: { ...Object.fromEntries(STONE.map((c, i) => [c, GREY[i]])), [OLD[0]]: '#646b48', [OLD[1]]: '#59633f', '#a39c7e': '#78725e', '#aba486': '#807a66', '#d3c6a4': '#968e79', '#c6b995': '#8c8470', '#b0a88a': '#7d7763', '#a59f80': '#757160', '#b9ad8f': '#857e6a', '#c6ba99': '#8f8772', '#8f9a6a': '#666c4c', '#8d8768': '#6c6853', '#6d7350': '#4c5138', '#8b8a70': '#6b6a57', '#5d614a': '#3f4233', [C.mustard]: '#8a6a3c' },
@@ -51,17 +52,12 @@ export default {
 
   kinds: {
     // ── the temple
-    block: { unit: true, label: 'temple stone', fresh: [1.2, 0.4, 0.6], tints: STONE, r: 0.4, make: (b) => b.box(1, 1, 1, 'tint', { solid: true, top: [0.97, 0.93] }), real: { stuff: 'rock', top: 'moss', tints: GREY } },
+    block: { unit: true, label: 'temple stone', fresh: [1.2, 0.4, 0.6], tints: STONE, r: 0.4, make: (b) => b.box(1, 1, 1, 'tint', { solid: true, top: [0.97, 0.93] }), real: { stuff: 'rock', top: 'patchy', tints: GREY } },
     core: { unit: true, hand: false, r: 0.5, real: { stuff: 'rock', top: 'moss' }, make: (b) => b.box(1, 1, 1, 'tint', { solid: true }) },
-    tile: { unit: true, label: 'paving slab', fresh: [1, 0.25, 1], tints: STONE, r: 0, block: false, shadow: false, stage: 'paths', make: (b) => b.box(1, 1, 1, 'tint', { solid: true, top: [0.95, 0.95] }), real: { stuff: 'rock', top: 'moss', tints: GREY } },
-    shrine: { r: 2.3, hand: false, real: { stuff: { all: 'rock' }, top: 'moss' }, make(b) { // walls with a doorway, a mask over it and a comb on the roof
-      const s = '#b9ad8f', t = '#a59f80', m = '#8f9a6a';
-      for (const k of [-1, 1]) b.box(1.35, 2.15, 0.5, s, { at: [k * 1.27, 0, -1], solid: true }).box(0.45, 2.15, 2, t, { at: [k * 1.72, 0, 0.1], solid: true }).box(0.12, 2.1, 0.56, C.mustard, { at: [k * 0.56, 0, -1.02] }).box(0.5, 0.5, 0.18, m, { at: [k * 1.3, 0.85, -1.3] }).box(0.26, 0.26, 0.1, '#6d7350', { at: [k * 1.3, 0.97, -1.38] }).box(0.7, 0.3, 0.2, s, { at: [k * 1.3, 0, -1.3] });
-      b.box(3.9, 2.15, 0.4, t, { at: [0, 0, 1.2], solid: true }).box(4.4, 0.32, 3, '#c6ba99', { at: [0, 2.15, 0.05], solid: true }).box(3.8, 0.42, 2.5, s, { at: [0, 2.47, 0.1], top: [0.9, 0.86] }).box(1.24, 0.1, 0.58, C.mustard, { at: [0, 2.07, -1.02] });
-      b.box(1.1, 0.6, 0.2, t, { at: [0, 2.42, -1.25] }); for (const k of [-1, 1]) b.box(0.24, 0.2, 0.1, C.coral, { at: [k * 0.28, 2.7, -1.38], glow: 0.5 });
-      for (let i = 0; i < 5; i++) b.box(0.52, 1.25 - 0.22 * abs(i - 2), 0.4, i % 2 ? t : s, { at: [(i - 2) * 0.62, 2.89, 0.35], top: [0.8, 0.8] }); b.box(2.9, 0.16, 0.5, m, { at: [0, 3.3, 0.35] });
-      b.box(1.0, 0.75, 0.7, '#8d8768', { at: [0, 0, 0.5] }).ball(0.2, C.mustard, { at: [0, 0.98, 0.5], glow: 0.9 });                                                     // an altar with something bright on it
-    } },
+    tile: { unit: true, label: 'paving slab', fresh: [1, 0.25, 1], tints: STONE, r: 0, block: false, shadow: false, stage: 'paths', make: (b) => b.box(1, 1, 1, 'tint', { solid: true, top: [0.95, 0.95] }), real: { stuff: 'rock', top: 'patchy', tints: GREY } },
+    shrine: { r: 2.3, hand: false, make: shrine, real: { stuff: { all: 'rock' }, top: 'moss', make: (b) => { shrine(retouch(b, (w, a) => { const o = a.at(-1); return !o?.glow ? a : w === 'ball' ? null : [...a.slice(0, 3), '#3a3527', { ...o, glow: 0 }]; })); fire(retouch(b, (w, a) => [a[0].map(([r, y]) => [r * 0.3, y * 0.18]), a[1], { ...a[2], at: [(a[2].at?.[0] ?? 0) * 0.3, 0.75, 0.5 + (a[2].at?.[2] ?? 0) * 0.3] }])); } } },
+    rock: wild.rock({ top: 'moss', tints: ['#68655a', '#706a5c', '#5d5c55'] }), grass: wild.grass({ tints: ['#51612c', '#5d6931', '#45562a'], h: 0.4 }),
+    glow: { ...BASIC.glow, real: { make: fire } },
     column: { r: 0.55, variants: 4, label: 'broken column', tints: STONE, real: { stuff: { tint: 'rock', all: 'rock', [C.moss]: 'moss' }, top: 'moss', tints: GREY }, make(b, d, v) {
       const h = [2.7, 1.7, 0.95, 2.2][v]; b.box(0.95, 0.22, 0.95, '#a59f80', { solid: true }); let y = 0.22, n = 0; while (y < h) { const k = min(0.62, h - y + 0.05); b.post(0.33, 0.31, k, n % 2 ? '#aaa588' : 'tint', { at: [0.05 * (d(n) - 0.5), y, 0.05 * (d(n + 9) - 0.5)], turn: d(n + 20) * 3, sides: 8, solid: true }); y += k; n++; }
       if (!v) b.box(0.95, 0.26, 0.95, '#c6ba99', { at: [0, y, 0], solid: true, top: [1.12, 1.12] }).box(0.7, 0.05, 0.6, C.moss, { at: [0.1, y + 0.26, 0] }); else b.post(0.3, 0.12, 0.2, 'tint', { at: [0.08, y, 0], sides: 5 }).ball(0.25, C.moss, { at: [-0.08, y, 0.1], squash: [1, 0.4, 1] });
@@ -83,11 +79,11 @@ export default {
       for (let i = 0; i < 6; i++) { const a = i * 1.257 + d(i + 3), r = i ? d.range(i + 10, 1.5, 2.1) : 0, y = h + (i ? d.range(i + 20, -0.7, 0.2) : 0.6); b.ball(d.range(i + 30, 1.35, 1.8), 'tint', { at: [r * sin(a), y, r * cos(a)], squash: [1.15, 0.5, 1.15], rough: 0.16, sway: 0.15 }); if (i) for (let k = 0; k < 2; k++) b.sheet(0.07, d.range(i * 3 + k + 40, 1.6, 3.6), '#55803f', { at: [(r + 0.3 * k) * sin(a + 0.3 * k), y - 0.4, (r + 0.3 * k) * cos(a + 0.3 * k)], lean: [PI, 0], turn: a, tip: 0.3, sway: 2 }); }
     }, real: { far: true, tints: ['#4b5e2d', '#5b6a31', '#44592f', '#657034'], make(b, d, v, far) {
       const h = d.range(0, 6, 7.4); buttress(b, d, { n: far ? 3 : 6 }); broadleaf(b, d, { trunk: 0.34, fork: h - 1.1, bark: '#77695a', far, leaf: far ? 'ivy' : 'twig', cards: far ? 46 : 20, size: far ? 0.75 : 0.95, crown: [0, 1, 2, 3, 4, 5].map((i) => { const a = i * 1.257 + d(i + 3), r = i ? d.range(i + 10, 1.4, 2) : 0; return [r * sin(a), h + (i ? d.range(i + 20, -0.5, 0.3) : 0.8), r * cos(a), d.range(i + 30, 1.0, 1.35)]; }) });
-      if (!far) for (let i = 0; i < 6; i++) { const a = i * 1.1 + d(i + 40), r = i < 2 ? 0.5 : d.range(i + 50, 1.0, 2.2); liana(b, d, [r * sin(a), h - 0.2, r * cos(a)], d.range(i + 60, 1.8, 4.2), { k: 300 + i * 60, colour: '#4d5f2c', leafy: 9, r: 0.018 }); }
+      if (far) thicket(b, d, { n: 12, wide: 2.2 }); else for (let i = 0; i < 6; i++) { const a = i * 1.1 + d(i + 40), r = i < 2 ? 0.5 : d.range(i + 50, 1.0, 2.2); liana(b, d, [r * sin(a), h - 0.2, r * cos(a)], d.range(i + 60, 1.8, 4.2), { k: 300 + i * 60, colour: '#4d5f2c', leafy: 9, r: 0.018 }); }
     } } },
     distant: { r: 1, hand: false, shadow: false, tints: ['#3f7f4c', '#4f8a4a', '#2f7356'], make(b, d) { // the forest round the place: no shadows, few triangles
       b.post(0.42, 0.26, 7, '#8a7258', { sides: 5 }); for (let i = 0; i < 4; i++) { const a = i * 2.09, r = i ? 1.8 : 0; b.ball(1.9 - 0.2 * d(i), 'tint', { at: [r * sin(a), 7.5 - (i ? 0.7 : 0), r * cos(a)], squash: [1.2, 0.5, 1.2], rough: 0.16 }); if (i) b.sheet(0.1, 1.8 + 1.6 * d(i + 5), '#55803f', { at: [r * sin(a), 6.4, r * cos(a)], lean: [PI, 0], turn: a, tip: 0.3 }); }
-    }, real: { far: true, tints: ['#4b5e2d', '#566631', '#44592f'], make: (b, d) => broadleaf(b, d, { trunk: 0.36, fork: 5.8, bark: '#77695a', far: true, leaf: 'ivy', cards: 38, size: 0.95, crown: [0, 1, 2, 3].map((i) => { const a = i * 2.09, r = i ? 1.7 : 0; return [r * sin(a), 7.6 - (i ? 0.7 : 0), r * cos(a), 1.55 - 0.2 * d(i)]; }) }) } },
+    }, real: { far: true, tints: ['#4b5e2d', '#566631', '#44592f'], make: (b, d) => { thicket(b, d); broadleaf(b, d, { trunk: 0.36, fork: 5.8, bark: '#77695a', far: true, leaf: 'ivy', cards: 32, size: 1.0, crown: [0, 1, 2, 3].map((i) => { const a = i * 2.09, r = i ? 1.7 : 0; return [r * sin(a), 7.6 - (i ? 0.7 : 0), r * cos(a), 1.55 - 0.2 * d(i)]; }) }); } } },
     palm: { r: 0.5, variants: 2, tints: ['#4f8f4a', '#6f9f4f', '#3b8a58'], make(b, d) {
       const h = d.range(0, 2.6, 3.6), l = d.range(1, 0.08, 0.2); b.post(0.13, 0.08, h, '#8a7258', { lean: [l, 0], sides: 6, solid: true }); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2 * d(i + 5), y = h * cos(l), z = h * sin(l); b.sheet(0.34, 1.05, 'tint', { at: [0, y, z], turn: a, lean: [1.15, 0], tip: 1.1, sway: 0.4 }).sheet(0.36, 0.85, 'tint', { at: [0.95 * sin(a), y + 0.42, z + 0.95 * cos(a)], turn: a, lean: [2.0, 0], tip: 0.05, sway: 0.5 }); }
     }, real: { far: true, tints: ['#55682f', '#647235', '#4a5f2f'], make(b, d, v, far) { const h = d.range(0, 2.6, 3.6), l = d.range(1, 0.08, 0.2); b.limb([[0, -0.1, 0], [0, h * 0.35, h * 0.32 * sin(l)], [0, h * 0.7 * cos(l), h * 0.66 * sin(l)], [0, h * cos(l) + 0.05, h * sin(l)]], 0.13, 0.075, '#7b6b56', { stuff: 'palmtrunk', sides: far ? 5 : 9, foot: 1.4 }); palmTop(b, d, { at: [0, h * cos(l), h * sin(l)], n: far ? 9 : 15, long: 1.75, far }); } } },
@@ -96,7 +92,7 @@ export default {
     orchid: { r: 0, stage: 'small', label: 'flowers', tints: [C.coral, '#e88a6a', C.cream, C.mustard], make(b) { for (const [x, z, h] of [[0, 0, 0.42], [0.12, 0.05, 0.3], [-0.08, 0.12, 0.34]]) b.sheet(0.02, h, '#5f8650', { at: [x, 0, z], sway: 0.6 }).ball(0.075, 'tint', { at: [x, h, z], squash: [1, 0.6, 1], sway: 0.6 }); for (let i = 0; i < 3; i++) b.sheet(0.1, 0.28, '#5f8650', { turn: i * 2.1, lean: [0.7, 0], tip: 0 }); }, real: { tints: ['#a8492f', '#a8604a', '#b7a994', '#a8842f'], make(b, d) { rosette(b, d, { leaf: 'blades', n: 5, long: 0.3, wide: 0.3, lean: [0.3, 0.8], bend: 0.7, colour: '#50652f' }); for (const [x, z, h] of [[0, 0, 0.42], [0.12, 0.05, 0.3], [-0.08, 0.12, 0.34]]) { b.limb([[x * 0.3, 0, z * 0.3], [x * 0.8, h * 0.6, z * 0.8], [x, h, z]], 0.006, 0.004, '#55682f', { sides: 4 }); for (let i = 0; i < 5; i++) { const a = i * 1.257; b.card('herb', 0.075, 0.085, 'tint', { at: [x, h - 0.008, z], turn: a + x * 9, lean: [1.0, 0] }); } b.ball(0.013, '#b0923f', { at: [x, h + 0.008, z], stuff: 'skin' }); } } } },
     ivy: { r: 0, stage: 'small', variants: 3, block: false, label: 'creeper', tints: ['#5f8f45', '#7fa04c', '#4a8050'], make(b, d) { // lies on an edge and hangs down over it, towards -z
       b.ball(0.34, 'tint', { at: [0, 0.03, 0.2], squash: [1.5, 0.28, 1], rough: 0.2 }); for (let i = 0; i < 7; i++) b.sheet(0.15, d.range(i, 0.25, 0.62), 'tint', { at: [(i - 3) * 0.14, 0.05, -0.08 - 0.03 * d(i + 9)], lean: [PI + 0.12, 0], tip: 0.25, sway: 0.25 });
-    }, real: { tints: ['#51652d', '#627334', '#456030'], make: (b, d) => creeper(b, d) } },
+    }, real: { tints: ['#3f4f24', '#4c5a29', '#364b27'], make: (b, d) => creeper(b, d) } },
     vine: { r: 0, stage: 'small', label: 'hanging vine', variants: 2, block: false, tints: ['#55803f', '#6f9a48'], make(b, d) { // hangs down from where it is put
       for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.16, l = d.range(i, 0.8, 1.7); b.sheet(0.035, l, 'tint', { at: [x, 0, 0], lean: [PI, 0], sway: 0.9 }); for (let k = 1; k < 5; k++) b.sheet(0.13, 0.17, 'tint', { at: [x + (k % 2 ? 0.05 : -0.05), -l * k / 5, 0.02], lean: [PI - 0.5, 0], tip: 0.1, sway: 0.4 }); }
     }, real: { tints: ['#4f632d', '#5f7034'], make: (b, d) => { for (let i = 0; i < 4; i++) liana(b, d, [(i - 1.5) * 0.16, 0, 0], d.range(i, 0.8, 1.7), { k: i * 60, leafy: 8 }); } } },
@@ -154,3 +150,12 @@ export default {
     for (let i = 0; i < 16; i++) { const d = p.dice('ruin', i), s = d(0) < 0.5 ? -1 : 1, x = s * d.range(1, BASE.x + 0.5, BASE.x + 2.6), z = d.range(2, BASE.z0 - 1, BASE.z1), w = d.range(3, 0.5, 1.1); if (hypot(x - 9.6, z + 5.6) < 2.8 || abs(z + 3.3) < 1.4 && x > 0) continue; put('ruin/' + i, 'block', { x, z, y: -0.06, turn: d(4) * 3, lean: [0.24 * (d(5) - 0.5), 0.24 * (d(6) - 0.5)], s: [w, d.range(7, 0.35, 0.55), d.range(8, 0.45, 0.75)], colour: tone(d, 9), need: 0.12 + i / 16 * 0.85 }); }
   },
 };
+/** the small house on top */
+function shrine(b) { // walls with a doorway, a mask over it and a comb on the roof
+      const s = '#b9ad8f', t = '#a59f80', m = '#8f9a6a';
+      for (const k of [-1, 1]) b.box(1.35, 2.15, 0.5, s, { at: [k * 1.27, 0, -1], solid: true }).box(0.45, 2.15, 2, t, { at: [k * 1.72, 0, 0.1], solid: true }).box(0.12, 2.1, 0.56, C.mustard, { at: [k * 0.56, 0, -1.02] }).box(0.5, 0.5, 0.18, m, { at: [k * 1.3, 0.85, -1.3] }).box(0.26, 0.26, 0.1, '#6d7350', { at: [k * 1.3, 0.97, -1.38] }).box(0.7, 0.3, 0.2, s, { at: [k * 1.3, 0, -1.3] });
+      b.box(3.9, 2.15, 0.4, t, { at: [0, 0, 1.2], solid: true }).box(4.4, 0.32, 3, '#c6ba99', { at: [0, 2.15, 0.05], solid: true }).box(3.8, 0.42, 2.5, s, { at: [0, 2.47, 0.1], top: [0.9, 0.86] }).box(1.24, 0.1, 0.58, C.mustard, { at: [0, 2.07, -1.02] });
+      b.box(1.1, 0.6, 0.2, t, { at: [0, 2.42, -1.25] }); for (const k of [-1, 1]) b.box(0.24, 0.2, 0.1, C.coral, { at: [k * 0.28, 2.7, -1.38], glow: 0.5 });
+      for (let i = 0; i < 5; i++) b.box(0.52, 1.25 - 0.22 * abs(i - 2), 0.4, i % 2 ? t : s, { at: [(i - 2) * 0.62, 2.89, 0.35], top: [0.8, 0.8] }); b.box(2.9, 0.16, 0.5, m, { at: [0, 3.3, 0.35] });
+      b.box(1.0, 0.75, 0.7, '#8d8768', { at: [0, 0, 0.5] }).ball(0.2, C.mustard, { at: [0, 0.98, 0.5], glow: 0.9 });                                                     // an altar with something bright on it
+    }

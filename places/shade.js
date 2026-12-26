@@ -89,7 +89,7 @@ const SHARED = /* glsl */`
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
 // the colour of what settles on things, and how eagerly it does
-const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
+const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], patchy: [0.055, 0.075, 0.02, -0.62], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
 const HOLE = /* glsl */`
   #ifdef HOLE
   if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }

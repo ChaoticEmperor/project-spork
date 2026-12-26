@@ -23,6 +23,7 @@ export const STUFF = {
   metal: S(11, 1.2, 0.6, [0.3, 0.55], { wear: 0.8 }), steel: S(11, 1.2, 0.5, [0.25, 0.5], { metal: 1, wear: 0 }), plastic: S(11, 1, 0.15, [0.28, 0.42], { vary: 0.3, wear: 0 }), rust: S(12, 1.1, 1, [0.65, 1]),
   cloth: S(13, 0.2, 0.6, [0.8, 1], { wear: 0 }), tiles: S(14, 1.2, 1, [0.35, 0.75]), asphalt: S(15, 1.4, 1, [0.7, 0.95]), litter: S(16, 1.15, 1, [0.7, 1]), moss: S(19, 0.55, 1, [0.85, 1]), straw: S(21, 0.8, 1, [0.75, 1], { grain: true }), roof: S(22, 1.2, 1, [0.6, 0.9]), ice: S(23, 3, 0.6, [0.12, 0.42]),
   skin: S(5, 0.5, 0.12, [0.4, 0.6], { vary: 0.4, wear: 0 }),       // fruit, shells, wax: smooth and a bit glossy
+  patchy: S(19, 0.55, 1, [0.85, 1]),                                // moss, but as a `top` it covers only about half: for stone that people walk on
   lava: S(24, 2.6, 1, [0.7, 1]),                                     // dark crust, glowing cracks: needs `glow` or `hot` on the paint
   palmtrunk: S(25, 0.95, 1, [0.8, 1], { wear: 0.1 }),              // rings of old leaves, across the trunk
   room: S(9, 1, 0, [0.08, 0.08], { vary: 0, wear: 0 }),            // a window with a room behind it (scene draws the room, there is no picture)

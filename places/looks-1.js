@@ -3,6 +3,8 @@
 // Only for `real.make` of a kind. Everything takes b = Shape and d = the dice of this variant, like the plants in leaves.js. No colliders here.
 // ─────────────────────────────────────────────────────────────────────────────
 import { sin, cos, PI, TAU, max, min, abs, lerp, clamp, hypot, noise, step } from './kit.js';
+import { BASIC } from './model.js';
+import { bush, tuft } from './leaves.js';
 
 /** A skin over rings of points. rings: [[[x, y, z], …], …], all with the same number of points. Seen from where the rings are going, the points run against the clock. `ends`: close both ends */
 export function skin(b, rings, colour, o = {}) {
@@ -118,3 +120,20 @@ export function idol(b, colour = 'tint') {
     x += Math.sign(s) * (0.13 * bump(z, y, -0.05, 1.42, 0.17, 0.36) + 0.1 * bump(z, y, 0.0, 0.92, 0.12, 0.12)); const w = 1 + 0.018 * n(x * 3 + 5, y * 3 + z * 2) + 0.012 * n(x * 9, y * 9 + z * 7); return [x * w, y, z * w]; })); }
   skin(b, R, colour, { stuff: 'rock', angle: 0.75, ends: true });
 }
+
+/** The old `make` once more with small changes: f(word, arguments) → other arguments, or null to leave that shape out. Saves writing a whole shape again */
+export function retouch(b, f) { const P = new Proxy(b, { get: (t, word) => (typeof t[word] === 'function' ? (...a) => { const q = f(word, a); if (q) t[word](...q); return P; } : word === 'solids' ? [] : t[word]) }); return P; }
+/** a bowl with a fire in it, drawn into a box of 1 × 1 × 1 (for the lamp box of a place) */
+export const fire = (b) => { b.lathe([[0.3, 0], [0.62, 0.55], [0.66, 0.8], [0.56, 0.72], [0.2, 0.5]], '#3d3732', { sides: 14, stuff: 'metal' }); for (const [x, z, r, h] of [[0, 0, 0.3, 2.6], [0.2, 0.1, 0.18, 1.6], [-0.18, 0.12, 0.17, 1.9], [0.02, -0.2, 0.16, 1.5]]) b.lathe([[r * 0.7, 0.4], [r, 0.7], [r * 0.7, 0.7 + h * 0.3], [r * 0.22, 0.7 + h * 0.7], [0, 0.7 + h]], '#ff9a3c', { at: [x, 0, z], sides: 7, glow: 0.95, sway: 0.5, stuff: 'skin' }); };
+
+/** What grows between the trees further off, seen as one wall of green: a few very large cards around a trunk */
+export function thicket(b, d, { n = 16, wide = 2.6, high = 1.7, leaves = ['ivy', 'palm', 'banana', 'fern'], colour = 'tint' } = {}) {
+  for (let i = 0; i < n; i++) { const a = i * 2.4 + d(i + 400), r = wide * (0.35 + 0.65 * d(i + 420)), s = high * (0.55 + 0.6 * d(i + 440)), leaf = leaves[i % 3 ? 0 : 1 + (i / 3 | 0) % (leaves.length - 1)]; b.card(leaf, s * 1.15, s, colour, { at: [r * sin(a), -0.12, r * cos(a)], turn: d(i + 460) * 6, lean: [0.3 * d(i + 480), 0.3 * (d(i + 500) - 0.5)], round: [0, -1.5, 0], shade: 0.75 + 0.25 * d(i + 520), foot0: 0.35, hue: [0.75 + 0.25 * d(i + 540), 0.8 + 0.2 * d(i + 560), 0.7] }); }
+}
+
+/** The common rock, tuft of grass and bush of every place, seen as real ones: `kinds: { rock: wild.rock({ top: 'moss' }) }`. The simple shapes and colliders stay the common ones */
+export const wild = {
+  rock: ({ tints = ['#77736b', '#857d70', '#6c6a68'], ...o } = {}) => ({ ...BASIC.rock, real: { stuff: 'rock', tints, ...o } }),
+  grass: ({ tints = ['#5f6b32', '#6d7038', '#52602c'], h = 0.33, w = 0.36 } = {}) => ({ ...BASIC.grass, real: { tints, make: (b, d) => tuft(b, d, { h, w }) } }),
+  bush: ({ tints = ['#50602f', '#5d6a34', '#45562d'], leaf = 'twig', far = true, cards = 30 } = {}) => ({ ...BASIC.bush, real: { far, tints, make: (b, d, v, far) => { b.limb([[0, -0.05, 0], [0.04, 0.2, 0.02], [0.1, 0.42, 0.05]], 0.03, 0.01, '#6a5a48', { stuff: 'bark', sides: 4 }); bush(b, d, { balls: [[0, 0.33, 0, 0.46], [0.38, 0.22, 0.12, d.range(0, 0.25, 0.36)]], leaf, cards, size: 0.36, far }); } } }),
+};
