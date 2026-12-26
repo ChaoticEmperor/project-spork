@@ -335,8 +335,8 @@ export const RUN = {
   stopGain: 4, stopFrom: 0.2, stopMost: 4,      // brake asked for per m/s too fast beyond `stopFrom` (m/s), and the most (m/s²)…
   stopRate: 40,                                 // …and how fast that builds up (m/s³)
   stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
-  stopLeg: [0.86, 0.80],                        // …and never further than a leg of this length reaches (m): [the first braking foot, the ones after it]. With a straight leg he hangs in the air until his hips have dropped, and lands sitting.
-                                                // (But the first one comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one, in 1 of 6 such stops)
+  stopLeg: 0.80,                                // …and never further than a leg of this length reaches (m). With a straight leg he hangs in the air until his hips have dropped, and lands sitting
+  stopLeg1: [0.80, 0.86],                       // …but the first braking foot out of a sprint (second number) comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one, in 1 of 6 such stops
   stopReach: 0.1, stopQuick: 0.5,               // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
   // the next two: [out of a run, out of a sprint]
   stopFly: [0.05, 0.1],                         // the foot on the ground when he makes up his mind is behind him and cannot brake: only this long in the air after it (s), then the first braking foot is down
@@ -414,6 +414,7 @@ export const START = {
   rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
   runFrom: 0.8, runLead: 0.18,                 // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
   runDuty: 0.5, runDutyTill: 2, boost: 3.5,    // the first running steps hardly leave the floor, for in the air he cannot push: share of the stride a foot stands, back to normal over so many m/s; and how hard he speeds up there (m/s², later RUN.pushMost)
+  quick: 3, quickBack: 0.7, quickTill: 4.4,    // then quick steps while this much times the start still counts, back to the long bounce this fast (1/s). Not when he wants to go faster than this (m/s)
   spent: 0.45, spentAt: 1.8, quicken: 1,       // the first running steps: is the standing foot further behind his weight than this (m; more from this speed on, m/s)? Then the other one comes down quicker, by up to this share
   // the body
   h: [0.96, 0.93], tilt: [5, 4],               // hips a little lower, so that the rear leg reaches back further (m); how much a steady trunk matters

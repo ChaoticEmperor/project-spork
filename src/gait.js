@@ -77,6 +77,7 @@ export class Gait {
     this.level = false;                 // standing: do both feet stand on the same level?
     this.ways = new Ways(this);         // backwards and sideways: what is different from walking ahead
     this.launch = new Launch(this);     // the first steps out of a stand
+    this.eases = false;                 // …after them, at a run: he changes over to the long bounce, slowly
     this.setOff = null;                 // the foot behind that pushes him off when he starts from a stand with one foot ahead
     this.flying = false;                // in the air after such a leap
     this.legs = ['L', 'R'].map((s, i) => ({
@@ -221,7 +222,10 @@ export class Gait {
     // Shoved or steered in the middle of a long flight? The step he is in can not be changed any more, only the next one. Planned anew in the air, the foot
     // rushed down, hung over the floor on a straight leg, and the leg that stopped so suddenly threw his chest forward
     const aloft = this.legs[0].state === 'swing' && this.legs[1].state === 'swing' && !this.leap && !this.flying && !b.skills.vault.pending;
-    if (!aloft || hard < this.brisk) this.brisk += clamp(hard - this.brisk, -G.quickBack * dt, 12 * dt);
+    // Fresh out of the quick start? Quick steps until its hard push is over, and then over to the long bounce bit by bit. Straight from the one into the other he flew too long, landed on a foot under him, shot past his speed, braked, and limped on for 6 s
+    // (not into a sprint: there it only takes speed)
+    const start = min(1, this.launch.k * START.quick) * clamp((START.quickTill - b.wish) / 0.5, 0, 1); if (start > 0) this.eases = true; else if (this.brisk < 0.01) this.eases = false;
+    const goal = max(hard, start); if (!aloft || goal < this.brisk) this.brisk += clamp(goal - this.brisk, -(this.eases ? START.quickBack : G.quickBack) * dt, 12 * dt);
     now.step = lerp(now.step, now.quick, this.brisk); now.duty = lerp(now.duty, now.quickDuty, this.brisk); this.tall = now.h; now.h = lerp(now.h, now.quickH, this.brisk);
   }
 
@@ -1176,7 +1180,7 @@ export class Gait {
     let most = this.running || b.rough > 0 ? G.reach : lerp(G.aimReach, G.reach, this.ending ? 1 : b.crouch);      // …nor aim where the leg cannot get to: it would shoot out straight, stop dead and shake the whole body
     if (this.halt > 0 || this.running && (abs(this.side) > G.sideFrom || this.boost < 0.5 && this.brisk < 0.5)) { // braking, far out in front: only as far as the leg gets from where the hips will be by then
       const up = (other.state === 'swing' ? b.pelvisY + b.pelvis.v.y * tr - g * tr * tr / 2 : min(b.pelvisY, now.h)) - HIP_DROP - ANKLE_H;
-      most = min(most, sqrt(max(0.04, (this.firm ? G.stopLeg[this.brakes ? 1 : 0] : G.reachLeg) ** 2 - up * up)));
+      most = min(most, sqrt(max(0.04, (this.firm ? (this.brakes ? G.stopLeg : lerp(...G.stopLeg1, clamp(vel.dot(b.fwd) - 3.5, 0, 1))) : G.reachLeg) ** 2 - up * up)));
     }
     if (d > most) p.set(hip.x + v4.x * most / d, 0, hip.z + v4.z * most / d);
     if (!this.running && roll < 0.5) b.rest.place(L, other, p, b);                      // about to stand still: a relaxed stance, one foot ahead
