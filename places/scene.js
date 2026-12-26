@@ -255,11 +255,12 @@ export class Scene {
     if (hour === this.hour) return; this.hour = hour; const P = this.place; if (!P) return; this.plain.lit = false; if (this.real) { this.real.lit = false; this.real.dark = true; }
     for (const o of this.extra) { this.root.remove(o); o.geometry.dispose(); o.material.dispose(); } this.extra = []; this.real?.fresh(); this.#sheets(); this.#light(1); this.sorted = null; if (!this.real) this.#frame(!this.walking); this.dirty = true; if (this.real) this.real.stale = true;
   }
+  // (real.light comes before the lamps: it reads how strong they are here. The other way round they had the strength of the place that was open before)
   // k: 0 = plain drawing-board light … 1 = the place's own
   #light(k) {
     const L = this.lightNow(); this.u.uGlow.value = k * (L.light.glow ?? 1); this.u.uLit.value.set(L.light.lit ?? 1, L.light.faint ?? 1); if (!this.real) this.plain.light(k, this.place, L);
     if (!this.lamps || this.lamps.some((l) => !l.parent)) { this.lamps = (L.light.lamps ?? []).slice(0, 3).map((l) => { const o = new THREE.PointLight(l.colour ?? '#ffcf8a', 0, l.range ?? 9, 1.6); o.position.set(l.x, l.y, l.z); o.userData.power = l.power ?? 12; this.root.add(o); return o; }); }
-    for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? this.lampNow(L.air)); this.real?.light(k); if (this.real) for (const l of this.lamps) l.color.lerp(c.set('#ffffff'), l.userData.pale ? 0 : 0.35), l.userData.pale = true;
+    this.real?.light(k); for (const l of this.lamps) l.intensity = l.userData.power * k * (this.real?.lamp ?? this.lampNow(L.air)); if (this.real) for (const l of this.lamps) l.color.lerp(c.set('#ffffff'), l.userData.pale ? 0 : 0.35), l.userData.pale = true;
   }
 
   // ── "Watch it grow" ────────────────────────────────────────────────────────

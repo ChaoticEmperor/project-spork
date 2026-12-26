@@ -10,6 +10,7 @@
 //                                        foot0: 0..1 how much light its lower end still gets; hue: [r, g, b] factors up to 1, so that no two twigs are the same green
 //   lathe([[r, y], …], colour, o)       a turned thing: pot, bottle, lantern, dome
 //   stone(r, colour, o)                  a rock with a flat foot; squash, seed
+//   one: [i, n]                          the thing shows only one of n such shapes, counted along the row it stands in: neighbours 5 m apart get other ones. No extra draw call, only corners (signs in market.js). Not for stretched kinds
 // `top: 'moss'` (or snow, sand, litter, soil) on a shape or on `real` of a kind: that settles on whatever looks upward.
 // Colour 'tint' as always. A tree's far version is the same function called with far = true: make fewer and larger cards.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -41,7 +42,7 @@ export class Shape {
   constructor(seedDice, o = {}) { this.dice = seedDice; this.o = o; this.count = 0; this.body = { p: [], n: [], c: [], f: [], t: [], k: [] }; this.green = { p: [], n: [], c: [], f: [], t: [], k: [] }; this.clear = 1; }
   // P corners, N normals, T four numbers per corner (place on the face in metres, half the size of the face or 0), K what kind.y says
   #add(S, colour, o, P, N, T, K = null, lift = 0) {
-    const { at = [0, 0, 0], turn = 0, lean = [0, 0], glow = 0, sway = 0, cut = false, shade = 1 } = o, tint = colour === 'tint', { stuff: made, colours } = this.o, num = ++this.count % 97;
+    const { at = [0, 0, 0], turn = 0, lean = [0, 0], glow = 0, sway = 0, cut = false, shade = 1 } = o, tint = colour === 'tint', { stuff: made, colours } = this.o, num = ++this.count && o.one ? -(o.one[1] * 10 + o.one[0]) : this.count % 97;
     q.setFromEuler(e.set(lean[0], turn, lean[1], 'YXZ')); m.compose(v.set(...at), q, one); if (tint) c.set('#fff'); else if (glow >= 0.5) c.set(colour); else tone(colour, colours); if (o.hue) { c.r *= o.hue[0]; c.g *= o.hue[1]; c.b *= o.hue[2]; } c.convertLinearToSRGB(); const r = c.r, g = c.g, b = c.b, foot = o.foot0 ?? 1;
     const own = o.stuff ?? (typeof made === 'string' ? made : made?.[colour]) ?? (tint ? undefined : MADE[colour]) ?? made?.all ?? 'plain', st = S === this.green ? o.leaf : number(own), cover = o.top?.length === 2 ? this.o.top : o.top ?? this.o.top, lid = cover && !glow ? number(cover) : -1; let top = 0; if (sway) for (let i = 1; i < P.length; i += 3) top = max(top, P[i] + lift);
     for (let i = 0, j = 0; i < P.length; i += 3, j += 4) {
@@ -123,8 +124,9 @@ export class Shape {
   }
   /** where light comes from: shining faces gathered into a few lamps → [{ x, y, z, light: [r, g, b] × square metres, tint }] */
   lamps() {
-    const { p, c: C, f } = this.body, L = new Map(); for (let i = 0; i < p.length; i += 9) {
-      const j = i / 9 * 12, g = f[j]; if (g < 0.3) continue; const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2], a = hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 * g * g, key = `${round(p[i] / 1.7)},${round(p[i + 1] / 1.7)},${round(p[i + 2] / 1.7)},${f[j + 1]}`;
+    const { p, c: C, f, k: K } = this.body, L = new Map(); for (let i = 0; i < p.length; i += 9) {
+      const j = i / 9 * 12, g = f[j]; if (g < 0.3 || (K[i + 1] < 0 && -K[i + 1] % 10)) continue;      // (of several signs only one hangs there)
+      const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2], a = hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 * g * g, key = `${round(p[i] / 1.7)},${round(p[i + 1] / 1.7)},${round(p[i + 2] / 1.7)},${f[j + 1]}`;
       if (!L.has(key)) L.set(key, { x: 0, y: 0, z: 0, a: 0, light: [0, 0, 0], tint: f[j + 1] > 0.5 }); const l = L.get(key); l.a += a; l.x += p[i] * a; l.y += p[i + 1] * a; l.z += p[i + 2] * a; for (let k = 0; k < 3; k++) l.light[k] += C[j + k] ** 2.2 * a;
     }
     return [...L.values()].map((l) => ({ x: l.x / l.a, y: l.y / l.a, z: l.z / l.a, light: l.light, tint: l.tint }));

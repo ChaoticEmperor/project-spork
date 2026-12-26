@@ -53,7 +53,7 @@ export default {
     lamps: [{ x: mid[0], y: 2.4, z: mid[1] - 1.4, colour: GLOW, power: 34, range: 11 }, { x: rail - p.plan.s * 0.8, y: 2.1, z: -3, colour: '#ffc35a', power: 20, range: 9 }, { x: pool[0], y: 1.6, z: pool[1], colour: '#6fe0e0', power: 16, range: 8 }] }; },
   // the new look (README): limestone, wet clay, and light that comes only from the crystals, the miner's lamps and a pale shimmer from above
   real: {
-    air: { sun: [215, 52], own: 1, sky: ['#0d0f11', '#1a1f23', '#48525a', '#66727c'], light: 0.52, sunlight: 0.4, sunColour: '#b9c9d4', skylight: 1, clouds: 0, fog: [16, 90, 12], ground: '#3a352d', lamp: 0.3, glow: 1.1, spill: 5 },
+    air: { sun: [215, 52], own: 1, sky: ['#0d0f11', '#1a1f23', '#48525a', '#66727c'], light: 0.52, sunlight: 0.4, sunColour: '#b9c9d4', skylight: 1, clouds: 0, fog: [16, 90, 12], ground: '#3a352d', lamp: 1, glow: 1.1, spill: 5 },
     water: { deep: '#0c3b40', shallow: '#3c7a76', murk: 0.55, dark: 1, waves: 0.35, sky: 0.8 },
     stuff: { [C.bark]: 'wood', [C.wood]: 'wood', [C.ink]: 'metal', '#9aa0ac': 'steel' }, colours: { '#9aa0ac': '#8b8780', [C.bark]: '#5f4c3b', [C.wood]: '#80664a' },
   },

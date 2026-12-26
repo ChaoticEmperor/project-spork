@@ -114,7 +114,7 @@ export function echo(o, rate, r) {
 
 // ── which ground sounds like what: the names of the materials (stuff.js) → the names of the steps above ──
 const AS = {
-  grass: 'grass moss', soil: 'soil', leaves: 'litter straw', sand: 'sand', gravel: 'gravel finegravel clinker lava', snow: 'snow', ice: 'ice', tile: 'tiles smalltiles terrazzo glazed', dust: 'regolith', cloth: 'cloth skin',
+  grass: 'grass moss', soil: 'soil', leaves: 'litter straw', sand: 'sand', gravel: 'gravel finegravel clinker lava', snow: 'snow slush', ice: 'ice', tile: 'tiles smalltiles terrazzo glazed', dust: 'regolith', cloth: 'cloth skin canvas',
   stone: 'rock brick plaster concrete oldconcrete flagstones flowstone crystal roof wallpaint asphalt patchy', wood: 'bark wood lacquer painted boards floorboards palmtrunk plastic', metal: 'metal steel rust weathered corrugated foil hull cells',
 };
 const STEP_OF = {}; for (const k in AS) for (const n of AS[k].split(' ')) STEP_OF[n] = k; export const soundOf = (stuff) => STEP_OF[stuff];

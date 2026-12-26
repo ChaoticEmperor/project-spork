@@ -16,7 +16,7 @@ const { abs, min, max, floor, ceil, sin, cos, atan2, PI } = Math, half = THREE.D
 // the sole he is drawn with: from the ankle back to the heel, forward to the toes, half its width (metres)
 const HEEL = 0.07, TOE = 0.2, WIDE = 0.05, RIM = 0.035;
 // kinds of ground that take a print: number in the shader, seconds until it is gone. How deep and dark each one is stands in DENT below
-const KIND = { soil: [1, 50], sand: [2, 130], snow: [3, 260], regolith: [4, 1200], grass: [6, 22], moss: [6, 22] }, MUD = [5, 45], WET = [0, 24], DRIPS = 9;      // DRIPS: so many seconds his soles stay wet after water
+const KIND = { soil: [1, 50], sand: [2, 130], snow: [3, 260], slush: [3, 120], regolith: [4, 1200], grass: [6, 22], moss: [6, 22] }, MUD = [5, 45], WET = [0, 24], DRIPS = 9;      // DRIPS: so many seconds his soles stay wet after water
 const PUSH = 0.44, BACK = 46, CALM = 4.2, RISE = 0.055;      // how far round him plants give way (m); the spring that brings them back (1/s²) and what calms it (1/s); how fast trodden grass gets up (share per second)
 
 const dot = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };

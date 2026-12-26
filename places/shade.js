@@ -138,7 +138,7 @@ const std = (o) => new THREE.MeshStandardMaterial({ fog: false, roughness: 1, ..
 
 /** u: all shared uniforms. flags: { CUT, ROOMS, clear } */
 // soft: smoke, cloud, flame, spray. Seen through more and more towards its outline, torn by noise, so a plain ball has no edge any more
-export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false, spin = false, split = false, day = false } = {}) {
+export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow = 0, gems = false, spin = false, split = false, day = false, either = false } = {}) {
   const mat = std({ ...(cut ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -4 } : {}), ...(clear ? { transparent: true, depthWrite: false, opacity: 1 - clear } : {}) });
   return patch(mat, 'thing', u, [
     ['#include <common>', `#include <common>
@@ -150,6 +150,9 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
     ['#include <begin_vertex>', `#include <begin_vertex>
       #if defined(SPIN) && defined(USE_INSTANCING)
       transformed.xz *= half1;
+      #endif
+      #if defined(EITHER) && defined(USE_INSTANCING)
+      if (kind.y < 0.0 && int(mod(floor(instanceMatrix[3].z / 5.0) + step(0.0, instanceMatrix[3].x) * 2.0, floor(-kind.y / 10.0)) + 0.5) != int(mod(-kind.y, 10.0) + 0.5)) transformed = vec3(0.0);      // another one of the signs hangs here (one, in shape.js)
       #endif
       float sway = fx.z; vStuff = int((made >= 0.0 && fx.y > 0.5 ? mod(made, 100.0) : kind.x) + 0.5); vTorn = made > 99.0 ? 1.0 : 0.0; vLid = int(kind.z + (kind.z < 0.0 ? -0.5 : 0.5)); vGlow = fx.x; vCut = fx.w; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vEdge = tex; vDie = 0.0;
       #ifdef USE_INSTANCING_COLOR
@@ -223,7 +226,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom, uFaint;'],
-  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}), ...(spin ? { SPIN: 1 } : {}), ...(day ? { DAY: 1 } : {}), ...(split ? { SPLIT: 1 } : {}) });
+  ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}), ...(soft ? { SOFT: soft, FLOW: flow } : {}), ...(gems ? { GEMS: 1 } : {}), ...(spin ? { SPIN: 1 } : {}), ...(day ? { DAY: 1 } : {}), ...(either ? { EITHER: 1 } : {}), ...(split ? { SPLIT: 1 } : {}) });
 }
 
 // A room behind a window: the ray goes on behind the glass until it meets a wall, the floor or the ceiling of a box ("interior mapping", van Dongen 2008). No picture, no geometry
