@@ -45,7 +45,7 @@ export default {
     lamps: [throne, gate, well].filter(Boolean).map((r, i) => ({ x: r.x, y: r.y + 2.1, z: r.z, colour: '#ffb056', power: i ? 20 : 28, range: 10 })) }; },
   // the new look (README): thick old walls, moonlight from above, everything else comes from the fires
   real: {
-    air: { sun: [218, 56], own: 1, sky: ['#07080b', '#11151d', '#2b3546', '#43526b'], light: 0.44, sunlight: 0.6, sunColour: '#a9bddc', skylight: 1, clouds: 0, fog: [24, 130, 14], ground: '#2c2925', lamp: 0.32, glow: 1.5, spill: 5.5 }, wet: 0.3,
+    air: { sun: [218, 56], own: 1, sky: ['#07080b', '#11151d', '#2b3546', '#43526b'], light: 0.6, sunlight: 0.6, sunColour: '#a9bddc', skylight: 1, clouds: 0, fog: [24, 130, 14], ground: '#2c2925', lamp: 0.32, glow: 1.5, spill: 5.5 }, wet: 0.3,
     stuff: { '#3a3743': 'soil', '#8f5a3c': 'boards', '#2f7f8c': 'plastic', [C.ink]: 'metal', [C.bark]: 'wood', [C.wood]: 'wood', '#8f8a98': 'rock', '#7f7b8a': 'rock', '#a39eab': 'rock', '#9a95a2': 'rock', '#5d5b6c': 'rock', '#8a8694': 'rock', [C.coral]: 'cloth', [C.mustard]: 'metal', '#4a4652': 'metal', '#e8dcc6': 'skin', '#d8c9b0': 'skin' },
     colours: { '#3a3743': '#4a4134', '#2f7f8c': '#0d1a1a', '#8f8a98': '#7f796f', '#7f7b8a': '#736d64', '#a39eab': '#8f897d', '#9a95a2': '#857f74', '#5d5b6c': '#575249', '#8a8694': '#7b756b', [C.ink]: '#2f2c2a', '#4a4652': '#45403c', [C.coral]: '#571f1a', [C.mustard]: '#8d6f38', [C.bark]: '#5a4636', [C.wood]: '#7d6146', '#8f5a3c': '#644a35', '#e8dcc6': '#b5a88f', '#d8c9b0': '#a89a80' },
   },
