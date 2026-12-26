@@ -104,7 +104,7 @@ export class Stalk {
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
     this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
-    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 ? C.rest[0] : -C.rest[0]);
+    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing') {
