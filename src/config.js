@@ -360,6 +360,7 @@ export const HALT = {
   stuck: 0.05,                                 // the stick is back? Then only if his fall ends no further than this beyond the ankle (m)
   aside: 0.6, steady: 0.35,                    // …not while he slides sideways faster than this (m/s) or stumbles (trouble, 0..1)
   wall: [0.5, 0.2],                            // a wall closer than this (m), plus so much per (m/s)²? Then no hard stop: a foot far out in front is no use once the wall has taken his speed
+  hasty: 1.2,                                  // let go in the first quick steps, he stays a runner while he goes faster than this (m/s), until that push has faded
   pushing: 0.5,                                // …nor while he is still speeding up harder than this (m/s²): in those quick steps the braking foot lands too far out, stops him dead behind it, and he falls back
   bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
   commit: 0.6, finish: 3.4,                    // jump or crouch pressed while a braking foot is further through its swing than this (share)? It lands first. And slower than `finish` (m/s) he stops first and crouches then

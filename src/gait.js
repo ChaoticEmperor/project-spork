@@ -593,7 +593,7 @@ export class Gait {
   #changeGait() {
     const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (b.braking && b.wish < G.stopBelow && !this.soft ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > (this.launch.on ? START.runFrom : RUN.runAbove); // (told to stop, he brakes as a runner from the very first moment: at 2 m/s one walking step had to take all the speed, and threw him backwards. Still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
+    const want = this.leap ? true : this.running ? this.hasty && b.balance.vel.length() > HALT.hasty || !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (b.braking && b.wish < G.stopBelow && !this.soft ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > (this.launch.on ? START.runFrom : RUN.runAbove); // (let go in the first quick steps, his last push still carries him from 1.4 to 2 m/s: a walker can not stop that. Told to stop, he brakes as a runner from the very first moment: at 2 m/s one walking step had to take all the speed, and threw him backwards. Still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
