@@ -18,6 +18,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `node test/stairs.mjs up|down|both <runs> <first seed> [shapes|yard|kerb|slant|run|stop|turn|one]` stairs: which foot on which stair, falls, lean, what the steady hand does
 - `node test/turn.mjs 8 '{}' r90,s45` how fast he turns, how much speed he keeps, how far he leans
 - `node test/start.mjs 24 1 all` setting off out of a stand in 16 ways (a sliding thumb and Aim among them): speed after 0.4 and 0.8 s, seconds to 90% of the speed, where the first feet land, falls. A tree and settings can follow: `test/start.mjs 24 1 'run;walk' . '{"START.back":0.2}'`
+- `node test/stop.mjs 24` stops and starts: seconds, metres, extra steps · `node test/cut.mjs 24 1 crouch,jump` a stop out of a run cut short at a random moment by something else, falls per kind
 - `node test/spot.mjs 1 12 '{}' 45,90,135,178` turning on the spot: steps, and when head, chest, hips and feet face the new way (`90@1.35` = he walks off that way)
 - `node test/ways.mjs [back,left,right,sneak|all] <runs> <first seed> '{"BACK.strike":0.15}'` walking backwards, sideways and in a crouch: drift, step width, how far hips and chest turn, falls
 - `test/page.py` drives the real page in headless Chrome
@@ -50,7 +51,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - With over 20 patterns in the gate, plain luck makes one look worse with p < 0.05 in about every fourth gate. That is why whatever looks worse plays again on fresh seeds before it counts.
 - Muscles that need 15 ms to tense up make him fall, unless the brain orders force ahead of time (`STRAND.foresight`).
 - A long stand needs more solver passes (`STAND.passes`) than a walk. With 6 the soles creep outward until he has to take a step. A pull that holds the feet back only winds him up like a spring.
-- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`).
+- Never change the plan under a landing foot. Letting go of a sprint in the first eighth of a step made him fall in 37 of 90 stops, at any other moment in 0 of 102 (`RUN.stopWait`). Tried again with the firm stop: 9 falls in 144 with a wait of 0.05, 0 in 288 with 0.14.
 - 24 sprints that all start and stop at the same time are one sprint, 24 times. Vary the moment of starting and letting go.
 - In a crouch the rear heel may only rise as far as the hips have come down (`CROUCH.heelFrom`). Any sooner and the straight leg drags the foot forward and he loses his stance.
 - Braking hard and folding into a crouch at the same moment throws him over the front foot. With crouch pressed he runs out softly.
@@ -122,7 +123,6 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A foot out to the side uses up leg length too. Without counting that, the rear leg went dead straight with the heel down and pulled his hips down 13 cm (`#heelNeed`).
 - A runner presses under the middle of the foot, so do not change over to a run before his weight is well ahead of the foot (`START.runLead`). And the first running steps must stay on the floor: in the air he cannot push (`START.runDuty`).
 - Never set off hard AND steer: with the stick going round in a circle he fell in 35 of 48. As soon as the stick swings by 0.3 rad the careful start takes over (`START.steer`). It is also used while the stick keeps moving (before a foot goes back he waits `START.sure` to see whether it does), on broken ground, after a shove, out of a crouch, with Aim, and for a way further round than 50°.
-
 - A thumb needs 0.03 to 0.4 s to push the stick out, and he sets off at the first touch. A choice made once at that moment ("into a walk") and kept while the wish grew to a run put every foot far behind him: 13 falls in 550, and no test saw it, for they all gave full stick at once. So the strength follows the stick, and as long as both feet are down he may still change over to the quick start (`Launch.later`). Test every new order with a sliding thumb.
 - Let go in the middle of setting off he simply stops, with one quick step (`START.rush`, `catch`), and the wished speed drops at once to the speed he really has (`drop` in `character.js`). Kept above it, the plan put the next foot behind him to reach a speed nobody wanted any more. Going on for 3 more steps was safe too, but a tap of 0.1 s carried him over a metre. He still gains 0.3 to 0.6 m/s after letting go, for his weight is already falling ahead of his feet.
 - Two plans with a different share of standing (`duty`): changing from one to the other with a foot in the air, move the clock along (`#clockTo`). Otherwise the clock takes a foot that has just left the floor for one that has landed, and lifts the one that carries him.
@@ -130,6 +130,34 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - The start itself is not what makes him fall on the ramp: arriving there at a run does, with the old start too if the run-up is long enough (5 of 96 fell or got stuck). So with a way up closer than `START.ramp` he sets off carefully.
 - After the quick start the long bounce needs until about 9 s to become even (14 to 23 cm between 5 and 9 s, with the old start 14 at once): he leaves the last hard push straight into long steps and limps a little. Keeping the quick steps until the push has faded out hardly helped (17 to 15 cm) and slowed the sprint. Not solved.
 - To compare a faster start with a slower one, compare at the same speed, not at the same second: a sprinter who is at full speed 1 s earlier also meets his next trouble 1 s earlier (90° out of a sprint, tight circles).
+- How hard he can brake is weight on the foot × how far the foot is ahead of him ÷ his height, about 3 m/s² at a run. Only a foot that is down brakes: no long flight, land it on time (a leg asked to reach too far hangs in the air until he sits), push early in the stance.
+- Toes must come up early when he brakes too, or they catch the floor with the foot still 20 cm up.
+- Rolling on while he stops is no speed error: the learned drift correction sent him backwards after nearly every stop.
+- After a hard stop he is deep in his knees: come up slowly, in `stand()` as well, or his feet lose their weight and he steps again (`Gait.low`).
+- Up on the toes of one front foot he brakes hardest but falls sideways, and lifting a foot then costs a wide side step. With both feet down brake just enough (`STAND.brake`).
+- The stick comes back while he still stops: the foot in the air lands first, then he goes (`finishing()` in `src/gait.js`). Asked to push off at once, that foot shot out in front and he sat down backwards.
+- Never hurry a step more than the leg can swing (`#legRate`). The clock asked for 0.9 m in 0.17 s: the foot lagged, shot past its spot and threw him over. Most falls when tapping the stick came from that. Lending the leg a runner's strength for it made him fall more (26 in 600 against 9).
+- A foot that brushes the floor on its way forward has not landed (`landSlow`, `foldCaught`), or he puts his weight on a foot that is still flying.
+- The last foot of a stop has to land outside the spot he is falling to (`stopOut`). Where a walk puts it, he falls on past it.
+- Rolling on in a stop is meant. Counted as sliding, it switched off the relaxed swing, and he kicked the braking foot up to knee height (`#swing`, `slip`).
+- The firm stop is for stopping only (`firm`). Turning back at a run with its numbers he fell 7 times in 96, with the old ones never.
+- What limits a stop is tipping over, not grip: brake = push of the floor × how far the pressure lies ahead of his weight ÷ its height. A leg reaches about 0.45 m, plus the toes. A small model of one landing gives 2.1 to 2.8 m/s at the very most, over about 0.5 m. So from a run he needs one braking step first, and from a sprint three or four.
+- A braking foot that leaves again gives the rest of its brake away. So once he is slow enough it stays (`halt.js`), and the other one closes up beside it.
+- A foot in front and to the side brakes him AND pushes him over to the other side. So the foot he stops on lands a little further out (`HALT.wider`) and throws him towards the other one first. If that one lands more than 0.25 m ahead while he is still quick, the first one must come along at once.
+- The pendulum law creeps up to its goal. A stop needs a real brake until he stands, and that must end just short of the middle of his feet: too early and he tips back over his heels.
+- The hard stop needs room and a straight line (`#mayBrake` in `src/gait.js`). With a wall close ahead, out of a bend, still speeding up (`HALT.pushing`, 4 falls in 310 without that rule, 0 with it), sliding sideways or with crouch pressed he stops the old careful way: one switch, `gait.soft`, turns off all of the new braking at once. A foot 0.5 m ahead is no use once the wall has taken his speed.
+- Two wishes for lower hips are never added up. Deep in his knees from the stop AND told to crouch he was asked for 0.25 m of hip height and dropped straight through his legs (7 falls in 96, then 1). Take the lower of the two.
+- Crouch pressed while a braking foot is about to land, or while both feet stop him: that comes first, 0.2 s or so (`committed`). Else the foot is pulled back under him in the air.
+- Turning a tight circle the feet come round fast and toes first. The rule "that foot only brushes the floor" is for going straight (`WALK.landTurn`).
+- A test that turns back every 1.2 s fits a whole number of steps, so he hits the same moment of the step again and again and a tiny change at the start shifts all falls. Turn at random moments as well before you believe a difference (`revAny`).
+- To see whether a change really leaves a movement alone, run the old and the new version on the same seed and look for the first tick that differs. Turning back at a run was the same to the last digit once the setting-off numbers were equal.
+- The foot that closes up has to land where he falls to, however wide that is (`HALT.wide`). Held to 0.34 m he fell sideways past it.
+- He leaves a hard stop only once his fall ends in front of his feet (`Halt.holds`), or his first step goes backwards. Until then his hips stay square to his feet, whatever the stick says.
+- With deep knees he can neither turn nor step: wanting to go another way after a stop, he comes up faster first (`HALT.riseGo`), also while he turns on the spot. Straight on he may not: that fast it is a hop. Turning back with low hips failed 14 times in 440, now 6.
+- Every running step needs some time in the air, or the clock takes the leg that has just left for one that is due (`duty` above one half). Letting go in the first quick steps gave him a flight of minus 0.01 s, and he fell 4 times in 100.
+- Whether he may brake hard is decided when he lets go. Changing his mind with the braking foot on its way out made him sit down on it.
+- One step is only enough for a turn on the spot while the new way is within 86° of the standing foot (`TURN.goReach`). After a stop the feet point straight ahead, and the foot did not get round.
+- Do not jump off while his weight is still behind his feet from braking: he landed on his back 6 times in 64 (`Halt.back` waits for it).
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
