@@ -48,8 +48,7 @@ export class Halt {
   // The second foot: beside the first one, shoulder wide, and as far ahead of it as his fall still reaches
   #place(t) {
     const { b, S, N } = this, xi = b.balance.predict(this.press.copy(S.ankle).addScaledVector(b.fwd, SIZE.SOLE.toe), t, v2).sub(S.ankle);
-    const deep = clamp((T.deep[0] - b.pelvisY) / T.deep[1], 0, 1);            // (landed deep in his knees, his weight brakes twice as hard and he does not get as far: the second foot has to stay well behind)
-    const on = clamp(xi.dot(b.fwd) - lerp(T.catch, T.catchDeep, deep), lerp(T.behind, T.behindDeep, deep), T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
+    const on = clamp(xi.dot(b.fwd) - T.catch, T.behind, T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
     this.spot.copy(S.ankle).addScaledVector(b.fwd, on).addScaledVector(b.left, N.side * wide);
   }
 
