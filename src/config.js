@@ -132,6 +132,9 @@ export const WALK = {
   learnWithin: 0.4,                              // …and not while he is still further off than this (m/s): then he is only speeding up
   extra: 0.3,                                  // …on top of this much, which a careful walk always asks: it is only pushed along by falling forward
   chase: 0.6,                                  // good ground: while he is still too slow he asks for this much more (share of what is missing), up to the speed of a stroll. (Not on the way into a run: there it threw him over.) It fades by itself as he gets there
+  // on his way already and wants to run back: from this speed the old way on (m/s) the wish goes straight across to the new way. How fast it changes (m/s²), how far ahead of him the old
+  // wish may still be (m/s), and until how little is left to turn (rad)
+  backFrom: 0.35, backAcc: 6, backAhead: 0.6, backTill: 0.15,
   turnSlip: 0.3,                               // turning: the heading waits while the body still slides more than this (m/s) the old way
   turnMore: 0.6, turnBrave: 0.3,                 // …with a long way still to turn it may slide this much more (m/s); and how much more trouble it takes in a turn before the arms go out to the sides
   legInertia: 0, toesHold: 0, evenPeel: 1, aimReach: 0.486, aimRate: 40, roll: 0, rise: 0, fresh: 0, narrow: 1,   // see STROLL
@@ -323,6 +326,7 @@ export const RUN = {
   stopPlant: 0.8, stopCatch: 0.2,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
   stopReach: 0.1, stopQuick: 0.5, stopSwing: 0.4, // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time; time a leg gets to swing through (s)
   stopStay: 0.17, stopDeep: [0.08, 0.08, 0.12], // …this much further (m) when he lands hard: judged by how low his hips will be this soon after (s), beyond so much (m), fully after so much more (m)
+  stopStill: [0.8, 0.4],                        // …but slower than this (m/s, fully by so much less) it stands its whole time: he is turning round on it, and there is no flight in which the next foot could get ready
   stopSink: 0.02, stopLean: 0.09,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
   slip: 0.03,                                   // the heading waits while the body still slides sideways by more than this share of its speed: turn only as fast as the feet really push him round

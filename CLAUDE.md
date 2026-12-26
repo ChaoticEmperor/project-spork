@@ -78,6 +78,9 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Sideways push is decided by where the foot lands, nothing else: `out` beside him gives out × g ÷ height. So work out the sideways speed he will have at touch-down and place the foot for the speed he should leave with (`gait.js #corner`). Correct small sways softly, or a straight sprint loses 0.7 m/s.
 - `roll` + is to the RIGHT. The trunk leaned out of every bend until 25 December because of that sign.
 - Turning back at a run he must stay a runner while he passes zero speed. As a walker he falls.
+- Told to run back while he is still setting off (a walker at 0.5 to 1.5 m/s) the wish must go straight from the old way to the new one (`b.back` in `character.js`, `WALK.backFrom`). Tied to where he faces, it swept round through the side, his feet followed it, and he fell a second later.
+- A braking step is planned short. If he comes to a stop on that very foot, it must stand its whole time after all (`RUN.stopStill`), or the next foot is not ready and he drops.
+- Turning back at random moments falls in 1 to 6 of 100 runs of 8 s, and the rate jumps about from one set of 400 seeds to the next. Compare over 1200 seeds or more, on seeds nobody has picked because of their falls.
 - Sprinting into a bend he must lose a little speed, or his feet land too late and he pitches over them. But a braking foot that also leaves early throws him down: in a bend it has to stand almost its full time (`bendQuick`).
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
