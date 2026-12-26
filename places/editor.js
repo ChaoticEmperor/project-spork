@@ -181,7 +181,7 @@ export class Editor {
     const see = (q, o) => { if (o.id === except || best && best.d <= q.distance || max(abs(o.x), abs(o.z)) > HALF + 0.5) return; best = { d: q.distance, x: q.point.x, y: q.point.y, z: q.point.z, o }; };
     const R = this.ray.ray, A = R.origin.toArray(), B = R.direction.toArray();
     for (const b of scene.batches.values()) {
-      if (!b.list.length) continue; const cut = b.mesh.material === scene.cutaway, open = (q) => cut && q.y - f.y > 0.9 && (q.x - f.x) * l.x + (q.z - f.z) * l.y > -0.4;
+      if (!b.list.length) continue; const cut = !!b.mesh.material.defines?.CUT, open = (q) => cut && q.y - f.y > 0.9 && (q.x - f.x) * l.x + (q.z - f.z) * l.y > -0.4;
       if (any) { for (const q of this.ray.intersectObject(b.mesh, false)) if (!open(q.point)) see(q, b.list[q.instanceId]); continue; }
       const { solids } = scene.shape(b.list[0].kind)[b.list[0].v]; if (solids.length) for (const o of b.list) { if (o.id === except) continue; const t = rayOn(o, solids, o.top, A, B); if (t === null || best && t >= best.d) continue; const point = R.at(t, new THREE.Vector3()); if (!open(point)) see({ distance: t, point }, o); }
     }

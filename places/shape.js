@@ -108,8 +108,8 @@ export class Shape {
   }
   /** turned on a lathe: profile = [[radius, height], …] from below. Pots, lanterns, bottles, domes */
   lathe(profile, colour, o = {}) {
-    const k = o.sides ?? 12, P = [], N = [], T = [], L = profile.length, slope = profile.map((p, i) => { const a = profile[max(0, i - 1)], b = profile[min(L - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }), put = (i, j) => { const a = j / k * 2 * PI, [r, y] = profile[i], [u, w] = slope[i]; P.push(r * sin(a), y, r * cos(a)); N.push(u * sin(a), w, u * cos(a)); T.push(a * max(r, 0.05), y, 0, 0.0001); };
-    for (let i = 0; i < L - 1; i++) for (let j = 0; j < k; j++) { if (profile[i][0] > 1e-4) { put(i, j); put(i, j + 1); put(i + 1, j + 1); } if (profile[i + 1][0] > 1e-4) { put(i, j); put(i + 1, j + 1); put(i + 1, j); } } return this.#add(this.body, colour, o, P, N, T);
+    const k = o.sides ?? 12, P = [], N = [], T = [], L = profile.length, slope = profile.map((p, i) => { const a = profile[max(0, i - 1)], b = profile[min(L - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }), put = (i, j) => { const a = j / k * 2 * PI, [r, y] = profile[i], [u, w] = slope[i]; P.push(r * sin(a), y, r * cos(a)); N.push(u * sin(a), w, u * cos(a)); if (lid) T.push(r * sin(a), r * cos(a), 0, 0.0001); else T.push(a * max(r, 0.05), y, 0, 0.0001); }; let lid = false;      // (lid: a flat part gets its picture from above, or it would be drawn out into rays)
+    for (let i = 0; i < L - 1; i++) for (let j = 0; j < k; j++) { lid = abs(profile[i + 1][0] - profile[i][0]) > 2 * abs(profile[i + 1][1] - profile[i][1]); if (profile[i][0] > 1e-4) { put(i, j); put(i, j + 1); put(i + 1, j + 1); } if (profile[i + 1][0] > 1e-4) { put(i, j); put(i + 1, j + 1); put(i + 1, j); } } return this.#add(this.body, colour, o, P, N, T);
   }
   card(leaf, w, h, colour, o = {}) {
     const id = LEAF[leaf]; if (id === undefined) throw new Error(`there are no leaves called "${leaf}"`); const parts = o.parts ?? (o.bend ? 2 : 1), row = []; let y = 0, z = 0, a = 0;
