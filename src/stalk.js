@@ -24,19 +24,20 @@ export class Stalk {
     this.g = gait; this.b = gait.b; this.on = false;
     this.S = this.N = null;                  // S carries him (or is about to), N steps next
     this.t = 0; this.held = 0; this.calm = 0; // time into this step (s), how long both feet have waited for his weight, and for how long all has been well
-    this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
+    this.now = SNEAK; this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
     this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
   }
 
-  get style() { return this.b.quiet ? QUIET : SNEAK; }
+  get wanted() { return this.b.quiet ? QUIET : SNEAK; }
+  get style() { return this.on || this.rests ? this.now : this.wanted; }      // (one step is all of one kind, whatever the stick says meanwhile)
 
   // ── when? ───────────────────────────────────────────────────────────────────
   // Down on purpose, on a level floor, going ahead, and nothing the matter
   get fits() {
-    const { b, g } = this, C = this.style;
+    const { b, g } = this, C = this.wanted;
     return C.on && b.low && !g.running && !g.leap && !g.climb.active && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch > C.from && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < C.turnTill;
   }
   quit() { this.on = false; this.calm = 0; }
@@ -64,7 +65,7 @@ export class Stalk {
   #take(S, early = 0) {
     const { g } = this; this.S = S; this.N = g.legs[1 - S.i]; this.t = -early; this.held = 0; this.off.set(0, 0, 0);
     this.stop = 0;
-    row(this.style.table, this.v, this.K);
+    this.now = this.wanted; row(this.now.table, this.v, this.K);
   }
 
   // ── the timetable ───────────────────────────────────────────────────────────
@@ -189,7 +190,7 @@ export class Stalk {
     const u = this.halt ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
     muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Fh = C.push; muscles.weights.Myaw = C.yaw;
     // what the rest of the body is told
-    now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = lerp(now.lean, C.lean, b.crouch); now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
+    now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = C.lean; now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;

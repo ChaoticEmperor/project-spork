@@ -539,7 +539,17 @@ export const SNEAK = {
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
-export const QUIET = { ...SNEAK, on: false };
+// Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way
+export const QUIET = { ...SNEAK,
+  push: 2, fastest: 1.0,                       // the stick has to ask for more than this (m/s), and he goes this fast (m/s)
+  low: 0.45, from: 0.35,                       // how far down he goes for it (0 = standing, 1 = deep crouch), and how far down he must be to begin
+  table: [
+    { v: 0.0, step: 0.95, both: 0.30, lift: 0.08, h: 0.82 },
+    { v: 0.7, step: 0.82, both: 0.24, lift: 0.09, h: 0.81 },
+    { v: 1.0, step: 0.75, both: 0.20, lift: 0.10, h: 0.80 },
+  ],
+  lean: 0.42, arm: 0.3, elbow: 0.9, start: 0.5, speedUp: 1,
+};
 
 // Falling and getting up
 export const FALL = {

@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE, SNEAK } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE, SNEAK, QUIET } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -51,7 +51,7 @@ export class Character {
     this.bowed = 0;                      // how far he was bent forward on purpose just now (rad)
     this.jumpIn = 0;                     // asked to jump, but one foot is still on its way down: seconds he has waited for it
     this.spread = false;                 // his feet are still far apart from a crouch
-    this.crouch = 0; this.low = false; this.sneaky = 1; this.aim = null;
+    this.crouch = 0; this.low = this.quiet = false; this.sneaky = 1; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
@@ -151,12 +151,14 @@ export class Character {
     // letting himself drop takes both feet and all his weight: told to come up again half-way, he first arrives and then comes up
     this.low = input.crouch || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
     // still on the way out of a walk or a run? Then he only ducks, and goes all the way down once he stands: folded up deep he has no legs left to stop with
-    const duck = this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
+    // Crouch and the stick pushed all the way: not deeper but quieter. He stays half-way up and goes on long soft steps (stalk.js)
+    this.quiet = input.crouch && !this.aim && !input.strafe && (!!input.quiet || input.move.length() > QUIET.push) && input.move.lengthSq() > 0.01;
+    const duck = this.quiet ? QUIET.low : this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
     this.crouch += clamp((this.low && !this.gait.soon ? duck : this.gait.soon ? min(this.crouch, CROUCH.duck) : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
     // the deep lean is for a slow man. Braking out of a run he keeps his chest up, or it folds over the front leg
     this.sneaky += clamp(clamp((CROUCH.slow - this.balance.vel.length()) / 0.5, 0, 1) - this.sneaky, -6 * dt, 2.5 * dt);
     let wish = input.move.length();
-    if (this.crouch > 0.3) wish = min(wish, CROUCH.fastest);
+    if (this.crouch > 0.3) wish = min(wish, this.quiet ? QUIET.fastest : CROUCH.fastest);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
     const run = this.skills.vault.pace();                 // running up to a wall? then the vault sets speed and direction
     // watch your step: nobody runs up stairs or over bars without slowing down first
