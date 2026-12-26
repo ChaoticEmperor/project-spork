@@ -543,6 +543,7 @@ export const SHOVE = {
   force: 520, time: 0.26,                      // most push per hand (N). It swells and fades while the hand has been on his chest for this long (s)
   reach: 0.75,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off a shove has little force left…
   soon: 0.3,                                   // … and he must still be that near after this long, if he is just walking or stumbling away (s)
+  facing: 0.7,                                 // … and his chest must point at him: at least this much (cosine, 1 = straight at him, 0.7 = 45° off)
   wind: 0.08, throw: 0.16,                     // elbows go back until here (s), then the arms fly out within this time (s)
   through: 0.30, arm: 900,                     // aim this far behind the front of his chest (m) with arms this stiff (1/s²): hands that only aim at it lose him at once
   step: 0.6, stepMost: 1.3, follow: 0.3,       // step in: this much faster than he gives way, never faster than that (m/s), and only this long (s)
