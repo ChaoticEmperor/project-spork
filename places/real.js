@@ -45,7 +45,7 @@ export class Real {
   constructor(scene) {
     this.host = scene; this.view = scene.view; const R = this.renderer = this.view.renderer, S = scene.scene; const dot = () => { const t = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; };
     this.u = {
-      ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
+      ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uTable: { value: new THREE.DataTexture(new Float32Array(shade.TABLE * 5 * 4), shade.TABLE, 5, THREE.RGBAFormat, THREE.FloatType) }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
       uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uG: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector3()) }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
     };
     // his own light: the same sun once more with nothing but its shadow
@@ -68,7 +68,7 @@ export class Real {
     this.mirror = this.look.mirror ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null; this.u.uMirror.value = this.mirror?.texture ?? null; this.mirrorMat ??= shade.mirrored(this.u);
     this.land = this.mats[this.mirror ? 'land mirror' : 'land'] ??= shade.land(this.u); if (this.mirror) this.land.defines.MIRROR = 1; this.glow = level.glow ? this.glow ?? new Glow(R) : null;
     this.fresh(); this.stale = true; this.air.dome.visible = true; this.u.uWet.value = this.look.wet ?? 0; this.u.uRain.value = this.look.rain ?? 0;
-    this.u.uCorner.value = 0; if (place.world.ground) this.#paints(); const g = this.look.grass; if (place.paints.some((p, i) => this.u.uQ.value[i]?.x > 0)) { const [side, blades, fine] = level.grass; const M = this.grass = new THREE.Mesh(shade.grassPatch(side, blades, fine), this.mats.grass ??= shade.grass(this.u, { uStep: { value: 0.2 }, uSide: { value: side }, uMid: { value: new THREE.Vector2() }, uTall: { value: 0.11 }, uGrow: { value: 1 } })); this.g = null; M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; this.tall = g?.tall ?? 0.11; this.side = side; this.host.root.add(M); }
+    this.u.uCorner.value = 0; if (place.world.ground) this.#paints(); this.#lists(); const g = this.look.grass; if (place.paints.some((p, i) => this.u.uQ.value[i]?.x > 0)) { const [side, blades, fine] = level.grass; const M = this.grass = new THREE.Mesh(shade.grassPatch(side, blades, fine), this.mats.grass ??= shade.grass(this.u, { uStep: { value: 0.2 }, uSide: { value: side }, uMid: { value: new THREE.Vector2() }, uTall: { value: 0.11 }, uGrow: { value: 1 } })); this.g = null; M.frustumCulled = false; M.receiveShadow = true; M.renderOrder = 1; this.tall = g?.tall ?? 0.11; this.side = side; this.host.root.add(M); }
     this.setDots();
   }
   setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
@@ -80,6 +80,8 @@ export class Real {
   /** the recipe has changed: the sea may lie at another height, the paints stay */
   fresh() { this.u.uSea.value = -99; this.lit = false; }
 
+  // the lists of materials and paints as a picture of 64 × 5 dots, for the fragment shaders (shade.js, TABLE)
+  #lists() { const t = this.u.uTable.value, D = t.image.data; ['uA', 'uB', 'uC', 'uP', 'uQ'].forEach((k, row) => this.u[k].value.forEach((q, i) => D.set([q.x, q.y, q.z, q.w], (row * shade.TABLE + i) * 4))); t.needsUpdate = true; }
   // ── the ground ──
   #paints() {
     const { uP, uQ, uG } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
