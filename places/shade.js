@@ -15,7 +15,7 @@ import { SKY } from './air.js';
 import { NAMES, number } from './stuff.js';
 
 const N = NAMES.length, chunk = THREE.ShaderChunk;
-export const PAINTS = 40;                                     // so many paints fit into the table of the ground
+export const PAINTS = 26;                                     // so many paints fit into the table of the ground: a place may have 14 of its own, 12 are the same everywhere. (It was 40. Many phones hand a shader only 224 numbers of four, and these tables take most of them)
 
 // one sun, two shadows: replaces the loop over directional lights
 const SUN = /* glsl */`
@@ -74,7 +74,7 @@ const SPILL = /* glsl */`
 // what every fragment shader of the new look knows
 const SHARED = /* glsl */`
   precision highp sampler2DArray;
-  uniform sampler2DArray uColour, uRelief; uniform vec4 uA[${N}], uB[${N}], uC[${N}]; uniform sampler2D uCorners, uSpill; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
+  uniform sampler2DArray uColour, uRelief; uniform highp sampler2D uTable; uniform sampler2D uCorners, uSpill; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
   varying vec3 vW; varying float vBase; ${SKY}
   // how much of the sky a spot still sees: corners and the foot of things (bake.js), and right under him
   float corners(vec3 w, vec3 n) {
@@ -96,11 +96,14 @@ const HOLE = /* glsl */`
   #endif`;
 const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); seen = 0.13 + 0.87 * seen; irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
+// The lists of materials and paints are 5 × 40 numbers of four. As plain uniforms they do not fit into the 224 that many phones allow per fragment shader (counted: 243 to 250 for the ground), and the
+// ground would not be drawn at all there. So the fragment shaders read them from a tiny picture, one row per list: `uA[i]` in the texts of this file becomes a read of row 0, uB row 1 …
+export const TABLE = 64; const listed = (text) => text.replace(/\bu([ABCPQ])\[([^\]]+)\]/g, (_, l, i) => `texelFetch(uTable, ivec2(${i}, ${'ABCPQ'.indexOf(l)}), 0)`);
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
   mat.defines = { ...mat.defines, ...defines };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); for (const [a, b] of vertex) { if (!sh.vertexShader.includes(a)) throw new Error('shade.js: ' + a); sh.vertexShader = sh.vertexShader.replace(a, () => b); }
-    for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => b); }
+    for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => listed(b)); }
   };
   mat.customProgramCacheKey = () => 'real ' + name + JSON.stringify(mat.defines); return mat;
 }
@@ -162,7 +165,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
     ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
       #ifdef CUT
-      if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.01); totalEmissiveRadiance = vec3(0.012, 0.01, 0.011); roughnessFactor = 1.0; seen = 0.2; }
+      if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
   ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}) });
@@ -234,7 +237,7 @@ export function land(u) {
     ['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;'],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}${LAND}
-      uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
+      uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
       #ifdef MIRROR
       uniform sampler2D uMirror; uniform vec2 uScreen;
       #endif
@@ -319,7 +322,7 @@ export function grass(u, own) {
       at += uStep * 0.9 * (vec2(r1(cell, 43.0 + blade), r1(cell, 63.0 + blade)) - 0.5); float R = 0.5 * float(uSide) * uStep, far = length(at - uMid), tall = 0.0; vec3 lie = vec3(0.0, 1.0, 0.0);
       if (max(abs(at.x), abs(at.y)) < 15.0 && far < R) {
         int id = int(texelFetch(uLand, ivec2((at + 15.0) / uCell + 0.5), 0).r + 0.5); float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
-        float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.025) tall *= 0.0;
+        float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.012) tall *= 0.0;
         float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
         if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
         vCol = uG[id] * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);

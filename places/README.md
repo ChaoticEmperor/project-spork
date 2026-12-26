@@ -13,6 +13,7 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `scene.js` | draws a place, redoes what changed, grows it, clears it away. Holds the lists and the simple look |
 | `real.js` | the new look: light, shadows, ground, water, levels of quality. Uses the six files below |
 | `air.js` | sky worked out from the height of the sun, clouds, light of the sky, haze, film-like brightness |
+| `looks-2.js` | more materials (weathered and corrugated steel, glazed tiles, floors) and shapes several places use: container, drum, pallet, wheel, rope, pipes, letters, soft cushions, blocks of flats, hanging cloth, parasol |
 | `stuff.js` | 24 material pictures drawn by the graphics chip, and the list of materials by name |
 | `shape.js` | the seen shapes: same words as `model.js`, but round, with normals, edges and real sizes |
 | `leaves.js` | 12 leaf pictures, and trees, palms, ferns, bushes, tufts built from them |
@@ -77,7 +78,11 @@ barrel: { …, make: …, real: { stuff: { tint: 'metal', '#b07a52': 'boards' },
 - On single shapes in `make` one may write `stuff: 'room'` (a window with a room behind it; needs a `box`, and `glow` for the light in it), any other material, `shade: 0.5`, `top`, `crisp: true`. The simple look ignores them.
 - Stretched kinds (`box`, `post`, `wall`, `plank` …) get their material from their colour, or from `stuff: 'concrete'` in `put(…)`.
 
-Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss patchy straw roof ice lava palmtrunk skin room`. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
+A kind every place has (`glass`, `box` …) can be given another seen shape in one place: `glass: { ...BASIC.glass, real: { make … } }` in its `kinds` (see `house.js`). In a stretched kind a bar that must work whichever way the pane stands is drawn at all four corners.
+- `letters(b, 'TEXT', height, colour, { at, turn, bold })` writes with strokes, capitals and digits only: two triangles per stroke, so keep it short on things that stand there fifty times.
+- Rooms without a sky: `air.own: 1` with a dark horizon and a bright top. If the lowest colour is black, every upright wall is black too, because it gets its light from the side (`metro.js`).
+
+Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss patchy straw roof ice lava palmtrunk skin room`. From `looks-2.js`: `weathered corrugated glazed floorboards smalltiles terrazzo oldconcrete finegravel wallpaint`; one with `from` borrows the picture of another material at another size and gloss and costs no memory. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
 
 ### 4. Weather
 `weather: { …, real: { … } }`: other numbers for the new look only. `thin: true` makes streaks that turn to the eye (rain: `size: [0.006, 0.4]`, `opacity: 0.3`, up to 1600). `flat: true` are pointed leaves, each a little different. Whatever comes close to the eye fades out.
