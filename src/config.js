@@ -168,7 +168,7 @@ export const STROLL = {
     { v: 1.4, step: 0.477, duty: 0.578, lift: 0.111, h: 0.972, lean: 0.27, arm: 0.68, elbow: 0.85, strike: -0.3 },
     { v: 2.0, step: 0.452, duty: 0.617, lift: 0.123, h: 0.994, lean: 0.29, arm: 0.8, elbow: 1.0, strike: -0.3 },
   ],
-  roll: 5.5,                                   // …and extra towards the leading leg: off one foot, that knee coming up tips him over the other way. Without it he landed leaning 18° to the side (kg·m²/s)
+  roll: 0.655, rollFrom: -0.0406, rollTo: 0.102, steer: 0.0695,   // how much the pressure under the sole runs by itself (0..1), from where to where (m ahead of the ankle), and how far it may leave that to steer (m)
   rise: 0.9, dip: 0.035, lowAt: 0.12,             // how much the hips follow one smooth wave per step (0..1), how much deeper than the legs demand (m), and when they are lowest (share of the step, 0 = foot lands)
   legInertia: 0.458,                           // how much of the standing leg's own weight the plan counts. Without it the knee gives way under him
   toesHold: 0.1,                             // share of the change of feet in which the old toes keep their full load: that catches the landing
