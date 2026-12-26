@@ -507,7 +507,7 @@ export const CROUCH = {
 
 // Sneaking with long slow steps (stalk.js): both feet down while the weight moves over, then one sole carries him while the other foot travels
 export const SNEAK = {
-  on: true, from: 0.85, turnTill: 1.2,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
+  on: true, from: 0.85, turnTill: 3.2,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
   // for each speed: time per step, and how much of it both feet are down (s), foot clearance and hip height (m)
   table: [
     { v: 0.0, step: 1.1, both: 0.40, lift: 0.07, h: 0.60 },
@@ -521,7 +521,7 @@ export const SNEAK = {
   wide: 0.18, closest: 0.11, across: -0.04, widest: 0.42, least: 0.08, start: 0.42, longest: 0.72, rest: [0.26, 0.24, 0.45],     // feet this far apart; the closest and widest a foothold may be, and the closest well ahead of the other foot; shortest step, longest first step and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
   ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9, ease: 0.15,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
-  lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
+  lost: [0.05, 0.10, 0.30, 0.45],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   turn: 0.45, twist: 0.3, turnRate: 1.2,       // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s)

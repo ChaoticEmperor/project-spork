@@ -38,7 +38,7 @@ export class Stalk {
   // Down on purpose, on a level floor, going ahead, and nothing the matter
   get fits() {
     const { b, g } = this, C = this.wanted;
-    return C.on && b.low && !g.running && !g.leap && !g.climb.active && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch > C.from && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < C.turnTill;
+    return C.on && b.low && !g.running && !g.leap && !g.climb.active && !b.aim && !b.input.strafe && !(b.rough > 0) && (this.on || !(b.alert > 0)) && b.crouch > C.from && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < C.turnTill;
   }
   quit() { this.on = false; this.calm = 0; }
 
@@ -111,7 +111,7 @@ export class Stalk {
   clock() {
     const { b, g } = this;
     if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
-    if (!this.fits && !(b.low && b.wish < 0.05 && !(b.alert > 0))) return this.#leave('fits');
+    if (!this.fits && !(b.low && b.wish < 0.05 && !g.leap)) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
     this.#turn(); this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
@@ -128,7 +128,7 @@ export class Stalk {
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        if (f > C.ready[0] - ease && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1)) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
@@ -219,14 +219,17 @@ export class Stalk {
     for (const L of [S, N]) {
       const down = !(L === N && up), planted = down && L.air < 0.02; L.floating = down && !planted;
       for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = planted;
-      if (planted) this.#stand(L, L === S ? (this.first ? 1 : min(1, 0.1 + this.t / C.trust)) : 1 - 0.97 * smooth((u - 0.65) / 0.35), L === N ? u : 0);
+      if (planted) this.#stand(L, L === S ? (this.first ? 1 : min(1, 0.1 + this.t / C.trust)) : 1 - 0.97 * this.leaving, L === N && !this.first ? u : 0);
       else { rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1); for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } if (down) g.reachDown(L); else this.#swing(L); }
     }
   }
 
+  // How far has the rear foot left already, as far as his weight goes (0 to 1)? Waiting for his weight to come over, it pushes again
+  get leaving() { return this.halt ? 0 : smooth((this.t / this.K.both - 0.65) / 0.35) * (1 - clamp(this.held / 0.06, 0, 1)); }
+
   // Both feet down: the spot nearest to p that lies between the two soles. A foot up on its toes has only its toes to give, and one that is about to leave counts less and less
   #between(p) {
-    const { S, N, K, b } = this, C = this.style, gone = this.halt ? 0 : smooth((this.t / K.both - 0.65) / 0.35), w = sqrt(C.sideFirst), pts = [], put = (L, x, y) => { this.#on(L, x, y, v1); pts.push([v1.dot(b.fwd), v1.dot(b.left) * w]); };
+    const { S, N, K, b } = this, C = this.style, gone = this.leaving, w = sqrt(C.sideFirst), pts = [], put = (L, x, y) => { this.#on(L, x, y, v1); pts.push([v1.dot(b.fwd), v1.dot(b.left) * w]); };
     for (const x of [C.heel, C.toe]) for (const y of [-C.side, C.side]) put(S, x, y);
     const only = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w), up = smooth(N.peel / 0.06);
     if (gone < 1) { for (const x of [lerp(C.heel, 0.13, up), lerp(C.toe, 0.17, up)]) for (const y of [-C.side, C.side]) put(N, x, y); const both = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w); only[0] = lerp(both[0], only[0], gone); only[1] = lerp(both[1], only[1], gone); }

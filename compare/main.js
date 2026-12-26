@@ -31,7 +31,7 @@ const CLIPS = {
 // The rows of buttons. A group without a move stays hidden
 const GROUPS = { basic: 'Basic', moves: 'Moves', actions: 'Actions' };
 // group: which row of buttons · gait: the clip while he travels · ask: what we tell ours to do (m/s), so that he really goes as fast as the clip · go: which way, [left, forward]
-// strafe: keep facing ahead · crouch: stay down · turn: how far (rad, + = left), with the clip of the same name · warm: seconds he runs before you see him
+// strafe: keep facing ahead · crouch: stay down · quiet: half-way down only, with long soft steps · turn: how far (rad, + = left), with the clip of the same name · warm: seconds he runs before you see him
 // does: an action of ours, src/actions.js. [when ours gets there, when the clip gets there, when a clip that goes round and round fades out again] (s): both hit at the same moment
 // begins / ends: starts from / comes to a stand · every: start again after this long (s) · look: how long the tools watch (s) · view: seen from here at first · wide: so much must fit into the picture, from the middle to its edge (m)
 const ACTS = {
@@ -47,8 +47,8 @@ const ACTS = {
   back:   { group: 'moves', name: 'Back', look: 4, gait: 'back', ask: 0.9, go: [0, -1], strafe: true, warm: 5, note: 'Backwards, still facing ahead. Clip: Walk_Backwards.' },
   sideL:  { group: 'moves', name: 'Side left', look: 4, gait: 'sideL', ask: 0.7, go: [1, 0], strafe: true, warm: 5, view: 'front', note: 'To his left. The clip crosses its legs at every step, and its feet slide.' },
   sideR:  { group: 'moves', name: 'Side right', look: 4, gait: 'sideR', ask: 0.7, go: [-1, 0], strafe: true, warm: 5, view: 'front', note: 'To his right. The clip crosses its legs at every step, and its feet slide.' },
-  sneak:  { group: 'moves', name: 'Sneak', look: 5, gait: 'sneak', ask: 0.57, crouch: true, warm: 6, note: 'Walking in a crouch. Clip: Crouch_Walk.' },
-  quiet:  { group: 'moves', name: 'Quiet', look: 4, gait: 'quiet', ask: 0.97, warm: 5, note: 'The clip creeps half sideways on bent knees. Ours has no such walk yet: this is his normal one at the same speed.' },
+  sneak:  { group: 'moves', name: 'Sneak', look: 5, gait: 'sneak', ask: 0.57, crouch: true, warm: 6, note: 'Walking in a crouch. Clip: Crouch_Walk. Its weight never comes over the foot that stands, so nobody could copy it exactly: ours sways from foot to foot.' },
+  quiet:  { group: 'moves', name: 'Quiet', look: 4, gait: 'quiet', ask: 0.98, crouch: true, quiet: true, warm: 5, note: 'Long soft steps on bent knees. Clip: Walk_Stealth. It goes half sideways, with its weight up to 20 cm beside the foot that stands. Ours walks straight ahead.' },
   about:  { group: 'moves', name: 'Turn back', look: 3.4, turn: Math.PI - 0.01, every: 5, note: 'Half a turn to the left on the spot.' },
   turnR:  { group: 'moves', name: 'Turn right', look: 2.6, turn: -Math.PI / 2, every: 4.2, note: 'A quarter turn to the right on the spot.' },
   slow:   { group: 'moves', name: 'Go slow', look: 3.4, gait: 'walk', ask: 0.6, begins: true, every: 5.4, note: 'From a stand to 0.6 m/s. There is no start clip: the baked one fades into Walk_Relaxed in 0.3 s, played at two thirds of its pace.' },
@@ -117,7 +117,7 @@ async function boot() {
   function order(t) {
     const A = ACTS[act], I = hero.input, [x, z] = way(A); let v = 0;
     if (A.gait) v = A.begins ? (t > GO ? A.ask : 0) : A.ends ? (t < GO ? A.ask : 0) : warm && run < 1.4 ? Math.min(3.3, A.ask) : A.ask;
-    I.crouch = act === 'crouch' ? t > GO && t < 3.4 : !!A.crouch; I.strafe = !!A.strafe;
+    I.crouch = act === 'crouch' ? t > GO && t < 3.4 : !!A.crouch; I.quiet = !!A.quiet; I.strafe = !!A.strafe;
     I.move.set(x * v, 0, z * v); I.heading = A.turn && t > GO ? A.turn : 0;
   }
   function tick() {
