@@ -17,12 +17,18 @@ import { Glow } from './glow.js';
 import * as shade from './shade.js';
 
 // side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [84, 5, 0], glow: false, mirror: 0.3 } };
+export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 } };
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple' };
 const FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
-const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litter/, 'litter'], [/snow/, 'snow'], [/ice/, 'ice'], [/lava/, 'rock'], [/sand|beach|dune|bed/, 'sand'], [/pebble|gravel/, 'gravel'], [/rock|stone/, 'rock'], [/soil|earth|path|bank|mud|field/, 'soil'], [/street|road|asphalt/, 'asphalt'], [/floor|slab|tile|pav/, 'tiles'], [/concrete|yard/, 'concrete'], [/wood|plank|board/, 'boards']];
+const GUESS = [[/grass|meadow/, 'grass', 0.75], [/moss/, 'moss'], [/leaves|litter/, 'litter'], [/snow/, 'snow'], [/ice/, 'ice'], [/lava/, 'lava'], [/sand|beach|dune|bed/, 'sand'], [/pebble|gravel/, 'gravel'], [/rock|stone/, 'rock'], [/soil|earth|path|bank|mud|field/, 'soil'], [/street|road|asphalt/, 'asphalt'], [/floor|slab|tile|pav/, 'tiles'], [/concrete|yard/, 'concrete'], [/wood|plank|board/, 'boards']];
 
+// The paints every place offers to the hand (EARTHS in model.js), as the new look shows them. A place's own paint of the same name comes before these, with its own `real`.
+// Nothing outside is as white or as black as a screen can be: fresh snow gives back about two thirds here, or it burns out in the sun and has no shape left
+const EARTH_REAL = {
+  meadow: { stuff: 'grass', colour: '#5d6a33', blades: 0.75 }, soil: { stuff: 'soil', colour: '#6b5642' }, beach: { stuff: 'sand', colour: '#c0a67e' }, stones: { stuff: 'gravel', colour: '#7f7a72' }, snow: { stuff: 'snow', colour: '#cfd5da', high: 0.2 },
+  'ice, slippery': { stuff: 'ice', colour: '#7f9ca8' }, 'lava, too hot': { stuff: 'lava', colour: '#ff5a1c', glow: 5 }, coral: { stuff: 'concrete', colour: '#96503e' }, teal: { stuff: 'concrete', colour: '#3f6b6e' }, mustard: { stuff: 'concrete', colour: '#a5823f' }, cream: { stuff: 'concrete', colour: '#bdb29c' }, night: { stuff: 'asphalt', colour: '#3a3d47' },
+};
 /** Where the ground is even, one large square does the work of 4, 16 or 64 small ones: nobody sees 2 mm. The heights stay those of the physics → corners of the triangles */
 export function weave(H, n) {
   const M = n + 1, out = [], even = (i, k, s) => { const a = H[i * M + k], b = H[i * M + k + s], c = H[(i + s) * M + k], d = H[(i + s) * M + k + s]; for (let x = 0; x <= s; x++) for (let z = 0; z <= s; z++) { const u = x / s, w = z / s, y = u + w <= 1 ? a + u * (c - a) + w * (b - a) : d + (1 - u) * (b - d) + (1 - w) * (c - d); if (Math.abs(y - H[(i + x) * M + k + z]) > 0.002) return false; } return true; };
@@ -77,7 +83,7 @@ export class Real {
   // ── the ground ──
   #paints() {
     const { uP, uQ } = this.u, all = this.place.paints; all.slice(0, shade.PAINTS).forEach((p, i) => {
-      const r = p.real ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
+      const r = p.real ?? (p.extra ? EARTH_REAL[p.name] : null) ?? {}, g = GUESS.find(([re]) => re.test(p.name)), made = r.stuff ?? g?.[1] ?? 'plaster'; tone(r.colour ?? p.colour, r.colour ? { [r.colour]: r.colour } : this.look.colours, c); uP.value[i].set(c.r, c.g, c.b, number(made)); const s = r.steep ? all.findIndex((q) => q.name === r.steep) : -1;
       uQ.value[i].set(p.hot ? -6 : r.glow ? -r.glow : r.blades ?? (r.stuff ? 0 : g?.[2] ?? 0), r.wet ?? 0, s, r.high ?? 0);
     });
   }

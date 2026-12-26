@@ -6,7 +6,8 @@
 // More options for every shape:      stuff: 'bark'   what it is made of (stuff.js)       shade: 0..1   how much light gets there (inside a crown 0.4)       crisp: true   keep the corners of a round thing
 // More shapes, for a kind's own `real.make(b, d, variant, far)`:
 //   limb(points, r0, r1, colour, o)      a bent, tapering branch or trunk through [[x, y, z], …]
-//   card(leaf, w, h, colour, o)          a picture of leaves (leaves.js) on a sheet that starts at `at` and goes up; bend: rad it curls over; round: [x, y, z] = middle of the crown, the light falls on it as on a ball
+//   card(leaf, w, h, colour, o)          a picture of leaves (leaves.js) on a sheet that starts at `at` and goes up; bend: rad it curls over; round: [x, y, z] = middle of the crown, the light falls on it as on a ball;
+//                                        foot0: 0..1 how much light its lower end still gets; hue: [r, g, b] factors up to 1, so that no two twigs are the same green
 //   lathe([[r, y], …], colour, o)       a turned thing: pot, bottle, lantern, dome
 //   stone(r, colour, o)                  a rock with a flat foot; squash, seed
 // `top: 'moss'` (or snow, sand, litter, soil) on a shape or on `real` of a kind: that settles on whatever looks upward.
@@ -41,12 +42,12 @@ export class Shape {
   // P corners, N normals, T four numbers per corner (place on the face in metres, half the size of the face or 0), K what kind.y says
   #add(S, colour, o, P, N, T, K = null, lift = 0) {
     const { at = [0, 0, 0], turn = 0, lean = [0, 0], glow = 0, sway = 0, cut = false, shade = 1 } = o, tint = colour === 'tint', { stuff: made, colours } = this.o, num = ++this.count % 97;
-    q.setFromEuler(e.set(lean[0], turn, lean[1], 'YXZ')); m.compose(v.set(...at), q, one); if (tint) c.set('#fff'); else if (glow >= 0.5) c.set(colour); else tone(colour, colours); c.convertLinearToSRGB(); const r = c.r, g = c.g, b = c.b;
+    q.setFromEuler(e.set(lean[0], turn, lean[1], 'YXZ')); m.compose(v.set(...at), q, one); if (tint) c.set('#fff'); else if (glow >= 0.5) c.set(colour); else tone(colour, colours); if (o.hue) { c.r *= o.hue[0]; c.g *= o.hue[1]; c.b *= o.hue[2]; } c.convertLinearToSRGB(); const r = c.r, g = c.g, b = c.b, foot = o.foot0 ?? 1;
     const own = o.stuff ?? (typeof made === 'string' ? made : made?.[colour]) ?? (tint ? undefined : MADE[colour]) ?? made?.all ?? 'plain', st = S === this.green ? o.leaf : number(own), cover = o.top?.length === 2 ? this.o.top : o.top ?? this.o.top, lid = cover && !glow ? number(cover) : -1; let top = 0; if (sway) for (let i = 1; i < P.length; i += 3) top = max(top, P[i] + lift);
     for (let i = 0, j = 0; i < P.length; i += 3, j += 4) {
       v.set(P[i], P[i + 1] + lift, P[i + 2]); const h = v.y; v.applyMatrix4(m); n.set(N[i], N[i + 1], N[i + 2]).applyQuaternion(q); S.p.push(v.x, v.y, v.z);
       if (o.round) { n.multiplyScalar(0.35); const x = v.x - o.round[0], y = v.y - o.round[1], z = v.z - o.round[2], l = hypot(x, y, z) || 1; n.x += x / l; n.y += y / l + 0.25; n.z += z / l; n.normalize(); }
-      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, shade); S.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3], lid);
+      S.n.push(n.x, n.y, n.z); S.c.push(r, g, b, foot < 1 ? shade * (foot + (1 - foot) * T[j + 1]) : shade); S.f.push(glow, tint ? 1 : 0, sway && top > 0 ? sway * max(0, h / top) : 0, cut ? (n.y < -0.9 ? 2 : 1) : 0); S.t.push(T[j], T[j + 1], T[j + 2], T[j + 3]); S.k.push(st, K === null ? num : K[i / 3], lid);
     }
     return this;
   }

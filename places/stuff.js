@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 
-export const LAYERS = 24;
+export const LAYERS = 26;
 const S = (layer, size, bump, rough, o = {}) => ({ layer, size, bump, rough, metal: 0, wear: 0.4, vary: 1, grain: false, ...o });
 export const STUFF = {
   plain: S(9, 1.6, 0.25, [0.55, 0.8], { vary: 0.45 }),            // whatever nobody named: matt, a little uneven
@@ -22,7 +22,9 @@ export const STUFF = {
   boards: S(20, 1.2, 1, [0.6, 0.9], { grain: true, wear: 0.5 }), brick: S(8, 0.96, 1, [0.75, 0.95]), plaster: S(9, 2.2, 0.8, [0.75, 0.95], { wear: 0.6 }), concrete: S(10, 2.4, 0.8, [0.65, 0.95], { wear: 0.6 }),
   metal: S(11, 1.2, 0.6, [0.3, 0.55], { wear: 0.8 }), steel: S(11, 1.2, 0.5, [0.25, 0.5], { metal: 1, wear: 0 }), plastic: S(11, 1, 0.15, [0.28, 0.42], { vary: 0.3, wear: 0 }), rust: S(12, 1.1, 1, [0.65, 1]),
   cloth: S(13, 0.2, 0.6, [0.8, 1], { wear: 0 }), tiles: S(14, 1.2, 1, [0.35, 0.75]), asphalt: S(15, 1.4, 1, [0.7, 0.95]), litter: S(16, 1.15, 1, [0.7, 1]), moss: S(19, 0.55, 1, [0.85, 1]), straw: S(21, 0.8, 1, [0.75, 1], { grain: true }), roof: S(22, 1.2, 1, [0.6, 0.9]), ice: S(23, 3, 0.5, [0.06, 0.3]),
-  skin: S(5, 0.5, 0.3, [0.4, 0.6], { vary: 0.4, wear: 0 }),       // fruit, shells, wax: smooth and a bit glossy
+  skin: S(5, 0.5, 0.12, [0.4, 0.6], { vary: 0.4, wear: 0 }),       // fruit, shells, wax: smooth and a bit glossy
+  lava: S(24, 2.6, 1, [0.7, 1]),                                     // dark crust, glowing cracks: needs `glow` or `hot` on the paint
+  palmtrunk: S(25, 0.95, 1, [0.8, 1], { wear: 0.1 }),              // rings of old leaves, across the trunk
   room: S(9, 1, 0, [0.08, 0.08], { vary: 0, wear: 0 }),            // a window with a room behind it (scene draws the room, there is no picture)
   waves: S(17, 3, 1, [0.05, 0.1]), noise: S(18, 8, 0, [1, 1]),
 };
@@ -73,7 +75,9 @@ const PICTURE = /* glsl */`
       vec4 a = cells(uv * 13.0, ivec2(13), 3, 0.8), b = cells(uv * 34.0, ivec2(34), 6, 0.9); float ya = clamp(min((a.y - a.x) * 2.2, 1.25 - 2.0 * a.x), 0.0, 1.0), yb = clamp(min((b.y - b.x) * 2.0, 1.3 - 2.0 * b.x), 0.0, 1.0), big = step(0.42, a.z); ya = sqrt(ya) * big; yb = sqrt(yb) * 0.42;
       h = max(ya * (0.7 + 0.3 * a.z), yb); float z = ya > yb ? a.z : b.z; c = mix(vec3(0.72, 0.74, 0.78), vec3(1.3, 1.24, 1.12), fract(z * 17.3)) * (0.3 + 0.8 * smoothstep(0.0, 0.5, h)); c *= 1.0 + 0.2 * fbm(uv, ivec2(40), 2, 14);
     } else if (id == 5) { // snow
-      float a = fbm(uv, ivec2(3), 5, 4), g = rnd(ivec2(uv * 512.0), 3); h = 0.5 + 0.3 * a + 0.04 * bumps(uv * 90.0, ivec2(90), 8); c = mix(vec3(0.93, 0.96, 1.0), vec3(1.02, 1.01, 1.0), h) * (0.97 + 0.06 * g);
+       // blown by the wind: soft mounds, low torn ridges, clumps, grains. Bluish in the hollows
+      float a = fbm(uv, ivec2(3), 5, 4), g = rnd(ivec2(uv * 512.0), 3), w = fbm(uv, ivec2(4), 3, 21), ridge = 1.0 - abs(fbm(uv + 0.05 * w, ivec2(3, 9), 4, 33)) * 2.6; vec4 k = cells(uv * 34.0 + 0.8 * a, ivec2(34), 9, 1.0); float clump = max(0.0, 0.5 - k.x) * step(0.55, k.z) * smoothstep(-0.15, 0.3, w);
+      h = clamp(0.4 + 0.3 * a + 0.16 * max(ridge, 0.0) + 0.22 * clump + 0.05 * bumps(uv * 110.0, ivec2(110), 8), 0.0, 1.0); c = mix(vec3(0.74, 0.82, 0.93), vec3(1.05, 1.04, 1.02), smoothstep(0.25, 0.68, h)) * (0.93 + 0.12 * g);
     } else if (id == 6) { // bark: long plates with deep furrows, runs along y
       vec2 q = uv + vec2(0.05 * fbm(uv, ivec2(4, 3), 4, 2), 0.03 * fbm(uv, ivec2(6), 2, 8)); vec4 k = cells(vec2(q.x * 11.0, q.y * 2.0), ivec2(11, 2), 5, 1.0), k2 = cells(vec2(q.x * 23.0, q.y * 6.0), ivec2(23, 6), 9, 1.0); float rg = abs(fbm(q, ivec2(9, 2), 4, 33)), fi = fbm(q, ivec2(48, 7), 4, 12), f = smoothstep(0.0, 0.34, k.y - k.x + 0.25 * fi) * smoothstep(0.0, 0.13, rg + 0.05), f2 = smoothstep(0.0, 0.3, k2.y - k2.x + 0.3 * fi);
       h = 0.1 + 0.5 * f * (0.6 + 0.4 * f2) + 0.34 * fi * (0.4 + 0.6 * f) + 0.1 * k.z; c = mix(vec3(0.4, 0.36, 0.33), vec3(1.25, 1.2, 1.12), smoothstep(0.08, 0.72, h)) * (0.85 + 0.3 * k2.z) * (1.0 + 0.3 * fi); c = mix(c, vec3(0.85, 1.05, 0.68) * (0.6 + 0.8 * h), 0.5 * smoothstep(0.1, 0.35, fbm(uv, ivec2(4), 5, 40)));
@@ -99,7 +103,7 @@ const PICTURE = /* glsl */`
     } else if (id == 14) { // paving slabs 40 × 40 cm
       vec2 p = uv * 3.0; p.x += 0.5 * mod(floor(p.y), 2.0) * 0.0; ivec2 b = wrap(ivec2(floor(p)), ivec2(3)); vec2 f = fract(p); float a = fbm(uv, ivec2(6), 5, 6), e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.4 + 0.0035 * a, r = rnd(b, 8), j = smoothstep(0.004, 0.011, e); h = mix(0.2, 0.66 + 0.1 * (r - 0.5) + 0.1 * a + 0.05 * smoothstep(0.0, 0.03, e), j); c = mix(vec3(0.42, 0.4, 0.37), vec3(1.0) * (0.84 + 0.32 * r) * (1.0 + 0.3 * a), j);
     } else if (id == 15) { // asphalt: grit in tar, a crack
-      vec4 a = cells(uv * 70.0, ivec2(70), 5, 0.9), b = cells(uv * 120.0, ivec2(120), 9, 1.0); float w = fbm(uv, ivec2(3), 5, 7); vec4 k = cells((uv + 0.09 * w) * 2.0, ivec2(2), 21, 1.0); float cr = max(smoothstep(0.003, 0.012, k.y - k.x), step(-0.04, w)); float g = clamp(1.0 - 1.7 * a.x, 0.0, 1.0); h = (0.35 + 0.35 * g * a.z + 0.14 * (1.0 - b.x) + 0.16 * w) * mix(0.35, 1.0, cr); c = mix(vec3(0.8, 0.81, 0.84), vec3(1.5, 1.47, 1.42), g * step(0.62, a.z)) * (0.85 + 0.3 * b.z) * (1.0 + 0.35 * w) * mix(0.6, 1.0, cr);
+      vec4 a = cells(uv * 120.0, ivec2(120), 5, 0.9), b = cells(uv * 190.0, ivec2(190), 9, 1.0); float w = fbm(uv, ivec2(3), 5, 7); vec4 k = cells((uv + 0.09 * w) * 2.0, ivec2(2), 21, 1.0); float cr = max(smoothstep(0.001, 0.007, k.y - k.x), step(-0.12, w)); float g = clamp(1.0 - 1.7 * a.x, 0.0, 1.0); h = 0.42 + 0.24 * g * a.z + 0.08 * (1.0 - b.x) + 0.22 * w; c = mix(vec3(0.8, 0.81, 0.84), vec3(1.5, 1.47, 1.42), g * step(0.62, a.z)) * (0.85 + 0.3 * b.z) * (1.0 + 0.35 * w) * mix(0.42, 1.0, cr);      // the crack is only dark: as a groove its wet rims shone white
     } else if (id == 16) { // fallen leaves and needles
       h = 0.1 + 0.1 * fbm(uv, ivec2(14), 3, 5); c = vec3(0.4, 0.34, 0.28);
       for (int i = 0; i < 4; i++) { int n = 34 + 7 * i; vec2 b = strokes(i % 2 == 0 ? uv : uv.yx, ivec2(n, 11 + i), i - 1, 30 + i * 11, 0.2); if (b.x * 0.4 > h) { h = b.x * 0.4; c = mix(vec3(0.75, 0.55, 0.38), vec3(1.15, 0.85, 0.55), b.y); } }
@@ -118,6 +122,12 @@ const PICTURE = /* glsl */`
       h = 0.1; c = vec3(0.35, 0.3, 0.22); for (int i = 0; i < 6; i++) { vec2 b = strokes(uv, ivec2(34 + 6 * i, 3 + i), i % 3 == 0 ? 1 : 0, 20 + i * 9, 0.75); float y = b.x * (0.5 + 0.1 * float(i)); if (y > h) { h = y; c = mix(vec3(0.75, 0.68, 0.55), vec3(1.35, 1.25, 1.0), b.y) * (0.55 + 0.6 * y); } }
     } else if (id == 22) { // roof tiles, each lying on the one below
       vec2 p = uv * vec2(5.0, 4.0); float row = floor(p.y); p.x += 0.5 * mod(row, 2.0); ivec2 b = wrap(ivec2(floor(p)), ivec2(5, 4)); vec2 f = fract(p); float a = fbm(uv, ivec2(14), 4, 6), r = rnd(b, 8), arc = f.y - 0.12 * (1.0 - pow(abs(f.x * 2.0 - 1.0), 2.0)), gap = smoothstep(0.0, 0.04, min(f.x, 1.0 - f.x)); h = (0.85 - 0.5 * f.y + 0.05 * r + 0.08 * a) * mix(0.6, 1.0, gap) * smoothstep(-0.02, 0.05, f.y); c = mix(vec3(0.74, 0.68, 0.68), vec3(1.2, 1.12, 1.04), r) * (1.0 + 0.4 * a) * mix(0.55, 1.0, gap) * mix(0.45, 1.0, smoothstep(0.0, 0.1, f.y));
+    } else if (id == 24) { // lava: plates of crust, drifting apart, and what shows between them
+      vec2 q = uv + 0.09 * vec2(fbm(uv, ivec2(4), 4, 1), fbm(uv, ivec2(4), 4, 5)); vec4 k = cells(q * 4.0, ivec2(4), 7, 1.0), k2 = cells(q * 11.0, ivec2(11), 17, 1.0); float a = fbm(uv, ivec2(6), 5, 9), r = abs(fbm(q, ivec2(9, 7), 4, 13)), heat = max(1.0 - smoothstep(0.0, 0.13 + 0.12 * a, k.y - k.x), 0.7 * (1.0 - smoothstep(0.0, 0.07, k2.y - k2.x)) * smoothstep(-0.1, 0.25, a));
+      h = mix(0.55 + 0.25 * a + 0.25 * r + 0.1 * (k.z - 0.5), 0.12, heat); c = mix(vec3(0.045, 0.08, 0.13) * (0.7 + 0.8 * a + 0.5 * k2.z), vec3(1.5, 1.9, 1.5) * (0.35 + 0.65 * heat), smoothstep(0.1, 0.75, heat));
+    } else if (id == 25) { // trunk of a palm: the scars of old leaves, not quite level, not equally far apart
+      float w = fbm(uv, ivec2(3, 4), 4, 3), y = uv.y * 9.0 + 0.55 * w, f = fract(y), n = rnd(wrap(ivec2(0, int(floor(y))), ivec2(1, 9)), 4), fib = bumps(uv * vec2(70.0, 9.0), ivec2(70, 9), 21), split = smoothstep(0.0, 0.05, abs(bumps(uv * vec2(14.0, 9.0), ivec2(14, 9), 27)) + 0.02), line = smoothstep(0.0, 0.16, f) * smoothstep(1.0, 0.93, f);
+      h = (0.35 + 0.3 * f * (0.5 + 0.5 * n) + 0.12 * fib + 0.14 * w) * mix(0.55, 1.0, line) * mix(0.75, 1.0, split); c = mix(vec3(0.5, 0.45, 0.4), vec3(1.14, 1.1, 1.04), smoothstep(0.12, 0.6, h)) * (0.86 + 0.28 * n) * (1.0 + 0.25 * fib);
     } else { // ice: white cracks in clear blue, scratches
       vec2 q = uv + 0.07 * vec2(fbm(uv, ivec2(3), 4, 1), fbm(uv, ivec2(3), 4, 5)); vec4 k = cells(q * 3.0, ivec2(3), 7, 1.0), k2 = cells(q * 7.0, ivec2(7), 17, 1.0); float a = fbm(uv, ivec2(3), 5, 9), cr = 1.0 - smoothstep(0.0, 0.03, k.y - k.x), c2 = 1.0 - smoothstep(0.0, 0.02, k2.y - k2.x), s = strokes(uv, ivec2(20, 3), 2, 60, 0.05).x; h = 0.6 - 0.2 * cr - 0.07 * c2 - 0.06 * s + 0.08 * a; c = mix(vec3(0.72, 0.86, 0.95), vec3(1.05), clamp(a + 0.4, 0.0, 1.0)) + 0.75 * cr + 0.3 * c2 + 0.2 * s;
     }
@@ -125,7 +135,7 @@ const PICTURE = /* glsl */`
   }`;
 
 // how deep the relief of each layer is, in metres, and for how many metres one picture stands: together they give the slopes
-const DEEP = [0.05, 0.03, 0.022, 0.09, 0.05, 0.05, 0.035, 0.004, 0.02, 0.01, 0.014, 0.006, 0.012, 0.003, 0.018, 0.012, 0.03, 0.22, 0, 0.04, 0.014, 0.02, 0.05, 0.03];
+const DEEP = [0.05, 0.03, 0.022, 0.09, 0.05, 0.12, 0.035, 0.004, 0.02, 0.01, 0.014, 0.006, 0.012, 0.003, 0.018, 0.0045, 0.03, 0.22, 0, 0.04, 0.014, 0.02, 0.05, 0.03, 0.07, 0.022];
 const WIDE = Array.from({ length: LAYERS }, (_, i) => Object.values(STUFF).find((s) => s.layer === i)?.size ?? 1.2);
 
 let made = null;

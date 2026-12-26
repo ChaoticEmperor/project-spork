@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // leaves.js — pictures of leaves, drawn with a canvas when the page starts, and the plants that are built from them.
 //
-// A leaf picture is 256 × 256 with a hole round the leaves. Its colour is a factor (128 = the colour of the thing), so a red tint gives an autumn tree.
+// A leaf picture is 512 × 512 (drawn in units of 256) with a hole round the leaves. Its colour is a factor (128 = the colour of the thing), so a red tint gives an autumn tree.
 // The stalk is at the bottom middle. Used with b.card(name, …) in a kind's real.make. All plants here are functions (b, d, options): b = Shape, d = the dice of this variant.
 // A crown is not a ball with leaves painted on: it is a trunk, branches, and 40 to 150 cards with a small twig on each. Their normals point away from the middle of the crown, so the light rolls over it softly.
 // ─────────────────────────────────────────────────────────────────────────────
 import { DataArrayTexture, RGBAFormat, LinearFilter, LinearMipmapLinearFilter, ClampToEdgeWrapping } from 'three';
 import { dice, lerp, clamp } from './kit.js';
 
-const SIDE = 256, { sin, cos, PI, min, max, abs, sqrt } = Math, TAU = 2 * PI;
+const SIDE = 512, UNIT = 256, { sin, cos, PI, min, max, abs, sqrt } = Math, TAU = 2 * PI;
 export const LEAF = { needles: 0, twig: 1, fern: 2, palm: 3, blades: 4, herb: 5, ivy: 6, wheat: 7, banana: 8, bamboo: 9, bare: 10, snowy: 11 };
 const grey = (l, warm = 0) => `rgb(${[l * (1 + warm), l, l * (1 - warm)].map((v) => Math.round(clamp(v, 0, 255))).join()})`;
 
@@ -18,9 +18,21 @@ function oval(g, x, y, a, long, wide, l, warm = 0, vein = true) {
   if (vein) { g.fillStyle = 'rgba(0,0,0,0.14)'; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(wide * 0.7, -long * 0.25, wide * 0.6, -long * 0.75, 0, -long); g.fill(); g.strokeStyle = 'rgba(255,255,220,0.3)'; g.lineWidth = Math.max(0.8, wide * 0.05); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -long * 0.93); g.stroke(); } g.restore();
 }
 const stroke = (g, w, l, pts, warm = 0.15) => { g.strokeStyle = grey(l, warm); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) g.lineTo(...pts[i]); g.stroke(); };
-function needles(g, d, snow) { // a spruce branch: twigs left and right, needles all round each
-  const twig = (x, y, a, long, k) => { const X = x + sin(a) * long, Y = y - cos(a) * long; stroke(g, 2.4, 62, [[x, y], [X, Y]], 0.25); const n = Math.round(long / 2.1); for (let i = 0; i < n; i++) { const t = i / n, px = lerp(x, X, t), py = lerp(y, Y, t); for (const s of [-1, 1]) { const r = d(k + i * 2 + (s > 0 ? 1 : 0)), b = a + s * (0.95 - 0.35 * t) + (r - 0.5) * 0.4, l = (9.5 - 4 * t) * (0.8 + 0.4 * r); stroke(g, 1.75, snow ? 52 + 30 * r : 84 + 74 * r * (0.5 + 0.5 * t), [[px, py], [px + sin(b) * l, py - cos(b) * l]], 0.02); } } if (snow) for (let i = 2; i < n; i += 2) { const t = i / n; g.fillStyle = grey(236 + 16 * d(k + i)); g.beginPath(); g.ellipse(lerp(x, X, t), lerp(y, Y, t), 7.5 * (1 - 0.4 * t), 5 + 3 * d(k + i + 1), a, 0, TAU); g.fill(); } };
-  for (let i = 0; i < 8; i++) { const t = 0.04 + i * 0.112, l = 104 * (1 - t) ** 0.8 + 10; for (const s of [-1, 1]) { const u = t + s * 0.02; twig(128, 252 - 246 * u, s * (1.02 - 0.32 * t), l * (0.8 + 0.35 * d(i * 3 + s + 900)), i * 211 + (s + 1) * 53); } } twig(128, 254, 0, 244, 7000);
+// A spruce branch, about 1 m long: a crooked stem, side twigs of uneven length with gaps between them, small twigs on those, and thin needles of 2 cm on everything.
+// Dark near the stem, light at the tips. One side of each twig is lit and the other dark, so it looks round. Needles of one twig are drawn in four strokes (one per shade), or the page would open noticeably later.
+function needles(g, d, snow) {
+  let k = 0;
+  const twig = (pts, tone, needle, wood) => { // pts: the line it follows
+    stroke(g, wood, 46, pts, 0.3); for (let q = 0; q < 4; q++) { g.strokeStyle = grey(snow ? 44 + 9 * q : clamp(tone + [-34, 40, -14, 16][q], 20, 225), 0.02 + 0.03 * d(++k)); g.lineWidth = 0.9; g.beginPath(); for (let s = 0; s < pts.length - 1; s++) { const [x, y] = pts[s], [X, Y] = pts[s + 1], l = Math.hypot(X - x, Y - y), a = Math.atan2(X - x, y - Y); for (let i = (q >> 1) * 1.05; i < l; i += 2.1) { const t = i / l, r = d(++k), end = (s + t) / (pts.length - 1), n = needle * (1.05 - 0.4 * end) * (0.75 + 0.5 * r); { const e = q % 2 ? -1 : 1, b = a + e * (0.98 - 0.4 * end) + (r - 0.5) * 0.5, px = lerp(x, X, t), py = lerp(y, Y, t); g.moveTo(px, py); g.lineTo(px + sin(b) * n, py - cos(b) * n); } } } g.stroke(); }
+    if (snow) for (let s = 0; s < pts.length - 1; s++) for (let i = 0; i < 4; i++) { if (d(++k) < 0.22) continue; const t = i / 4 - 0.06, u = min(1, t + 0.34), [x, y] = pts[s], [X, Y] = pts[s + 1]; stroke(g, needle * (0.7 + 0.8 * d(++k)), 205 + 45 * d(++k), [[lerp(x, X, t), lerp(y, Y, t) - 1], [lerp(x, X, u), lerp(y, Y, u) - 1]], -0.02); }      // snow lies along the twigs, in pieces
+  };
+  const X = (t) => 128 + 5 * sin(t * 5 + 1) * t, Y = (t) => 254 - 243 * t;
+  for (const layer of [0, 1]) for (let i = 0; i < 11; i++) for (const e of [-1, 1]) { // two layers: the lower one darker, with only a few twigs that show through the gaps
+    const t = (i + 0.35 + 0.6 * d(++k) + (layer ? 0 : 0.5)) / 11.6, r = d(++k), torn = d(++k) < 0.13, l = (100 * (1 - t) ** 0.72 * min(1, 0.45 + t * 3.2) + 9) * (torn ? 0.3 : 0.68 + 0.46 * r) * (layer ? 1 : 0.86); if (!layer && d(++k) < 0.75) continue;
+    const a = e * (1.08 - 0.45 * t + 0.42 * (d(++k) - 0.5)), droop = e * 0.24 * (d(++k) - 0.3), tone = (layer ? 80 : 42) + 36 * t + 34 * (d(++k) - 0.5), P = [[X(t), Y(t)]]; for (let q = 1; q <= 3; q++) { const w = a + droop * (q - 1), [x, y] = P[q - 1]; P.push([x + sin(w) * l / 3, y - cos(w) * l / 3]); }
+    twig(P, tone, 4.2, 1.5); if (l > 24) for (let q = 0; q < Math.round(l / 15); q++) { const u = 0.2 + 0.72 * (q + 0.6 * d(++k)) / (l / 15), s = min(2, Math.floor(u * 3)), f = u * 3 - s, x = lerp(P[s][0], P[s + 1][0], f), y = lerp(P[s][1], P[s + 1][1], f), side = q % 2 ? 1 : -1, w = a + droop * s + side * (0.75 + 0.3 * d(++k)), m = (0.3 * l * (1 - u) + 5) * (0.7 + 0.6 * d(++k)); twig([[x, y], [x + sin(w) * m, y - cos(w) * m]], tone + 26 + 22 * u, 3.8, 0.9); }
+  }
+  twig([0, 0.25, 0.5, 0.75, 1].map((t) => [X(t), Y(t)]), 104, 4.6, 3);
 }
 const DRAW = {
   needles: (g, d) => needles(g, d, false), snowy: (g, d) => needles(g, d, true),
@@ -43,9 +55,9 @@ const DRAW = {
 let made = null;
 /** the stack of leaf pictures, drawn at the first call */
 export function leaves() {
-  if (made) return made; const names = Object.keys(LEAF), data = new Uint8Array(SIDE * SIDE * 4 * names.length), k = document.createElement('canvas'); k.width = k.height = SIDE; const g = k.getContext('2d', { willReadFrequently: true });
+  if (made) return made; const names = Object.keys(LEAF), data = new Uint8Array(SIDE * SIDE * 4 * names.length), k = document.createElement('canvas'); k.width = k.height = SIDE; const g = k.getContext('2d', { willReadFrequently: true }); g.scale(SIDE / UNIT, SIDE / UNIT);
   for (const name of names) {
-    g.clearRect(0, 0, SIDE, SIDE); DRAW[name](g, dice(1, name)); const I = g.getImageData(0, 0, SIDE, SIDE).data, at = LEAF[name] * SIDE * SIDE * 4, sum = [0, 0, 0]; let n = 0; for (let i = 0; i < I.length; i += 4) if (I[i + 3] > 200) { sum[0] += I[i]; sum[1] += I[i + 1]; sum[2] += I[i + 2]; n++; }
+    g.clearRect(0, 0, UNIT, UNIT); DRAW[name](g, dice(1, name)); const I = g.getImageData(0, 0, SIDE, SIDE).data, at = LEAF[name] * SIDE * SIDE * 4, sum = [0, 0, 0]; let n = 0; for (let i = 0; i < I.length; i += 4) if (I[i + 3] > 200) { sum[0] += I[i]; sum[1] += I[i + 1]; sum[2] += I[i + 2]; n++; }
     for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) { const i = (y * SIDE + x) * 4, o = at + ((SIDE - 1 - y) * SIDE + x) * 4, a = I[i + 3]; for (let c = 0; c < 3; c++) data[o + c] = a > 60 ? I[i + c] : sum[c] / n; data[o + 3] = x === 0 || y === 0 || x === SIDE - 1 ? 0 : a; }      // the holes get the colour of the leaves, or a dark rim would show round each of them
   }
   const t = made = new DataArrayTexture(data, SIDE, SIDE, names.length); t.format = RGBAFormat; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.wrapS = t.wrapT = ClampToEdgeWrapping; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
@@ -54,14 +66,17 @@ export function leaves() {
 // ── plants ───────────────────────────────────────────────────────────────────
 /** a spruce, h metres high, r wide at the foot. leaf: 'needles' or 'snowy' */
 export function spruce(b, d, { h = 5, r = 1.3, trunk = 0.17, bark = '#6b5443', leaf = 'needles', colour = 'tint', far = false } = {}) {
-  const bend = 0.12 * (d(90) - 0.5); b.limb([[0, -0.1, 0], [0, 0.25, 0], [bend, h * 0.5, 0], [0, h * 0.98, 0]], trunk * 1.25, 0.015, bark, { stuff: 'bark', sides: far ? 5 : 9, foot: 1.35 });
-  const rows = far ? 9 : 15, turn = d(91) * 6; let k = 0;
-  if (!far) for (let i = 0; i < 6; i++) { const a = TAU * d(i + 70), y = 0.5 + 0.16 * i * h / 5; b.limb([[0, y, 0], [0.4 * sin(a), y + 0.03, 0.4 * cos(a)]], 0.02, 0.006, bark, { stuff: 'bark', sides: 3 }); }                     // dry stubs below the crown
+  const bend = 0.12 * (d(90) - 0.5); b.limb([[0, -0.1, 0], [0, 0.25, 0], [bend, h * 0.5, 0], [0, h * 0.98, 0]], trunk * 1.25, 0.015, bark, { stuff: 'bark', sides: far ? 4 : 7, foot: 1.35 });
+  const rows = far ? 8 : 14, turn = d(91) * 6; let k = 0;
+  if (!far) for (let i = 0; i < 4; i++) { const a = TAU * d(i + 70), y = 0.5 + 0.16 * i * h / 5; b.limb([[0, y, 0], [0.4 * sin(a), y + 0.03, 0.4 * cos(a)]], 0.02, 0.006, bark, { stuff: 'bark', sides: 3 }); }                     // dry stubs below the crown
   for (let i = 0; i < rows; i++) {
-    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.86 + 0.28 * d(100 + i)), n = Math.round((far ? 4.4 : 7) - (far ? 1.6 : 3.4) * t), lean = lerp(1.72, 0.75, t ** 1.6);
-    for (let j = 0; j < n; j++) { const e = d.range(200 + ++k, -0.22, 0.22), a = turn + i * 2.4 + j / n * TAU + e, L = l * (0.82 + 0.36 * d(300 + k)), o = { round: [0, y - 0.35 * l, 0], bend: -0.42 * (1 - t), sway: 0.35 * (0.4 + t), shade: 0.72 + 0.28 * t };
-      b.card(leaf, L * (far ? 1.05 : 0.95), L * 1.12, colour, { ...o, at: [0.03 * sin(a), y, 0.03 * cos(a)], turn: a, lean: [lean, 0.55 * (d(400 + k) - 0.5)], cup: 0.16 * L });
-      if (t < 0.85 && (!far || j % 2)) b.card(leaf, L * 0.66, L * 0.66, colour, { ...o, bend: 0, at: [L * 0.42 * sin(a + 0.3), y + 0.16 * L, L * 0.42 * cos(a + 0.3)], turn: a + 0.3 + (j % 2 ? 0.7 : -0.7), lean: [2.62, 0], shade: o.shade * 0.78 }); }      // twigs that hang down and close the crown from the side
+    const t = i / (rows - 1), y = lerp(h * 0.17, h * 0.95, t ** 0.93), l = (r * (1 - t) ** 0.85 + 0.16) * (0.82 + 0.36 * d(100 + i)), n = Math.round((far ? 4.4 : 6.4) - (far ? 1.6 : 3) * t), lean = lerp(1.78, 0.75, t ** 1.6);
+    for (let j = 0; j < n; j++) {
+      const e = d.range(200 + ++k, -0.3, 0.3), a = turn + i * 2.4 + j / n * TAU + e, L = l * (0.74 + 0.5 * d(300 + k)), up = y + 0.12 * (d(500 + k) - 0.5), g = d(600 + k), o = { round: [0, y - 0.35 * l, 0], sway: 0.35 * (0.4 + t), shade: 0.8 + 0.2 * t, foot0: 0.3 + 0.35 * t, hue: [0.7 + 0.3 * g, 0.78 + 0.2 * g, 0.62 + 0.38 * d(700 + k)] };
+      // the branch itself, then two smaller twigs that grow out of its outer half, one of them hanging: many small outlines instead of one large one
+      b.card(leaf, L * (far ? 1.05 : 0.8), L * 1.12, colour, { ...o, at: [0.03 * sin(a), up, 0.03 * cos(a)], turn: a, lean: [lean, 0.6 * (d(400 + k) - 0.5)], bend: -0.45 * (1 - t), cup: 0.2 * L });
+      if (t < 0.85 && (!far || j % 2)) for (const s of far ? [1] : [-1, 1]) { const w = d(800 + k * 2 + s), q = 0.3 + 0.3 * w, S = L * (0.46 + 0.22 * w); b.card(leaf, S * 0.95, S, colour, { ...o, at: [L * q * sin(a), up + L * 0.1 * (1 - s) - 0.05 * L, L * q * cos(a)], turn: a + s * (0.45 + 0.5 * w), lean: [s > 0 ? 1.95 + 0.6 * w : 1.35, 0.5 * s], shade: o.shade * (s > 0 ? 0.72 : 1), foot0: 0.55, hue: [min(1, o.hue[0] + 0.12), min(1, o.hue[1] + 0.08), o.hue[2]] }); }
+    }
   }
   b.card(leaf, 0.42, 0.62, colour, { at: [0, h * 0.9, 0], turn: turn, round: [0, h * 0.8, 0] }); b.card(leaf, 0.42, 0.62, colour, { at: [0, h * 0.9, 0], turn: turn + 1.57, round: [0, h * 0.8, 0] });
 }

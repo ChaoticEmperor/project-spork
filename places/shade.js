@@ -7,8 +7,8 @@
 // Every one of them shares: the sun with TWO shadow pictures (the place, drawn once; and him, drawn small in every picture), the light of the sky (scene.environment),
 // the dark of corners (bake.js) and the haze (air.js).
 //
-// Reads of pictures per pixel, the number a phone pays for (a shadow lookup of 5 taps counts as 5):
-//   thing 3 + corners 1 + sky light 2 + haze 1 + shadows 5 + 5 near him = 12 to 17      leaf 1 less      land 9 to 14 + the same      water 7 + 9
+// Reads of pictures per pixel, the number a phone pays for (a soft shadow is 9 taps, his own 4):
+//   thing 3 + corners 1 + sky light 2 + haze 1 + shadows 9 + 4 near him = 16 to 20      leaf 1 less      land 9 to 14 + the same      water 7 + 9
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { SKY } from './air.js';
@@ -22,9 +22,13 @@ const SUN = /* glsl */`
 #if NUM_DIR_LIGHTS > 0
   float sunSeen = 1.0; getDirectionalLightInfo(directionalLights[0], directLight);
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  if (receiveShadow) { DirectionalLightShadow ds = directionalLightShadows[0]; sunSeen = getShadow(directionalShadowMap[0], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[0]);
+  if (receiveShadow) { DirectionalLightShadow ds = directionalLightShadows[0]; 
+    #ifdef LEAF
+    ds.shadowBias -= 0.0016;      // a leaf must not lie in its own shadow: 20 cm further towards the sun
+    #endif
+    sunSeen = shadow9(directionalShadowMap[0], ds.shadowMapSize, vDirectionalShadowCoord[0].xyz + vec3(0.0, 0.0, ds.shadowBias));
     #if NUM_DIR_LIGHT_SHADOWS > 1
-    vec3 him = vDirectionalShadowCoord[1].xyz; if (him.x > 0.0 && him.x < 1.0 && him.y > 0.0 && him.y < 1.0) { ds = directionalLightShadows[1]; sunSeen *= getShadow(directionalShadowMap[1], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[1]); }
+    vec3 him = vDirectionalShadowCoord[1].xyz; if (him.x > 0.0 && him.x < 1.0 && him.y > 0.0 && him.y < 1.0) { ds = directionalLightShadows[1]; sunSeen *= mix(1.0, shadow4(directionalShadowMap[1], ds.shadowMapSize, him + vec3(0.0, 0.0, ds.shadowBias)), ds.shadowIntensity); }
     #endif
   }
   #endif
@@ -51,6 +55,19 @@ const WIND = /* glsl */`
   vW = spot.xyz;`;
 
 const SPILL = /* glsl */`
+  // Soft shadows without any grain. Three.js turns its five taps by a pattern on the screen, and that pattern shows as a weave on sand and leaves. Here the taps lie so that
+  // the chip's own blending adds up to a smooth hill 5 dots wide (9 taps) or 3 dots wide (4 taps): the weights Castano worked out for The Witness, 2013
+  #ifdef USE_SHADOWMAP
+  float shadow9(sampler2DShadow m, vec2 size, vec3 c) {
+    if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z > 1.0) return 1.0; vec2 p = c.xy * size, b = floor(p + 0.5), f = p + 0.5 - b, k = 1.0 / size; b = (b - 0.5) * k;
+    vec3 wx = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x), wy = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y), x = b.x + k.x * vec3((3.0 - 2.0 * f.x) / wx.x - 2.0, (3.0 + f.x) / 7.0, f.x / wx.z + 2.0), y = b.y + k.y * vec3((3.0 - 2.0 * f.y) / wy.x - 2.0, (3.0 + f.y) / 7.0, f.y / wy.z + 2.0);
+    return (wy.x * (wx.x * texture(m, vec3(x.x, y.x, c.z)) + wx.y * texture(m, vec3(x.y, y.x, c.z)) + wx.z * texture(m, vec3(x.z, y.x, c.z))) + wy.y * (wx.x * texture(m, vec3(x.x, y.y, c.z)) + wx.y * texture(m, vec3(x.y, y.y, c.z)) + wx.z * texture(m, vec3(x.z, y.y, c.z))) + wy.z * (wx.x * texture(m, vec3(x.x, y.z, c.z)) + wx.y * texture(m, vec3(x.y, y.z, c.z)) + wx.z * texture(m, vec3(x.z, y.z, c.z)))) / 144.0;
+  }
+  float shadow4(sampler2DShadow m, vec2 size, vec3 c) {
+    vec2 p = c.xy * size, b = floor(p + 0.5), f = p + 0.5 - b, k = 1.0 / size; b = (b - 0.5) * k; vec2 wx = vec2(3.0 - 2.0 * f.x, 1.0 + 2.0 * f.x), wy = vec2(3.0 - 2.0 * f.y, 1.0 + 2.0 * f.y), x = b.x + k.x * vec2((2.0 - f.x) / wx.x - 1.0, f.x / wx.y + 1.0), y = b.y + k.y * vec2((2.0 - f.y) / wy.x - 1.0, f.y / wy.y + 1.0);
+    return (wy.x * (wx.x * texture(m, vec3(x.x, y.x, c.z)) + wx.y * texture(m, vec3(x.y, y.x, c.z))) + wy.y * (wx.x * texture(m, vec3(x.x, y.y, c.z)) + wx.y * texture(m, vec3(x.y, y.y, c.z)))) / 16.0;
+  }
+  #endif
   // light that all the lamps, windows and lanterns throw around, gathered once on a map of the place (real.js). It fades with height
   vec3 spill(vec3 w, vec3 n) { return texture2D(uSpill, w.xz / 34.0 + 0.5).rgb * smoothstep(17.0, 13.5, max(abs(w.x), abs(w.z))) * (0.72 + 0.28 * n.y) / (1.0 + 0.045 * w.y * w.y); }
 `;
@@ -72,7 +89,7 @@ const SHARED = /* glsl */`
 `;
 const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);\n#include <opaque_fragment>`;
 // the colour of what settles on things, and how eagerly it does
-const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], snow: [0.72, 0.76, 0.8, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
+const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
 const HOLE = /* glsl */`
   #ifdef HOLE
   if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
@@ -177,7 +194,8 @@ export function leaf(u) {
   ], [
     ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol; varying float vShade; varying vec3 vUv3; uniform sampler2DArray uLeaves; uniform float uWet;`],
     ['#include <clipping_planes_fragment>', `${HOLE}
-      vec4 pic = texture(uLeaves, vUv3); vec2 dot1 = fwidth(vUv3.xy) * 256.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - mix(0.45, 0.33, small)) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
+      vec4 pic = texture(uLeaves, vUv3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - mix(0.5, 0.36, small)) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
+      float close = length(vW - cameraPosition); if (close < 1.9) { diffuseColor.a *= clamp((close - 1.2) / 0.7 * 1.3 - 0.15 + 0.3 * (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5), 0.0, 1.0); if (diffuseColor.a < 0.1) discard; }      // a branch right in front of the eye dissolves, or it would fill the picture
       float stain = noise3(vW.xz * 0.09 + vW.y * 0.05); diffuseColor.rgb = vCol * pic.rgb * 2.0 * (1.0 + 0.3 * stain);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.3, uWet);'],
     ['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'],
