@@ -1,0 +1,21 @@
+// cost.cjs — how long does one picture take, compared with an older version? NODE_PATH=$(npm root -g) node places/test/cost.cjs [git revision=main] [phone|high|simple] [places=forest,market,beach,site] [rounds=5]
+// Drawn without a graphics card: good for "dearer or cheaper than before", it says nothing about how fast a phone is. Three pages stand still beside each other and draw in turns: old, new, and old once more as a
+// check (if the two old ones differ, the machine was too busy). All three must draw the same number of dots. That is the trap: a page that has been open for more than two seconds has already gone over to
+// fewer dots by itself (tooSlow in main.js), one that was opened later has not, and looks 20 to 35% dearer for that alone. So every page is told here how many dots to draw, and a difference ends the test.
+const open = require('./open.cjs'), fs = require('fs'), path = require('path'), os = require('os'), { execSync } = require('child_process');
+const [, , rev = 'main', look = 'phone', ids = 'forest,market,beach,site', rounds = 5] = process.argv, here = path.resolve(__dirname, '../..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cost-')); process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+execSync(`git archive ${rev} places src package.json | tar x -C ${dir}`, { cwd: here }); fs.symlinkSync(path.join(here, 'node_modules'), path.join(dir, 'node_modules')); const before = require(path.join(dir, 'places/test/open.cjs'));
+const still = (g) => g.js(() => { window.go ??= window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => { window.next = f; return 1; }; }), on = (g) => g.js(() => { window.requestAnimationFrame = window.go; if (window.next) window.go(window.next); });
+const draw = (g, n) => g.js((n) => { const R = places.view.renderer, gl = R.getContext(), b = new Uint8Array(4), T = []; for (let i = 0; i < n; i++) { const t = performance.now(); R.render(places.view.scene, places.view.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); T.push(performance.now() - t); } return T.slice(1); }, n);      // (reading one dot waits until the picture is really finished)
+const dots = (g) => g.js(() => { const V = places.view, gl = V.renderer.getContext(); V.easeOff = () => {}; V.renderer.setPixelRatio(1); V.resize(V.w, V.h); return gl.drawingBufferWidth + ' x ' + gl.drawingBufferHeight + ' ' + places.scene.level; });
+(async () => {
+  for (const id of ids.split(',')) {
+    const o = { w: 360, h: 640, look, hash: id + '/1/60/40' }, pages = [await before(o), await open(o), await before(o)];
+    const turns = async (view) => { const D = []; for (const g of pages) D.push(await dots(g)); if (new Set(D).size > 1) throw new Error('not the same picture size: ' + D.join(', ')); const T = pages.map(() => []); for (let i = 0; i < rounds; i++) for (let k = 0; k < 3; k++) { const n = (i + k) % 3; T[n].push(...await draw(pages[n], 4)); }
+      const [a, b, c] = T.map((t) => Math.min(...t)), p = (x) => `${x >= a ? '+' : ''}${(100 * (x / a - 1)).toFixed(0)}%`; console.log(`${id.padEnd(8)} ${view.padEnd(10)} ${D[0]}   old ${a.toFixed(0)} ms   new ${b.toFixed(0)} ms ${p(b)}   (old again ${p(c)})`); };      // the quickest one: other programs can only make a picture slower
+    await pages[0].wait(2500); for (const g of pages) await still(g); await pages[0].wait(800); await turns('from above');
+    for (const g of pages) { await on(g); await g.js(() => places.startWalk()); await g.page.waitForFunction('places.walking', null, { timeout: 120000 }); await g.wait(1500); await still(g); await g.wait(800); }
+    for (const g of pages) await g.js(() => { const W = places.walk, h = W.hero, S = places.scene, c = places.view.camera; for (let i = 0; i < 270; i++) { h.input.move.set(0, 0, 1.3); h.input.heading = 0; W.tick(1 / 60, S.t); h.events.length = 0; S.tread?.(h, 1 / 60); } places.view.frame(1 / 60, W.bank * 240, h); const p = h.pelvis.p; c.position.set(p.x + 0.4, p.y + 0.75, p.z - 3.2); c.lookAt(p.x, p.y, p.z + 0.5); c.updateMatrixWorld(); });      // the same steps everywhere, seen from behind with his footprints
+    await turns('walking'); for (const g of pages) await g.close();
+  }
+})().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
