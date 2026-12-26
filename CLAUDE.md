@@ -82,6 +82,17 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - `trouble` may only count what he did not mean to do. The wanted lean in a bend counted as a stumble, and he held his arms out like a tightrope walker in every turn.
 - A skill that sets `speed` must not leave the old `vDes` behind: after a vault he fell for that.
 - The camera that swings behind him also turns the way the stick points. Too fast, and a slanted stick is an endless bend.
+- Backwards the TOES land first and the heel sinks after them (`BACK` in `src/config.js`, `ways.js`). With the ankle still up the knee is bent as the foot takes the weight. On a straight leg every step was a jolt of 0.25 m/s, and he staggered.
+- Going back, toes on the floor in the second half of the swing ARE the landing. Taken for "caught", the foot was pulled up again, he floated on for 0.15 s and came down far too fast.
+- The ankle's own damping drags a swinging foot along with the shin (about 13° at the back of the swing). `freeAnkle` in `ways.js` lets it damp towards standing still in the world. Walking ahead still has this fault.
+- Before the first step sideways or backwards the weight has to be over the foot that stays, and the foot that goes is the one that carries less.
+- Both feet down, one ahead of the other: "push forward" and "push sideways" are one and the same choice, the point on the line between the soles. Sideways has to win while he walks, for the legs do not cross.
+- A sneaking man's hip height must not follow his momentary speed: it went up and down with every sway to the side and pumped him up (`fastH`).
+- Do not learn drift from the steps that set him off. His weight goes to one side on purpose there.
+- A plan that no leg can carry out ends in a fall. Sideways he planned for full speed at once, his weight ran past the leading foot, and the next foot had to land 0.94 to 1.2 m out. Look one step ahead (`inReach`, `place`, `soon` in `ways.js`): his lean grows about threefold in a step.
+- Cut a foothold short only while the side step runs calmly. When he has to catch himself the long step is right: clipped at 0.78 m there he fell in 12 of 40 shoves instead of 4.
+- An average that starts at zero lies: coming out of a run, his slide counted as a calm side step for half a second.
+- Aim pressed in a run: he first runs out the way he is going (`STRAFE.from`). Turned sideways at 3 m/s, he has to throw one leg over the other.
 - On stairs (`climb.js`) the treads say where the feet go and the body follows, the other way round from walking. A foot in the air keeps its stair: a foothold that jumps to another one in mid-swing is never reached.
 - Coming to a stop, the last foot must land OUTSIDE of where his weight will be. At a fixed width he tipped over it sideways, and leaning forward made that far more frequent: it was never the lean itself.
 - With both soles flat, weight in the middle is no fall. A rule made for one foot ("too far to the side, lift now") threw him over out of a stand.
@@ -92,24 +103,17 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - Going down never plan the longest steps: they end on the edge.
 - Getting down into a crouch is a drop: hardly any weight on the feet, so the rear foot can slip back meanwhile. Every wait on the way down needs a way out. He waited half-way for a rear heel that was never allowed to rise (`CROUCH.heelApart` must stay below `apart` − `near`).
 - For a jump his weight must be over the toes and between both feet at take-off, and he lands where his fall ends, not under his hips. That took the 4 steps after a landing down to about 1.
-- Backwards the TOES land first and the heel sinks after them (`BACK` in `src/config.js`, `ways.js`). With the ankle still up the knee is bent as the foot takes the weight. On a straight leg every step was a jolt of 0.25 m/s, and he staggered.
-- Going back, toes on the floor in the second half of the swing ARE the landing. Taken for "caught", the foot was pulled up again, he floated on for 0.15 s and came down far too fast.
-- The ankle's own damping drags a swinging foot along with the shin (about 13° at the back of the swing). `freeAnkle` in `ways.js` lets it damp towards standing still in the world. Walking ahead still has this fault.
-- Before the first step sideways or backwards the weight has to be over the foot that stays, and the foot that goes is the one that carries less.
-- Both feet down, one ahead of the other: "push forward" and "push sideways" are one and the same choice, the point on the line between the soles. Sideways has to win while he walks, for the legs do not cross.
-- A sneaking man's hip height must not follow his momentary speed: it went up and down with every sway to the side and pumped him up (`fastH`).
-- Do not learn drift from the steps that set him off. His weight goes to one side on purpose there.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.3 / 3.3 / 5 m/s in about 0.9 / 2.2 / 5.4 m, which is still too soft. Steered at a walk his weight swings past the new way by about 7°.
 
-Backwards, sideways, sneaking (`test/ways.mjs all 24 13000`): 0 falls in 120, drift 10 / 1 to 2 / 12 cm. Moving while he aims and changing direction at random every second or so: 7 falls in 192, against 3 before.
+Backwards, sideways, sneaking (`test/ways.mjs all 24 14000`): 0 falls in 120, drift 10 / 1 to 2 / 19 cm (sneaking 35 before). Aiming, old against new on seeds from 12000: stick tapped sideways 1 and 0 in 240, Aim switched on and off at a walk or run 7 and 3 in 240, random directions 6 and 1 in 200, shoved going sideways 11 and 1 in 72, shoved going backwards 37 and 7 in 72.
 
 ## Next
+- Aim: weak spots left are shoves (backwards about 1 in 10 falls when hit hard) and pressing Aim half-way through a turn. The side step opens and closes like a shuffle; people cross their legs.
+- The sneak still takes short quick steps (25 cm, 134 a minute; the clip 70 cm, 49). Longer ones need the soles to balance him while one foot is in the air, as `pivot.js` does. A first try fell every time.
 - Weak spots: a 90° turn at a walk (about one in three swings too far, a foot can slide), stopping and turning hard at once out of a run, ramp at full stick, turning round half-way on stairs (about 1 in 9 falls), stairs of 25 cm tread going down. Push-off at a walk is weak and the knees still bend a little too much. The walking vault is safe but slow, because he backs up before the hop.
 - Steady hand: climbing stairs and kerbs (`climb.js`) allows it 0.4 (`support.climbHand`) and it carries about 2% of his weight. Bars, broken ground, and stairs he crosses with the ordinary walk (steeper than about 32° to his way, or after a stumble) still use `roughHand` 0.75. Smooth ramps need only 0.2 (`slopeHand`). The bar on the screen shows what the hand really does, not what it may do.
-- Aiming while the stick changes direction: he falls a little more often than before (see above). It happens after a turn from backwards to sideways, when his weight is 7 cm further over than planned and the next step has to go a metre out.
-- The sneak still takes short quick steps (25 cm, 134 a minute; the clip 70 cm, 49). Longer ones need the soles to balance him while one foot is in the air, as `pivot.js` does. A first try fell every time.
 - `test/tune.mjs` ran for 140 rounds each (`SIGMA=0.05`). The full RUN result looked best but fell 14 times in 192 with quick stick changes, against 4, so RUN now sits half-way between the old numbers and that result. The WALK result fell more on obstacles and was dropped. Next time, weigh the joystick situations more and add the yard.
 - Longer, more human muscle delays with more `foresight`, then tiredness.
 - Ideas from the Unreal 5.8 Game Animation Sample, as physics only: tackles, a moving-obstacle course. Its clips are not to be used: they are keyframes, and the licence quoted on Epic's forum is Unreal-only.

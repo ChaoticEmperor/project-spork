@@ -313,7 +313,7 @@ export class Gait {
       const dir = b.speed > 0.05 ? v2.copy(b.vDes) : v2.copy(off);
       i = legs[0].ankle.dot(dir) < legs[1].ankle.dot(dir) ? 0 : 1;
     }
-    const free = !up && this.ways.first(); if (free) i = free.i;         // going back or sideways: the foot that carries less
+    const free = up ? null : this.ways.first(); if (free) i = free.i;     // going back or sideways: the foot that carries less. (In front of a stair the stair says which foot goes)
     const urgent = !up && (margin < 0 && !free || this.stepOut || ready);         // (getting down, his weight is off that foot already)
     this.stepOut = false;                                                // used up. Left on, he would step out again the moment he stands
     this.hold = urgent ? 0 : WALK.goHold;
@@ -449,6 +449,7 @@ export class Gait {
     // foot comes down right here, and the standing leg, which is on the correct side, is free to step out.
     const out = v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * S.side;
     if (N.state === 'swing' && out > this.G.rushFrom) return 1 + clamp((out - this.G.rushFrom) * 12, 0, this.G.rush);
+    if (N.state === 'swing') { const k = this.ways.soon(S, N, max(0, 0.5 - S.phase) * 2 * now.step); if (k > hurry) return k; }     // sideways: down before the spot is out of reach
     // Speeding up, the body soon leaves the standing foot far behind. Be quick enough to swap feet before that leg is stretched out, or it drags the hips down
     const go = b.balance.vel.dot(b.fwd);
     if (N.state === 'swing' && !(b.rough > 0) && v > this.G.hurryAt && v - go > 0.3) {   // (uphill he is always slower than he wants: hurrying there never ends, and tips him over)
@@ -804,6 +805,7 @@ export class Gait {
     const left = this.swapIn = (max(0, 0.5 - S.phase) * 2 * T + Tds * 0.5) / max(1, this.rate);
     // ξ at the hand-over, for a steady walk at the wanted velocity
     const end = v2.copy(p0).addScaledVector(this.vCmd, T + T / (E - 1)).addScaledVector(b.left, N.side * (W - W / (1 + E)));
+    this.ways.inReach(end, S, E);
     if (this.apart > 0) end.addScaledVector(b.fwd, this.lead * N.side * this.apart * 0.5);          // getting down: fall gently towards the foot that goes in front
     const e = max(1.35, exp(omega * left));
     const want = this.want.copy(end).addScaledVector(icp, -e).multiplyScalar(1 / (1 - e));
@@ -924,6 +926,7 @@ export class Gait {
       if (G.roll > 0) { const pace = (G.rollTo - G.rollFrom) / now.step, t = this.swapIn; xi.addScaledVector(b.fwd, G.roll * (pace * t + pace / omega * (1 - exp(omega * t)))); }  // the pressure keeps rolling until then
       this.ways.short(xi, L, tr);
       p.copy(xi).addScaledVector(this.vCmd, -now.step / (E - 1)).addScaledVector(b.left, L.side * W / (1 + E));
+      this.ways.place(p, xi, L, other, E);
     } else {                      // half a stance ahead of the body, a bit further to brake, a bit less to speed up
       // (a jump keeps the speed it has: no braking or chasing with the feet, and take off from almost under the hips)
       p.copy(com).addScaledVector(vel, tr + Tst * G.half).addScaledVector(v4.copy(vel).sub(this.vCmd), this.leap || this.flying ? 0 : lerp(G.brakeEven, G.brake, max(this.brisk, min(1, abs(b.vDes.dot(b.fwd) - this.pace) / G.evenWithin)))).addScaledVector(b.fwd, -this.back * (this.halt > 0 ? G.stopPlant : G.pushBack));

@@ -192,10 +192,14 @@ export const BACK = {
 
 // Setting off backwards or sideways: his weight goes over the standing foot first
 export const STRAFE = {
+  fastest: 0.75,                               // top speed sideways (m/s). People do about 0.7. Faster only means more and more short steps with the legs wide apart (at 0.85 it was 168 a minute)
+  from: 1.5,                                   // aiming in a run, he turns to face the target once he is slower than this (m/s)
   still: 0.3,                                  // only out of a real stand: moving faster than this (m/s) he is catching himself, and steps at once
   shift: 0.6, near: 0.025,                     // the first foot waits until his fall is this close to where it should be (m), but no longer than this (s)
   inside: 0.04, middle: 0.04, ahead: 0.03,     // that spot: this far inside the standing foot, this far in front of its ankle, and this much further the way he goes (m)
   widest: 0.78, closest: 0.17, quickest: 0.34, // sideways: feet at most and at least this far apart (m, ankle to ankle), and the shortest step (s)
+  spare: 0.1, over: 0.1,                       // once he has got up to speed he may lean this much further past the standing foot, and aim a foot this much further out (m). The steady side step balances itself; the strict limits only turned his hips
+  rush: 1.6,                                   // swaying too far, the clock may run this much faster so that the foot is down before the spot it needs is out of reach
   h: 0.91,                                     // sideways: hip height (m), so that both legs still reach the floor with the feet wide apart
   hang: 0.12, fold: 0.5,                       // …the toes of the foot in the air hang at most so far (rad); the knee folds this share of the way (0 = as in a careful step)
   strike: 0.1, extra: 0.3,                     // sideways: the foot lands a little on its toes (rad); he asks for this share more speed than he wants
@@ -466,7 +470,7 @@ export const CROUCH = {
   stopAt: 0.45,                                // halfway down or up he may stop with his feet this far apart, front to back (m)
   goOver: 0.07,                                // …and leans this far past the front foot, so that the rear one is free to come along (m)
   goPast: 0.06, goShort: 0.035,                // …his fall is steered this far past it, and this far short of it is near enough to go (m): his heel is there already, and waiting longer only took him on over the side of it
-  goIn: 0.14,                                  // …but stays this far inside it, or he tips over that side (m)
+  goIn: 0.10,                                  // …but stays this far inside it, or he tips over that side (m)
   lost: 0.2,                                   // further off balance than this (m) he forgets about getting down and just catches himself
   calm: 0.3, turnRate: 1.2,                    // moving faster than this (m/s) he does not try to settle down yet; how fast he turns down there (rad/s)
   fastest: 0.95,                               // top sneaking speed (m/s)
