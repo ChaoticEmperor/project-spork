@@ -20,7 +20,7 @@ const MEASURES_FROM_ZERO = /this\.back = this\.boost \/ g \* b\.balance\.com\.y;
 export class Walk {
   constructor(RAPIER) {
     this.R = RAPIER; const w = this.world = new RAPIER.World({ x: 0, y: -PHYSICS.gravity, z: 0 }); w.timestep = PHYSICS.dt; w.numSolverIterations = PHYSICS.solverIterations;
-    this.queue = new RAPIER.EventQueue(true); this.made = []; this.bodies = []; this.bank = 0; this.falls = 0;
+    this.queue = new RAPIER.EventQueue(true); this.made = []; this.bodies = []; this.bank = 0; this.falls = 0; this.walls = new Set(); this.screens = [];
     this.hero = new Character(RAPIER, w, new Vector3(0, 0.002, 0), 0); this.#feel();
   }
 
@@ -36,7 +36,7 @@ export class Walk {
     }
     this.bottom = W.fall ?? low - 3; const cache = new Map();
     for (const o of place.things) {
-      const K = place.kinds[o.kind]; if (hypot(o.x, o.z) > HALF * 1.5) continue;
+      const K = place.kinds[o.kind]; if (hypot(o.x, o.z) > HALF * 1.5) continue; if (K.screen) this.screens.push([o.x, o.top, o.z, Math.sin(o.turn), Math.cos(o.turn), K.screen[0] / 2 * o.size, K.screen[1] * o.size]);
       if (!cache.has(o.kind)) cache.set(o.kind, shapes(o.kind)); const { solids } = cache.get(o.kind)[o.v]; if (!solids.length) continue;
       const scale = (o.s ?? [1, 1, 1]).map((s) => s * o.size), rot = new Quaternion().setFromAxisAngle(UP, o.turn); if (o.lean) rot.multiply(q2.setFromAxisAngle(v.set(1, 0, 0), o.lean[0])).multiply(q2.setFromAxisAngle(v.set(0, 0, 1), o.lean[1]));
       let body = null; if (K.loose || K.move && moved) { body = world.createRigidBody((K.loose ? R.RigidBodyDesc.dynamic().setSleeping(true) : R.RigidBodyDesc.kinematicPositionBased()).setTranslation(o.x, o.top + (K.loose ? 0.005 : 0), o.z).setRotation(rot)); this.bodies.push({ o, K, body }); }
@@ -44,7 +44,7 @@ export class Walk {
         const d = this.#shape(S, scale); if (!d) continue;
         if (K.loose) { d.setMass(K.loose * o.size ** 3 / solids.length); fix(d, GROUPS.prop, body); continue; }
         if (body) { fix(d, GROUPS.bag, body); continue; }
-        const t = d.translation, r = d.rotation; v.set(t.x, t.y, t.z).applyQuaternion(rot); q.set(r.x, r.y, r.z, r.w).premultiply(rot); d.setTranslation(v.x + o.x, v.y + o.top, v.z + o.z).setRotation(q); fix(d);
+        const wall = S.type === 'box' && Math.max(S.half[0] * scale[0], S.half[2] * scale[2]) > 0.6 && S.half[1] * scale[1] > 0.55, t = d.translation, r = d.rotation; v.set(t.x, t.y, t.z).applyQuaternion(rot); q.set(r.x, r.y, r.z, r.w).premultiply(rot); d.setTranslation(v.x + o.x, v.y + o.top, v.z + o.z).setRotation(q); const made = fix(d); if (wall) this.walls.add(made.handle);
       }
     }
     this.slick = place.paints.some((k, i) => (k.grip || k.hot) && place.P.includes(i)); for (const L of this.hero.gait.legs) if (L.grip && L.grip !== 1.1) { L.grip = 1.1; L.foot.collider.setFriction(1.1); L.foot.collider.setFrictionCombineRule(R.CoefficientCombineRule.Max); }
@@ -60,7 +60,14 @@ export class Walk {
     if (S.type !== 'mesh') return D.convexHull(P);
     const idx = new Uint32Array(P.length / 3).map((_, i) => i); return D.trimesh(P, idx, this.R.TriMeshFlags.FIX_INTERNAL_EDGES);
   }
-  leave() { for (const c of this.made) this.world.removeCollider(c, false); for (const b of this.bodies) this.world.removeRigidBody(b.body); this.made = []; this.bodies = []; this.place = null; }
+  leave() { for (const c of this.made) this.world.removeCollider(c, false); for (const b of this.bodies) this.world.removeRigidBody(b.body); this.made = []; this.bodies = []; this.walls.clear(); this.screens = []; this.place = null; }
+
+  /** for the camera: how far from him towards the eye is the first wall? → metres, or null if nothing large stands between */
+  wallBehind(from, eye) {
+    if (!this.walls.size && !this.screens.length) return null; v.copy(eye).sub(from); const far = v.length(), hit = this.world.castRay(new this.R.Ray(from, v.divideScalar(far)), far + 0.25, false, undefined, GROUPS.fixed, undefined, undefined, (c) => this.walls.has(c.handle)); let near = hit ? hit.timeOfImpact : Infinity;
+    for (const [x, y, z, s, c, half, high] of this.screens) { const t = ((x - from.x) * s + (z - from.z) * c) / (v.x * s + v.z * c), side = (from.x + v.x * t - x) * c - (from.z + v.z * t - z) * s, up = from.y + v.y * t - y; if (t > 0 && t < far + 0.25 && Math.abs(side) < half && up > 0 && up < high) near = Math.min(near, t); }      // doorways hung with a picture of the outside (`screen` on the kind): no wall for him, but one for the eye
+    return near === Infinity ? null : near;
+  }
 
   /** back to the start: the one time bodies are placed by hand, as in the game */
   home(x = this.place.start.x, z = this.place.start.z, turn = this.place.start.turn, high = null) {

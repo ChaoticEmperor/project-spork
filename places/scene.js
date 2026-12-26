@@ -69,11 +69,11 @@ export class Scene {
         .replace('#include <clipping_planes_fragment>', `
           #ifdef CUT
           // walls between the eye and the middle of attention are cut down to knee height, as in a doll's house
-          if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(9.0, uKnee, smoothstep(-1.2, 0.5, near))) discard; }
+          if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(max(9.0, uKnee), uKnee, smoothstep(-1.2, 0.5, near))) discard; }
           #endif
           #ifdef HOLE
           // …and other things that hide him get a round hole
-          if (vFar < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
+          if (vFar < uHole.z && vW.y > uFocus.y + 0.7) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
           #endif`)
         .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * vGlow * uGlow; totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;
           #ifdef CUT
@@ -268,7 +268,10 @@ export class Scene {
     else for (const b of this.movers) { b.list.forEach((o, i) => b.mesh.setMatrixAt(i, this.moved(o, b.K, this.t))); b.mesh.instanceMatrix.needsUpdate = true; if (b.mesh.castShadow && this.walking) this.dirty = true; }
   }
   // shadows: the whole place once and then only when something changes, or a small sharp patch that follows him
-  wide(on) { this.walking = !on; if (this.real) return this.real.wide(on); const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03; for (const M of [this.solid]) { M.defines = on ? {} : { HOLE: 1 }; M.needsUpdate = true; } this.dirty = true; }
+  wide(on) {
+    // in the doll's house walls are cut at knee height. While he walks they stay whole (the eye comes inside, main.js), and smaller things that hide him open up
+    this.walking = !on; this.u.uKnee.value = on ? 0.9 : 99; for (const M of [this.solid, this.cutaway]) { M.defines = { ...(M === this.cutaway ? { CUT: 1 } : {}), ...(on ? {} : { HOLE: 1 }) }; M.needsUpdate = true; }
+    if (this.real) return this.real.wide(on); const s = on ? 23 : 9, sh = this.sun.shadow, k = sh.camera; Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 1, far: on ? 110 : 60 }); k.updateProjectionMatrix(); sh.normalBias = on ? 0.05 : 0.03;  this.dirty = true; }
   before(camera) {
     if (this.real) return this.real.before(camera);
     if (this.walking && this.place) this.#near(this.view.focus.x, this.view.focus.z);

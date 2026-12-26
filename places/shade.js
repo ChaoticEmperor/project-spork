@@ -93,7 +93,8 @@ const END = /* glsl */`outgoingLight = hazed(outgoingLight, vW, cameraPosition);
 const TOPS = { moss: [0.055, 0.075, 0.018, 0.02], patchy: [0.055, 0.075, 0.02, -0.62], snow: [0.6, 0.65, 0.7, 0.35], sand: [0.5, 0.38, 0.23, 0.05], litter: [0.13, 0.07, 0.03, -0.1], soil: [0.12, 0.08, 0.05, 0] }, LIDS = `const vec4 LIDS[${N}] = vec4[${N}](${NAMES.map((n) => `vec4(${(TOPS[n] ?? [0.1, 0.1, 0.1, 0]).map((x) => x.toFixed(3)).join()})`).join()});`;
 const HOLE = /* glsl */`
   #ifdef HOLE
-  if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.25) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; if (dot(h, h) < 1.0) discard; }
+  // whatever stands between the eye and him becomes thinner and thinner towards the middle: glass made of the four samples of each dot (alphaToCoverage), so nothing has to be sorted. What reaches only to his knees may stay
+  if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.55) { vec2 h = (gl_FragCoord.xy - uHole.xy) / uHole.w; float gone = smoothstep(1.35, 0.6, length(h)) * smoothstep(0.55, 0.85, vW.y - uFocus.y); diffuseColor.a = 1.0 - gone * 1.3 + 0.2 * (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5); if (diffuseColor.a < 0.12) discard; }
   #endif`;
 const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); seen = 0.13 + 0.87 * seen; irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
@@ -140,7 +141,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0, soft = 0, flow
       ${rooms ? ROOM : ''}${gems ? CRYSTAL : ''}`],
     ['#include <clipping_planes_fragment>', `
       #ifdef CUT
-      if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(9.0, uKnee, smoothstep(-1.2, 0.5, near))) discard; }
+      if (vCut > 0.5) { float near = dot(vW.xz - uFocus.xz, uLook); if (vW.y - uFocus.y > mix(max(9.0, uKnee), uKnee, smoothstep(-1.2, 0.5, near))) discard; }
       #endif
       ${HOLE}
       vec4 A = uA[vStuff], B = uB[vStuff], C = uC[vStuff]; vec2 at = vUv2 * A.y; vec4 pic = texture(uColour, vec3(at, A.x)), rel = texture(uRelief, vec3(at, A.x)); float stain = noise3(vW.xz * 0.13 + vW.y * 0.17 + vDie);
@@ -196,9 +197,11 @@ const ROOM = /* glsl */`
     return vec4(c * on, 1.0);
   }`;
 
+/** see-through without sorting: the four samples of each dot are switched on and off. The picture's own alpha must stay 1, or the page behind it shines through: that is what the odd blending says */
+export function sieve(m, on) { m.alphaToCoverage = !!on; m.blending = on ? THREE.CustomBlending : THREE.NormalBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; return m; }
+
 export function leaf(u) {
-  // (soft edges come from the four samples of each dot. The picture's own alpha must stay 1, or the page behind it shines through: that is what the odd blending says)
-  return patch(std({ side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 'leaf', u, [
+  return patch(sieve(std({ side: THREE.DoubleSide }), true), 'leaf', u, [
     ['#include <common>', '#include <common>\nattribute vec4 fx, tex, col; attribute vec3 kind; uniform float uTime; varying vec3 vW, vCol; varying float vBase, vShade; varying vec3 vUv3;'],
     ['#include <begin_vertex>', `#include <begin_vertex>
       float sway = fx.z; vCol = pow(col.rgb, vec3(2.2)); vShade = col.a; vUv3 = vec3(tex.xy, kind.x);
@@ -208,13 +211,17 @@ export function leaf(u) {
       ${WIND}`],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol; varying float vShade; varying vec3 vUv3; uniform sampler2DArray uLeaves; uniform float uWet;`],
-    ['#include <clipping_planes_fragment>', `${HOLE}
+    ['#include <clipping_planes_fragment>', `
       vec4 pic = texture(uLeaves, vUv3, -1.3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - (vUv3.z < 0.5 ? 0.5 : mix(0.5, 0.4, small))) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
-      float close = length(vW - cameraPosition); if (close < 1.9) { diffuseColor.a *= clamp((close - 1.2) / 0.7 * 1.3 - 0.15 + 0.3 * (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5), 0.0, 1.0); if (diffuseColor.a < 0.1) discard; }      // a branch right in front of the eye dissolves, or it would fill the picture
+      float thin = smoothstep(2.9, 1.3, length(vW - cameraPosition));      // a branch right in front of the eye loses its leaves one after the other, or it would fill the picture
+      #ifdef HOLE
+      if (vViewPosition.z < uHole.z && vW.y > uFocus.y + 0.35) thin = max(thin, smoothstep(1.75, 0.7, length((gl_FragCoord.xy - uHole.xy) / uHole.w)) * smoothstep(0.35, 0.9, vW.y - uFocus.y));      // and so does one that hides him
+      #endif
+      if (thin > 0.0) { vec2 bit = floor(vUv3.xy * 19.0 + 0.8 * vec2(noise3(vUv3.xy * 1.7), noise3(vUv3.yx * 1.9 + 0.4))); diffuseColor.a *= smoothstep(-0.07, 0.07, fract(sin(dot(bit + floor(vCol.rg * 97.0), vec2(12.9898, 78.233))) * 43758.5453) - thin * 1.15 + 0.07); if (diffuseColor.a < 0.1) discard; }
       float stain = noise3(vW.xz * 0.09 + vW.y * 0.05); diffuseColor.rgb = vCol * pic.rgb * 2.0 * (1.0 + 0.3 * stain);`],
-    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.3, uWet);'],
-    ['#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;'],
-    ['#include <normal_fragment_maps>', 'float seen = vShade * corners(vW, (vec4(normal, 0.0) * viewMatrix).xyz);'],
+    ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.55, 0.3, uWet);'],
+    ['#include <normal_fragment_begin>', `float faceDirection = 1.0; vec3 nonPerturbedNormal = normalize(vNormal); float lies = pic.g * 34.0 + pic.r * 9.0; vec3 normal = normalize(nonPerturbedNormal + 0.62 * (1.0 - small) * vec3(cos(lies), sin(lies), 0.0));`],      // every leaf has its own shade in the picture, so its shade also says which way it lies: the two halves of a leaf, and each of its neighbours, catch the light differently
+    ['#include <normal_fragment_maps>', 'float seen = vShade * corners(vW, (vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);'],
     ['#include <lights_fragment_begin>', LIGHTS],
     ['#include <lights_fragment_maps>', occlude(`radiance *= 0.6;
       #if NUM_DIR_LIGHTS > 0

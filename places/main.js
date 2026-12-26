@@ -12,7 +12,7 @@ import { LEVEL_NAMES } from './real.js';
 import { clamp } from './kit.js';
 import { Editor } from './editor.js';
 
-const $ = (id) => document.getElementById(id), body = document.body, canvas = $('view');
+const { min } = Math, $ = (id) => document.getElementById(id), body = document.body, canvas = $('view');
 const view = new View(canvas, Math.min(innerWidth, innerHeight) < 560), scene = new Scene(view), look = new Look(canvas, view.camera);
 export const app = { view, scene, look, place: null, walk: null, walking: false, open, menu, startWalk, stopWalk, say, fit: () => fit(), onopen: [], onframe: [] };      // what an editor can hook into
 
@@ -91,7 +91,7 @@ async function startWalk(at) { // at: { x, y, z, turn } = drop him in there, els
   }
   app.walk.enter(place, (kind) => scene.shape(kind), (o, K, t, out) => scene.moved(o, K, t, out));
   if (Number.isFinite(at?.x) && !app.walk.drop(at.x, at.y, at.z, at.turn)) say('He does not fit in there, so he begins at the start');
-  app.walking = true; look.on = false; body.classList.add('walking'); fit(); see(true); scene.wide(false); view.camera.near = 0.1; view.camera.updateProjectionMatrix(); const h = app.walk.hero; view.yaw = h.heading + Math.PI + 0.25; view.pitch = 0.34; view.focus.copy(h.pelvis.p); input.crouch = input.jump = false; input.look.x = input.look.y = 0;
+  app.walking = true; look.on = false; body.classList.add('walking'); fit(); see(true); scene.wide(false); arm = 99; view.camera.near = 0.1; view.camera.updateProjectionMatrix(); const h = app.walk.hero; view.yaw = h.heading + Math.PI + 0.25; view.pitch = 0.34; view.focus.copy(h.pelvis.p); input.crouch = input.jump = false; input.look.x = input.look.y = 0;
 }
 const see = (on) => { view.puffs.visible = on; if (!person) return; for (const g of person.limbs.values()) g.visible = on; for (const o of person.smooth) o.visible = on; };
 function stopWalk() { if (!app.walking) return; app.walking = false; look.on = true; app.walk.leave(); body.classList.remove('walking'); fit(); see(false); scene.wide(true); if (scene.place) scene.update({ things: true }); }
@@ -103,9 +103,16 @@ function steer(dt) { // the same thumb rules as in the game (src/main.js)
   if (m.speed > 0.05) { const h = hand.follow(Math.atan2(I.move.x, I.move.z), m.speed, dt); I.heading = h.heading; I.move.set(Math.sin(h.heading), 0, Math.cos(h.heading)).multiplyScalar(h.speed); if (input.touch && Math.abs(m.x) > 0.15) view.yaw -= m.x * Math.max(0, -m.y) * dt * 1.6; } else hand.speed = 0;
   I.crouch = input.crouch; $('crouch').setAttribute('aria-pressed', input.crouch); if (input.jump) I.jump = true; input.jump = false;
 }
+// A wall between the eye and him: the eye comes closer, as in most games, instead of a hole in the wall. It never comes nearer than CLOSEST; if the wall is nearer still, the picture begins behind it
+const CLOSEST = 2.5; let arm = 99;
+function inside(c) {
+  const from = view.focus, far = c.position.distanceTo(from), wall = app.walk.wallBehind(from, c.position), want = wall === null ? far : clamp(wall - 0.3, CLOSEST, far), now = performance.now(), dt = min(0.1, (now - (inside.at ?? now)) / 1000); inside.at = now;
+  arm = want < arm ? Math.max(want, arm - 14 * dt - (arm - want) * 0.35) : min(want, arm + 2.5 * dt + (want - arm) * (1 - Math.exp(-3 * dt))); arm = min(arm, far); c.position.sub(from).multiplyScalar(arm / far).add(from);
+  const near = wall === null ? 0.1 : Math.max(0.1, arm - wall + 0.24); if (Math.abs(c.near - near) > 0.002) { c.near = near; c.updateProjectionMatrix(); }
+}
 // view.frame() sets the camera and draws in one go: keep the eye above the ground, and tell the scene where to cut walls
 const draw = view.renderer.render; view.renderer.render = (s, c) => {
-  if (app.walking) { const p = app.place, g = p.world.ground ? p.height(c.position.x, c.position.z) + 0.35 : -99; if (c.position.y < g) { c.position.y = g; c.lookAt(view.focus); } scene.attend(view.focus.x, app.walk.hero.groundY, view.focus.z, c); }
+  if (app.walking) { inside(c);  const p = app.place, g = p.world.ground ? p.height(c.position.x, c.position.z) + 0.35 : -99; if (c.position.y < g) { c.position.y = g; c.lookAt(view.focus); } scene.attend(view.focus.x, app.walk.hero.groundY, view.focus.z, c); }
   draw(s, c);
 };
 
