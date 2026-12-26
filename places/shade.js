@@ -162,7 +162,7 @@ export function thing(u, { cut = false, rooms = false, clear = 0 } = {}) {
     ['#include <emissivemap_fragment>', `diffuseColor.rgb *= 1.0 - 0.75 * glowing; totalEmissiveRadiance += vCol * glowing * vGlow * uLamp * (0.5 + 0.7 * saturate(dot(nonPerturbedNormal, normalize(vViewPosition)))) * (0.75 + 0.5 * rel.b);
       ${rooms ? `if (vStuff == ${number('room')}) { vec4 r = room(vEdge, TB, nonPerturbedNormal, vDie, vCol, vGlow); totalEmissiveRadiance = r.rgb * uLampRoom; diffuseColor.rgb = vec3(0.012); }` : ''}
       #ifdef CUT
-      if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.01); totalEmissiveRadiance = vec3(0.012, 0.01, 0.011); roughnessFactor = 1.0; seen = 0.2; }
+      if (!gl_FrontFacing && vCut > 0.5) { diffuseColor.rgb = vec3(0.085, 0.074, 0.062); totalEmissiveRadiance = vec3(0.0); roughnessFactor = 1.0; seen = 0.5; }
       #endif`],
     ['#include <lights_fragment_begin>', LIGHTS], ['#include <lights_fragment_maps>', occlude()], ['#include <opaque_fragment>', END], ['uniform float opacity;', 'uniform float opacity; uniform float uLamp, uLampRoom;'],
   ], { ...(cut ? { CUT: 1 } : {}), ...(rooms ? { ROOMS: 1 } : {}) });
@@ -311,7 +311,7 @@ export function grass(u, own) {
       at += uStep * 0.9 * (vec2(r1(cell, 43.0 + blade), r1(cell, 63.0 + blade)) - 0.5); float R = 0.5 * float(uSide) * uStep, far = length(at - uMid), tall = 0.0; vec3 lie = vec3(0.0, 1.0, 0.0);
       if (max(abs(at.x), abs(at.y)) < 15.0 && far < R) {
         int id = int(texelFetch(uLand, ivec2((at + 15.0) / uCell + 0.5), 0).r + 0.5); float y = highAt(at), patchy = 0.55 + 0.45 * sin(at.x * 0.9 + 2.0 * sin(at.y * 0.7)) * sin(at.y * 0.8 + 1.3 * sin(at.x * 0.5)); tall = uTall * (0.45 + 0.75 * k.x) * (0.6 + 0.6 * patchy) * smoothstep(R, R * 0.7, far) * uGrow;
-        float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.025) tall *= 0.0;
+        float much = uQ[id].x; if (much <= 0.0 || k.y > much) tall = 0.0; float top = texture2D(uCorners, at / 34.0 + 0.5).b; if (top - y > 0.012) tall *= 0.0;
         float a = 6.2832 * k.y * 7.0, t = position.y, w = position.x * uStep * 0.075 * (0.7 + 0.6 * k.x); vec2 d = vec2(sin(a), cos(a)); float lean = (0.25 + 0.55 * k.y) * t * t + 0.12 * t * sin(uTime * 1.9 + at.x * 1.3 + at.y * 0.9 + k.x);
         if (tall > 0.0) transformed = vec3(at.x + d.y * w * (1.0 - t * 0.85) + d.x * lean * tall, y - 0.01 + t * tall, at.y - d.x * w * (1.0 - t * 0.85) + d.y * lean * tall); vW = transformed; vBase = t; lie = normalize(vec3(d.x * 0.35, 1.0, d.y * 0.35));
         vCol = uG[id] * mix(0.55, 1.55, t) * (0.75 + 0.5 * k.x) * mix(vec3(1.0), vec3(1.35, 1.12, 0.7), step(0.86, k.x) * t);

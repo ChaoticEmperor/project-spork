@@ -21,7 +21,8 @@ export const MORE = {
     h = mix(0.12 + 0.1 * g, 0.72 + 0.16 * (f.x - 0.5) * (rnd(b, 6) - 0.5) + 0.16 * (f.y - 0.5) * (rnd(b, 7) - 0.5) + 0.02 * g, e); c = mix(vec3(0.5, 0.46, 0.4) * (1.0 + 0.5 * a), vec3(1.0) * (0.93 + 0.13 * r) * (1.0 + 0.1 * a), e); if (r > 0.965) c *= 0.72;` },
   floorboards: { from: 'boards', size: 0.84, bump: 0.35, rough: [0.26, 0.5], grain: true, wear: 0.15, vary: 0.75 },        // 14 cm wide, varnished
   smalltiles: { from: 'tiles', size: 0.6, bump: 0.8, rough: [0.12, 0.36], wear: 0.1 },                                      // 20 × 20 cm, glazed: bath and kitchen
-  wallpaint: { from: 'plaster', size: 2.6, bump: 0.35, rough: [0.7, 0.92], wear: 0.15, vary: 0.7 },                         // an indoor wall
+  finegravel: { from: 'gravel', size: 0.62, bump: 0.7, rough: [0.7, 0.98], vary: 0.75 },                                     // garden path, railway ballast is 'gravel' itself
+  wallpaint: { from: 'plaster', size: 3.4, bump: 0.22, rough: [0.7, 0.92], wear: 0.08, vary: 0.45 },                         // an indoor wall
 };
 
 // ── small helpers ────────────────────────────────────────────────────────────
@@ -79,3 +80,17 @@ export function container(b, d, { y = 0, word = '', code = '', colour = 'tint' }
   // the roof, folded across, a little below its rails
   const T = [], n = 11, p = (L - 0.2) / n; for (let i = 0; i < n; i++) { const S = [[0, 0], [0.42, 0], [0.5, -0.02], [0.92, -0.02], [1, 0]].map(([f, e]) => [-X + 0.1 + (i + f) * p, y + H - 0.02 + e]); for (let k = 0; k < 4; k++) quad(T, [S[k][0], S[k][1], Z - 0.05], [S[k + 1][0], S[k + 1][1], Z - 0.05], [S[k + 1][0], S[k + 1][1], 0.05 - Z], [S[k][0], S[k][1], 0.05 - Z]); } return b.tris(T, colour, { ...o, angle: 0.15 });
 }
+/** a soft thing: cushion, mattress, bathtub, suitcase, bonnet. w × h × d with corners of radius r; puff: how far its top bulges */
+export function soft(b, w, h, d, r, colour, o = {}) {
+  const n = o.fine ?? 3, ring = (inset, y) => { const P = []; for (let c = 0; c < 4; c++) for (let i = 0; i <= n; i++) { const a = (c + i / n) * PI / 2, q = max(0.001, r - inset), sx = [1, -1, -1, 1][c], sz = [1, 1, -1, -1][c]; P.push([sx * (w / 2 - r) + q * cos(a), y, sz * (d / 2 - r) + q * sin(a)]); } return P; }, e = min(r, h / 2) * (o.edge ?? 1), R = [];
+  for (let i = 0; i <= 2; i++) { const a = i / 2 * PI / 2; R.push(ring(e * (1 - sin(a)), e * (1 - cos(a)))); } for (let i = 0; i <= 2; i++) { const a = i / 2 * PI / 2; R.push(ring(e * (1 - cos(a)), h - e + e * sin(a))); }
+  const T = [], N = R[0].length, puff = o.puff ?? 0; for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i < N; i++) { const j = (i + 1) % N; quad(T, R[k][i], R[k + 1][i], R[k + 1][j], R[k][j]); } const L = R[R.length - 1], F = R[0]; for (let i = 0; i < N; i++) { const j = (i + 1) % N, m = (p) => [p[0] * 0.55, h + puff * 0.8, p[2] * 0.55]; if (puff) { quad(T, L[i], m(L[i]), m(L[j]), L[j]); T.push(...m(L[i]), 0, h + puff, 0, ...m(L[j])); } else T.push(...L[i], 0, h, 0, ...L[j]); T.push(...F[j], 0, 0, 0, ...F[i]); }
+  const { fine, puff: _, edge, ...rest } = o; return b.tris(T, colour, { angle: 1.1, ...rest });
+}
+/** an open bowl with a rounded-off square plan: tub, basin. The rim is 5 cm wide */
+export function basin(b, w, h, d, r, deep, colour, o = {}) {
+  const n = 4, ring = (k, y) => { const P = []; for (let c = 0; c < 4; c++) for (let i = 0; i <= n; i++) { const a = (c + i / n) * PI / 2, sx = [1, -1, -1, 1][c], sz = [1, 1, -1, -1][c], q = max(0.02, r - k); P.push([sx * (w / 2 - k - q) + q * cos(a), y, sz * (d / 2 - k - q) + q * sin(a)]); } return P; }, R = [ring(0.1, 0), ring(0.05, h * 0.25), ring(0.015, h - 0.05), ring(0, h - 0.02), ring(0.01, h), ring(0.045, h), ring(0.06, h - 0.03), ring(0.1, h - deep + 0.1), ring(0.18, h - deep)], T = [], N = R[0].length;
+  for (let k = 0; k + 1 < R.length; k++) for (let i = 0; i < N; i++) quad(T, R[k][i], R[k + 1][i], R[k + 1][(i + 1) % N], R[k][(i + 1) % N]); const L = R[R.length - 1]; for (let i = 0; i < N; i++) T.push(...L[i], 0, h - deep, 0, ...L[(i + 1) % N]); return b.tris(T, colour, { angle: 0.9, stuff: 'skin', ...o });
+}
+/** a flower pot with earth */
+export const pot = (b, r, h, colour, o = {}) => b.lathe([[r * 0.68, 0], [r * 0.92, h * 0.8], [r, h * 0.82], [r, h], [r * 0.9, h], [r * 0.88, h * 0.9], [0, h * 0.9]], colour, { sides: 14, stuff: 'roof', ...o, stuff: o.stuff ?? 'plaster' }).post(r * 0.87, r * 0.87, 0.01, '#3b2e24', { at: [o.at?.[0] ?? 0, (o.at?.[1] ?? 0) + h * 0.9, o.at?.[2] ?? 0], sides: 10, stuff: 'soil' });
