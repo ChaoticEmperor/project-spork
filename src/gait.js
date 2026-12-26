@@ -388,6 +388,7 @@ export class Gait {
 
   // ── the clock: lift-off, touch-down and gait changes ────────────────────────
   clock() {
+    if (this.ways.stalk.clock()) return;                          // sneaking and quiet walking have a clock of their own (stalk.js)
     const { legs, now, b } = this, T = now.step * 2;
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
@@ -580,6 +581,7 @@ export class Gait {
 
   // ── every tick: what should the legs do? ────────────────────────────────────
   drive() {
+    if (this.ways.stalk.on) return this.ways.stalk.drive();
     const { legs, now, b, G } = this, { rig, muscles } = b;
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);

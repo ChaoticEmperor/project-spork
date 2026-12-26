@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE, SNEAK } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -90,7 +90,7 @@ export class Character {
     this.#decide();
     this.rest.tick();
     // Standing for seconds needs a more careful solver than walking: with 6 passes the soles creep outward until he has to take a step he never wanted.
-    const passes = this.mode !== 'stand' ? 0 : this.low ? CROUCH.passes : STAND.passes;
+    const passes = this.gait.ways.stalk.on ? SNEAK.passes : this.mode !== 'stand' ? 0 : this.low ? CROUCH.passes : STAND.passes;
     if (this.careful !== passes) { this.careful = passes; this.pelvis.body.setAdditionalSolverIterations(passes); }
     if (this.mode === 'stand') gait.stand();
     else if (this.mode === 'walk') { if (gait.climb.active) gait.climb.drive(); else gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
@@ -300,6 +300,7 @@ export class Character {
       // …and after a crouch they stand wider for a moment, until he has taken the easy step that brings them together
       this.spread = this.crouch > 0.3 || this.spread && (wide > 0.42 || apart > STAND.ahead + 0.14);
       const awkward = wide < 0.13 || wide > (this.spread ? STAND.most[1] : 0.42) || apart > (this.spread ? STAND.most[0] : STAND.ahead + 0.14), twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
+      if (gait.ways.stalk.sets()) return;                  // off into a sneak (stalk.js)
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
       if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * (this.rest.step.deep ? 1.2 : 0.8) : gait.dropped > 0 ? -CROUCH.swayDrop : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {

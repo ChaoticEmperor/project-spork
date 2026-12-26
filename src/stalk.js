@@ -1,0 +1,250 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// stalk.js — sneaking and walking quietly: long slow steps, and a foot that comes down without weight on it.
+//
+// An ordinary walk is a controlled fall: he tips forward and the next foot catches him. Down in a crouch he tips so
+// quickly that he needs more than two steps a second for it. Nobody sneaks like that. Whoever wants to be quiet does it the
+// other way round, and so does this file:
+//   1. both feet are down: the weight moves from the rear foot over to the front one            (time `both`)
+//   2. he balances on that one sole, while the free foot is lifted, carried forward and set down, still empty
+// So the pressure under his feet has a timetable (#press). From it follows where his fall (the capture point ξ) must be at any
+// moment (#fall), worked out backwards from the end of the step. Is he somewhere else? Then the pressure moves over by a bit more than
+// that (the sole is long but narrow). What the sole cannot put right the next foothold does, and what that cannot either
+// is a job for the quick steps of the ordinary walk: he hands over at once and comes back when things are calm again.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Vector3, Quaternion } from 'three';
+import { PHYSICS, SIZE, CROUCH, SNEAK, QUIET, ANKLE } from './config.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, exp, asin, atan2, sqrt, UP, X, yawOf, twoBone, glide, row } from './util.js';
+
+const { THIGH, SHIN, ANKLE_H, SOLE, TOE, HIP_DROP } = SIZE, dt = PHYSICS.dt;
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
+const q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), q4 = new Quaternion();
+
+export class Stalk {
+  constructor(gait) {
+    this.g = gait; this.b = gait.b; this.on = false;
+    this.S = this.N = null;                  // S carries him (or is about to), N steps next
+    this.t = 0; this.held = 0; this.calm = 0; // time into this step (s), how long both feet have waited for his weight, and for how long all has been well
+    this.K = row(SNEAK.table, 0);            // the numbers for the speed he goes: step, both, …
+    this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
+    this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3();
+    this.v = 0; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = false; this.first = false; this.why = '';
+  }
+
+  get style() { return this.b.quiet ? QUIET : SNEAK; }
+
+  // ── when? ───────────────────────────────────────────────────────────────────
+  // Down on purpose, on a level floor, going ahead, and nothing the matter
+  get fits() {
+    const { b, g } = this, C = this.style;
+    return C.on && b.low && !g.running && !g.leap && !g.climb.active && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch > C.from && !b.skills.vault.pending && !b.skills.shove.other && b.turnLeft < C.turnTill;
+  }
+  quit() { this.on = false; this.calm = 0; }
+
+  // Setting off from a stand: with one foot ahead, as he crouches, that foot is the one to go over
+  sets() {
+    const { b, g } = this;
+    if (!this.fits || b.wish < 0.05 || !g.legs.every((L) => L.touch) || g.legs.some((L) => L.state === 'swing') || b.balance.margin < 0.01) return false;
+    const [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), ahead = e.dot(b.fwd), wide = e.dot(b.left);
+    if (wide < 0.1 || wide > SNEAK.widest || abs(ahead) > 0.6) return false;
+    const F = abs(ahead) > 0.05 ? (ahead > 0 ? A : B) : v2.copy(b.balance.icp).sub(B.ankle).dot(b.left) > wide / 2 ? A : B;
+    b.mode = 'walk'; b.rest.step = null; g.down = g.stepOut = g.running = false; g.waits = g.hold = 0; g.setOff = null; this.#begin(F, true); return true;
+  }
+
+  #begin(S, stood) {
+    const { b, g } = this; this.on = true; this.stop = false; this.first = stood; this.why = '';
+    this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd));
+    for (const L of g.legs) { L.state = 'stance'; this.#mark(L); if (!stood) L.pitch = 0; }
+    this.#take(S);
+  }
+  #mark(L) { this.at[L.i].copy(L.ankle); this.way[L.i] = yawOf(L.foot.q); this.at[L.i].y = this.b.groundY + ANKLE_H; if (L.peel > 0.05) this.at[L.i].addScaledVector(v1.set(sin(this.way[L.i]), 0, cos(this.way[L.i])), -TOE * (1 - cos(L.peel)) - ANKLE_H * sin(L.peel)); }
+
+  // S has come down (or is the one he goes over first): a new step begins
+  #take(S) {
+    const { g } = this; this.S = S; this.N = g.legs[1 - S.i]; this.t = this.held = 0; this.off.set(0, 0, 0);
+    this.stop = this.b.wish < 0.05;
+    row(this.style.table, this.v, this.K);
+  }
+
+  // ── the timetable ───────────────────────────────────────────────────────────
+  // where the pressure should be at time t of this step: from the toes of the foot behind to the heel of the one in front, then slowly on towards its toes
+  #press(t, out) {
+    const { S, N, K, at, b } = this, C = this.style, T = K.step, D = K.both;
+    const x = lerp(C.press[0], C.press[1], clamp((t - D) / (T - D), 0, 1));
+    this.#on(S, x, C.inside, out);
+    if (t < D) { this.#on(N, C.press[1], C.inside, v4); out.lerp(v4, 1 - clamp(t / D, 0, 1)); }
+    return out;
+  }
+  #on(L, x, inside, out) { const w = this.way[L.i]; return out.copy(this.at[L.i]).addScaledVector(v3.set(sin(w), 0, cos(w)), x).addScaledVector(v3.set(cos(w), 0, -sin(w)), -L.side * inside).setY(0); }
+
+  // Where must his fall be at time t, so that it is right at the end of the step? The pendulum law run backwards along the timetable
+  #fall(t, out) {
+    const { K } = this, w = this.b.balance.omega, D = K.both, T = K.step; this.#ending(out);
+    const part = (a, z) => { if (z - a < 1e-5) return; const pa = this.#press(a, v1), pz = this.#press(z, v2), e = exp(-w * (z - a)); pz.sub(pa).multiplyScalar(1 / ((z - a) * w)); // pz = drift of the pressure ÷ ω
+      out.multiplyScalar(e).addScaledVector(pa, 1 - e).addScaledVector(pz, 1 - e * (1 + w * (z - a))); };
+    if (t < D) { part(D, T); part(t, D); } else part(min(t, T), T);
+    return out;
+  }
+
+  // His fall at the moment the next foot lands. Going on: as in a walk that repeats itself. Stopping: between the two feet
+  #ending(out) {
+    const { S, N, K, b, at } = this, C = this.style, w = b.balance.omega, T = K.step, D = K.both, L = this.long = this.stop ? C.rest : max(C.least, this.v * T), W = C.wide, E = exp(-w * T), Ed = exp(-w * D);
+    if (this.stop) return out.copy(at[S.i]).addScaledVector(b.fwd, L * 0.5 + 0.03).addScaledVector(b.left, N.side * W / 2).setY(0);
+    // one step of the timetable, seen from the foot that lands: L ahead of and W beside the one before
+    const m1 = (C.press[0] - C.press[1] + L) / D / w, m2 = (C.press[1] - C.press[0]) / (T - D) / w, p0 = C.press[1] - L;
+    const x = (p0 + m1 - Ed * (C.press[0] + m1) + Ed * (C.press[0] + m2) - E * (C.press[1] + m2) + E * L) / (1 - E);
+    const I = C.inside, n = (2 * I - W) / D / w, y0 = W - I, y = (y0 + n - Ed * (I + n) + (Ed - E) * I + E * W) / (1 + E);       // sideways, + = towards the other foot
+    return out.copy(at[S.i]).addScaledVector(b.fwd, L + x).addScaledVector(b.left, N.side * (W - y)).setY(0);
+  }
+
+  // ── once per tick, instead of the walking clock. → true if he stalks ─────────
+  clock() {
+    const { b, g } = this;
+    if (!this.on) { this.#wants(); if (!this.on) return false; }
+    if (!this.fits && !(b.low && b.wish < 0.05 && !(b.alert > 0))) return this.#leave('fits');
+    const { S, N, K } = this, C = this.style, { icp, omega, vel } = b.balance;
+    this.v += clamp(b.speed - this.v, -C.brake * dt, C.speedUp * dt);
+    if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish < 0.05;
+    let rate = 1;
+    this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
+    if (N.state !== 'swing') {
+      if (this.t >= K.both) {
+        // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
+        if (this.stop) { rate = 0; if (b.balance.margin > 0.03 && vel.length() < C.still) { this.#rest(); return true; } if (b.balance.margin < -0.03) return this.#leave('stop'); }
+        else if (f > C.ready[0] && f < C.ready[1] && l < C.ready[2] && l > -C.ready[3] && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
+      }
+    } else {
+      N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;
+      if (N.touch && N.force > 8 && N.s > 0.7) { b.onStep?.(N); this.#land(N); return true; }
+    }
+    this.t = min(this.t + rate * dt, N.state === 'swing' ? K.step : K.both);
+    if (this.#lost()) return this.#leave('lost');
+    const tau = clamp(this.t / K.step, 0, 0.9999); g.phase = frac((S.i ? 0.5 : 0) + 0.5 * tau); S.phase = 0.5 * tau; N.phase = 0.5 + 0.5 * tau; g.swapIn = K.step - this.t; g.count = 0; g.sum.set(0, 0, 0);
+    return true;
+  }
+
+  #land(N) {
+    v2.set(0, 0, 1).applyQuaternion(N.foot.q); N.hit = -asin(clamp(v2.y, -1, 1)); N.down = 0; N.peel = 0; N.air = 0; N.s = 0; N.state = 'stance'; N.ground = null; N.points = null;
+    this.#mark(N); this.first = false; this.#take(N);
+  }
+
+  // How far will he be off when the foot lands, if the sole does what it can? → this.miss
+  #left(t) {
+    const { b, S, K } = this, C = this.style, w = b.balance.omega, r = max(0.02, K.step - t), E = exp(w * r), p = this.#press(t, v1).sub(this.at[S.i]), end = C.press[1], e = this.off;
+    const f = e.dot(b.fwd), l = e.dot(b.left), k = E / (E - 1), pf = p.dot(b.fwd), pl = p.dot(b.left), mid = (pf + end) / 2;
+    const F = clamp(f * k, C.heel - mid, C.toe - mid), W = clamp(l * k, -C.side - pl, C.side - pl);
+    this.miss.set(0, 0, 0).addScaledVector(b.fwd, f * E - F * (E - 1)).addScaledVector(b.left, l * E - W * (E - 1)); return this.miss;
+  }
+
+  #lost() {
+    const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return true;
+    if (N.state !== 'swing') return b.balance.margin < -C.lost[0] && !this.first;
+    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] || l > C.lost[2] || m.length() > C.lost[3] || N.late > 0.35;
+  }
+
+  // Over to the quick steps, in the middle of whatever he is doing
+  #leave(why) {
+    const { g, b, S, N, K } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; this.why = why;
+    g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
+    const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
+    g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
+    if (!up) { S.state = 'stance'; N.state = 'stance'; }
+    return false;
+  }
+  #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
+
+  // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
+  #wants() {
+    const { b, g } = this, C = this.style, V = b.balance.vel;
+    if (!this.fits || b.wish < 0.05 || abs(V.dot(b.left) - b.vDes.dot(b.left)) > C.calm[0] || abs(V.dot(b.fwd) - b.speed) > C.calm[1] || b.trouble > 0.25) { this.calm = 0; return; }
+    if ((this.calm += dt) < C.calm[2]) return;
+    const [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (S.state !== 'stance' || N.state === 'swing' || !S.touch || !N.touch || S.phase > 0.08) return;
+    const d = v1.copy(N.ankle).sub(S.ankle), wide = d.dot(b.left) * N.side; if (wide < 0.08 || wide > C.widest || d.dot(b.fwd) > 0.05) return;
+    this.#begin(S, false);
+  }
+
+  // ── every tick: what should the legs do? ────────────────────────────────────
+  drive() {
+    const { b, g, S, N, K } = this, C = this.style, { muscles, rig } = b, { com, omega, icp } = b.balance, acc = muscles.wantAcc, now = g.now;
+    const u = clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
+    muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Myaw = C.yaw;
+    // what the rest of the body is told
+    now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = lerp(now.lean, C.lean, b.crouch); now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
+
+    // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
+    this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), want = this.#press(this.t, this.want).addScaledVector(e, 1 + C.pull / omega);
+    if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], x = d.x * sin(w) + d.z * cos(w), y = d.x * cos(w) - d.z * sin(w), X1 = clamp(x, C.heel, C.toe), Y = clamp(y, -C.side, C.side); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
+    else this.#between(want);
+    want.y = 0; g.want.copy(want);
+    acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6);
+
+    // 2 ─ how high the hips are
+    const h = K.h; this.hipRate += (C.hipK * (h - this.hip) - 2 * sqrt(C.hipK) * this.hipRate) * dt; this.hip += this.hipRate * dt;
+    acc.y = clamp(120 * (this.hip - b.pelvisY) + 20 * (this.hipRate - b.pelvis.v.y), -5, 7); g.hSmooth = this.hip; g.hRate = this.hipRate;
+
+    // 3 ─ the feet
+    muscles.contacts.length = 0;
+    for (const L of [S, N]) {
+      const down = !(L === N && up), planted = down && L.air < 0.02; L.floating = down && !planted;
+      for (const part of [L.thigh, L.shin, L.foot]) muscles.targets[part.i].planted = planted;
+      if (planted) this.#stand(L, L === S ? (this.first ? 1 : smooth(0.05 + 0.95 * u * 1.5)) : 1 - 0.97 * smooth((u - 0.45) / 0.55), L === N ? u : 0);
+      else { rig.setTone(L.foot, 0, 0.5); rig.setTone(L.thigh, 0, 1); for (const c of L.sole) { c.f.set(0, 0, 0); c.w = 0; } if (down) g.reachDown(L); else this.#swing(L); }
+    }
+  }
+
+  // Both feet down: any spot between the two soles
+  #between(p) {
+    const { S, N, at, b } = this, C = this.style, a = this.#on(N, 0, 0, v1), s = this.#on(S, 0, 0, v2).sub(a), n = max(0.01, s.lengthSq()), d = p.sub(a), w = d.dot(b.fwd), lo = C.heel, hi = C.toe;
+    // the point on the line between the ankles that suits both wishes, then along and across the sole as far as it goes
+    const mid = (lo + hi) / 2, k = clamp(((w - mid) * s.dot(b.fwd) + C.sideFirst * d.dot(b.left) * s.dot(b.left)) / max(1e-4, s.dot(b.fwd) ** 2 + C.sideFirst * s.dot(b.left) ** 2), 0, 1), along = clamp(w - k * s.dot(b.fwd), lo, hi), aside = clamp(d.dot(b.left) - k * s.dot(b.left), -C.side, C.side);
+    return p.copy(a).addScaledVector(s, k).addScaledVector(b.fwd, along).addScaledVector(b.left, aside);
+  }
+
+  // A foot on the floor. It comes down softly from the heel, and its heel comes up again once he is past it, or when the ankle bends no further
+  #stand(L, load, u) {
+    const { b } = this, C = this.style, { muscles, rig } = b, T = muscles.targets[L.foot.i], was = L.peel; T.tip = 0;
+    const stiff = clamp(asin(clamp(v2.set(0, 1, 0).applyQuaternion(L.shin.q).dot(b.fwd), -1, 1)) - C.ankle, 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
+    L.peel = max(0, was + clamp(goal - was, -4 * dt, 4 * dt)); if (L.peel < 1e-3) L.peel = 0;
+    L.down = min(1, L.down + dt / C.footDown);
+    q1.setFromAxisAngle(UP, this.way[L.i]); const off = smooth(L.peel / 0.06), hit = L.peel ? 0 : min(0, L.hit) * (1 - smooth(L.down));
+    if (L.peel || hit) q1.multiply(q2.setFromAxisAngle(X, L.peel + hit));
+    if (L.peel) {
+      T.pivot.set(0, -ANKLE_H, SOLE.toe).applyQuaternion(L.foot.q).add(L.ankle); T.q.copy(q1); T.w.copy(b.left).multiplyScalar((L.peel - was) / dt); T.kp = 900; T.kd = 60; T.cap = 400; T.tip = off;
+    } else if (L.down >= 1 && L.touch && !u) this.at[L.i].lerp(v3.set(L.ankle.x, this.at[L.i].y, L.ankle.z), 0.05);
+    for (const c of L.sole) {
+      c.load = max(0.001, load * (c.sz < 0 ? 1 - off : L.hit < 0 ? max(0.02, smooth(L.down)) : 1));
+      c.mu = this.N.state === 'swing' ? C.grip : 0.8;                 // one sole can hardly be kept from spinning on the spot. Asked for more than it can give, it turns under him
+      if (L.peel && c.sz > 0) c.p.set(c.sx * SOLE.half, -ANKLE_H, lerp(SOLE.toe, 0.19, off)).applyQuaternion(L.foot.q).add(L.ankle);
+      muscles.contacts.push(c);
+    }
+    v1.set(sin(b.heading), 0, cos(b.heading)).add(v2.set(0, 0, 1).applyQuaternion(L.foot.q).setY(0));
+    twoBone(L.thigh.jointPos, L.ankle, v1, THIGH, SHIN, L.ik);
+    rig.holdSwivel(L.thigh, L.ik.upper, v2.copy(L.ankle).sub(L.thigh.jointPos).normalize(), lerp(140, CROUCH.knee[0], b.crouch), lerp(6, CROUCH.knee[1], b.crouch));
+    rig.holdWorld(L.foot, q1, ANKLE.stiffness, ANKLE.damping);
+  }
+
+  #lift(L) {
+    const { b } = this, P = L.path, pitch = max(0, -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1)));
+    L.state = 'swing'; L.s = L.late = 0; L.aimed = true; L.again = false; L.look = 0; L.out = L.lead = L.scuff = L.caught = 0; L.fold = null; L.plain = true; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null; L.floorY = b.groundY; L.floating = false; L.was = 0;
+    P.p.copy(L.ankle); P.v.copy(L.foot.w).cross(v2.copy(L.ankle).sub(L.foot.p)).add(L.foot.v).clampLength(0, 1); P.a.set(0, 0, 0); L.lift.copy(L.ankle); L.liftPitch = L.pitch = pitch; L.liftYaw = yawOf(L.foot.q); L.peel = 0; this.miss.set(0, 0, 0);
+    const line = v1.copy(L.ankle).sub(L.thigh.jointPos).normalize(), kn = v2.copy(L.shin.jointPos).sub(L.thigh.jointPos); kn.addScaledVector(line, -line.dot(kn)); L.kneeOut = clamp(atan2(kn.dot(b.left), kn.dot(b.fwd)), -1.2, 1.2);
+    this.t = this.K.both; L.target.copy(L.ankle);
+  }
+
+  // The free foot: up, slowly past the other one, and down with hardly any speed. It lands where his fall will need it
+  #swing(L) {
+    const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = K.step - K.both, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
+    const x = clamp(this.long + m.dot(b.fwd), -0.25, C.longest), y = clamp(C.wide + m.dot(b.left) * L.side, C.closest, C.widest);
+    v4.copy(this.at[S.i]).addScaledVector(b.fwd, x).addScaledVector(b.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
+    if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
+    const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;
+    glide(P.p, P.v, P.a, L.target, 0, T, dt, 'x', C.footAcc); glide(P.p, P.v, P.a, L.target, 0, T, dt, 'z', C.footAcc);
+    if (rise > 0.03) { v4.y = max(L.target.y, L.lift.y) + K.lift; glide(P.p, P.v, P.a, v4, 0, rise, dt, 'y', C.footAcc); }
+    else if (tr > 0.03) { v4.y = L.target.y + 0.004; glide(P.p, P.v, P.a, v4, -C.land, max(tr, 0.05), dt, 'y', C.footAcc); }
+    else { P.v.y = -C.land; P.p.y += P.v.y * dt; P.a.y = 0; }
+    // the knee comes round to the front bit by bit. A bent leg that turns about its own length at once throws hips and chest round the other way
+    const turn = smooth(L.s / 0.7), kn = L.kneeOut * (1 - turn); g.aimLeg(L, v3.copy(b.fwd).multiplyScalar(cos(kn)).addScaledVector(b.left, sin(kn)));
+    const pitch = L.s < 0.35 ? lerp(L.liftPitch, 0.1, smooth(L.s / 0.35)) : lerp(0.1, C.strike, smooth((L.s - 0.35) / 0.5)), F = b.muscles.targets[L.foot.i], rate = clamp((pitch - L.pitch) / dt, -9, 9); L.pitch = pitch;
+    F.q.setFromAxisAngle(UP, L.liftYaw + wrap(b.heading + b.headingRate * tr + L.side * C.toeOut - L.liftYaw) * smooth(L.s / 0.85)).multiply(q1.setFromAxisAngle(X, pitch)); F.w.copy(b.left).multiplyScalar(rate); F.kp = 900; F.kd = 60;
+    b.rig.holdWorld(L.foot, F.q, 0, 0.5);
+  }
+}

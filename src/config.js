@@ -505,6 +505,33 @@ export const CROUCH = {
   slow: 1.5, rushLean: 0.55, rushStep: 0.44,   // moving faster than this (m/s) he first brakes, with this lean (rad) and this many seconds per step
 };
 
+// Sneaking with long slow steps (stalk.js): both feet down while the weight moves over, then one sole carries him while the other foot travels
+export const SNEAK = {
+  on: true, from: 0.85, turnTill: 0.7,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
+  // for each speed: time per step, and how much of it both feet are down (s), foot clearance and hip height (m)
+  table: [
+    { v: 0.0, step: 0.95, both: 0.40, lift: 0.07, h: 0.60 },
+    { v: 0.55, step: 0.80, both: 0.30, lift: 0.08, h: 0.61 },
+    { v: 0.95, step: 0.62, both: 0.20, lift: 0.08, h: 0.66 },
+  ],
+  press: [0.0, 0.10], inside: 0.0,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
+  heel: -0.045, toe: 0.14, side: 0.028,        // …and never further than this (m)
+  pull: 4,                                     // how quickly a fall that is off comes back (1/s)
+  wide: 0.18, closest: 0.11, widest: 0.42, least: 0.08, longest: 0.72, rest: 0.42,     // feet this far apart; the closest and widest a foothold may be; shortest and longest step; how far ahead the last foot lands when he stops (m)
+  ready: [-0.03, 0.05, 0.025, 0.03], patience: 0.9,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
+  lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
+  calm: [0.15, 0.3, 0.5],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s) for so long (s)
+  speedUp: 0.7, brake: 1.5, still: 0.15,       // how fast the plan changes its speed (m/s²), and how slow he must be to have stopped (m/s)
+  lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
+  arm: 0.3, elbow: 0.45,
+  ankle: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad); how high it is when the foot leaves (rad); time to roll down from the heel (s)
+  footAcc: 40, top: 0.45, land: 0.08, strike: -0.12, toeOut: 0.12,   // free foot: strongest push (m/s²), highest at this share of its way, its speed when it touches (m/s), heel first by this angle, turned out by this (rad)
+  passes: 16,                                  // extra solver passes, as in CROUCH: with none the one sole that carries him creeps round by 30° in half a second, although it never slides
+  grip: 0.5,                                   // on one foot he counts on no more grip than this
+  sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
+};
+export const QUIET = { ...SNEAK, on: false };
+
 // Falling and getting up
 export const FALL = {
   tilt: 1.137, leaning: 0.75, upAgain: 1.5,                   // tipped over further than this (rad) he gives up and goes limp. Leaning forward on purpose (more than 0.3 rad) adds this share of the lean, or a deep crouch counts as half a fall
