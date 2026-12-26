@@ -113,7 +113,7 @@ export class Stalk {
     if (!this.on) { this.rests = false; this.#wants(); if (!this.on) return false; }
     if (!this.fits && !(b.low && b.wish < 0.05 && !g.leap)) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance;
-    this.#turn(); this.v += clamp(b.speed - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
+    this.#turn(); this.v += clamp(min(b.speed, lerp(9, C.turnPace, smooth(abs(wrap(this.to - b.heading)) / 0.15))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
     if (N.state !== 'swing' || N.s < 0.5) this.stop = b.wish >= 0.05 ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
