@@ -180,7 +180,7 @@ export class Character {
     const runOut = run === null && (!!this.aim || input.strafe) && this.gait.running && this.balance.vel.length() > STRAFE.from;
     const strafe = run !== null ? run < 0 : (!!this.aim || input.strafe) && !runOut;
     if (this.aim && run === null) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
-    const e = runOut && wish < 0.05 ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
+    const e = wish < 0.05 && (runOut || this.gait.ways.stalk.stays()) ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
 
     this.turnLeft = abs(e);                                              // how far he still has to turn (rad)
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,

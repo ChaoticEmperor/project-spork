@@ -121,7 +121,7 @@ export class Stalk {
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
       this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < C.rest[2]);
-      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
+      if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
       if (f > C.ready[1] && this.t > K.both * 0.4 && l > -C.ready[3] - 0.02 && S.touch) this.#lift(N);
@@ -151,6 +151,12 @@ export class Stalk {
   // …and how fast hips and chest may turn meanwhile (rad/s): never far beyond the foot that carries him
   turns(e) { const C = this.style, twist = wrap(this.b.heading - this.way[this.S.i]) * (e < 0 ? -1 : 1); return clamp((C.twist - twist) * 6, 0, C.turnRate); }
 
+  // The stick let go half-way through a turn: he stops, and stays the way he faces, as he does out of a run. A new order, or a long way still to go, and he turns after all
+  stays() {
+    const { b } = this, h = b.input.heading; if (!this.on && !this.rests || b.wish >= 0.05) { this.last = h; return false; }
+    return abs(wrap(h - this.last)) < 0.05 && abs(wrap(h - b.heading)) < this.style.drop;
+  }
+
   #land(N) {
     v2.set(0, 0, 1).applyQuaternion(N.foot.q); N.hit = -asin(clamp(v2.y, -1, 1)); N.down = 0; N.peel = 0; N.air = 0; N.s = 0; N.state = 'stance'; N.ground = null; N.points = null;
     this.#mark(N); this.first = false; this.#take(N, clamp(this.K.step - this.t, -this.style.late, 0.08));
@@ -167,7 +173,7 @@ export class Stalk {
   #lost() {
     const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return 'trouble'; if (b.alert > 0 && this.off.length() > C.lost[4]) return 'shoved';
     const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] * (this.first ? 1.6 : 1) && (l0 > 0 ? 'both, in' : 'both, out');
-    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] ? 'far' : N.late > 0.35 ? 'late' : '';
+    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] * (this.stop ? 1.5 : 1) ? 'far' : N.late > 0.35 ? 'late' : '';
   }
 
   // Over to the quick steps, in the middle of whatever he is doing
@@ -183,8 +189,9 @@ export class Stalk {
   // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
   resting() {
     const { b, g } = this; if (!this.rests) return false;
-    if (!b.low || abs(wrap(b.input.heading - b.heading)) > this.now.stay || b.actions.stance) { this.rests = false; return false; }
-    this.halt = true; this.t = this.K.both; this.K.h = this.now.restH; g.down = g.stepOut = g.soon = false; g.want.copy(b.balance.com); this.drive(); return true;
+    if (!b.low || !this.stays() && abs(wrap(b.input.heading - b.heading)) > this.now.stay || b.actions.stance) { this.rests = false; return false; }
+    this.halt = true; this.t = this.K.both; this.K.h = this.now.restH + 0.6 * clamp(this.at[0].distanceTo(this.at[1]) - 0.36, 0, 0.15);      // (feet further apart: not so low, or the rear ankle comes to its stop and pushes him off his balance)
+    g.down = g.stepOut = g.soon = false; g.want.copy(b.balance.com); this.drive(); return true;
   }
   #rest() { const { b, g } = this; this.quit(); for (const L of g.legs) for (const c of L.sole) c.mu = 0.8; g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.lead = this.S.side; g.waits = 0; b.setMode('stand'); this.rests = true; const p = g.legs.map((L) => L.peel); g.plantBoth(); g.legs.forEach((L, i) => { L.peel = p[i]; }); }
 
@@ -208,7 +215,7 @@ export class Stalk {
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;
-    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, C.lies).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
+    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, C.lies + 0.5 * clamp(this.at[0].distanceTo(this.at[1]) - 0.36, 0, 0.12)).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
     // (a sole is narrow. What he cannot get sideways must not cost him his way forward, so forward is worked out last)
     if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], off = wrap(w - b.heading), Y = clamp(d.x * cos(w) - d.z * sin(w), -C.side, C.side), X1 = clamp((d.dot(b.fwd) + Y * sin(off)) / cos(off), C.heel, C.toe); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
