@@ -220,7 +220,9 @@ export class Stalk {
   // A foot on the floor. It comes down softly from the heel, and its heel comes up again once he is past it, or when the ankle bends no further
   #stand(L, load, u) {
     const { b } = this, C = this.style, { muscles, rig } = b, T = muscles.targets[L.foot.i], was = L.peel; T.tip = 0;
-    const stiff = clamp(asin(clamp(v2.set(0, 1, 0).applyQuaternion(L.shin.q).dot(b.fwd), -1, 1)) - C.ankle, 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
+    // how far the ankle is bent, read off the joint itself: a foot that points another way than the hips gets to the stop sooner, and jammed there it throws him forward
+    const bent = -2 * asin(clamp(q3.copy(L.shin.q).conjugate().multiply(L.foot.q).x * (q3.w < 0 ? -1 : 1), -1, 1)), now = -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1));
+    const stiff = clamp(now + bent - (L === this.N ? C.ankleBack : C.ankle), 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
     L.peel = max(0, was + clamp(goal - was, -4 * dt, 4 * dt)); if (L.peel < 1e-3) L.peel = 0;
     L.down = min(1, L.down + dt / C.footDown);
     q1.setFromAxisAngle(UP, this.way[L.i]); const off = smooth(L.peel / 0.06), hit = L.peel ? 0 : min(0, L.hit) * (1 - smooth(L.down));

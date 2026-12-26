@@ -526,7 +526,7 @@ export const SNEAK = {
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.45,
-  ankle: 0.9, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad); how high it is when the foot leaves (rad); time to roll down from the heel (s)
+  ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
   footAcc: 40, top: 0.45, land: 0.08, strike: -0.12, toeOut: 0.12,   // free foot: strongest push (m/s²), highest at this share of its way, its speed when it touches (m/s), heel first by this angle, turned out by this (rad)
   passes: 16,                                  // extra solver passes, as in CROUCH: with none the one sole that carries him creeps round by 30° in half a second, although it never slides
   hold: 40,                                    // how firmly the ankle keeps a flat sole level (N·m/rad). As firmly as in a walk (300) it moves the pressure by up to 2 cm all by itself, and that is all the room there is
