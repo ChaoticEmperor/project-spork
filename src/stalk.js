@@ -116,14 +116,16 @@ export class Stalk {
       this.halt = b.wish < 0.05 && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < C.rest[2]);
       if (this.halt) { if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -C.lost[0]) return this.#leave('stop'); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
-      if (this.t >= K.both) {
+      // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
+      if (f > C.ready[1] && this.t > K.both * 0.4 && l > -C.ready[3] - 0.02 && S.touch) this.#lift(N);
+      else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        if (f > C.ready[0] - ease && f < C.ready[1] + ease && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] - ease && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
-      this.pace += (1 + clamp((l - C.rush[0]) * C.rush[1], 0, C.rush[2]) - this.pace) * 0.05; rate = this.pace;
+      this.pace += (1 + clamp((max(l, f - 0.02) - C.rush[0]) * C.rush[1], 0, C.rush[2]) - this.pace) * 0.05; rate = this.pace;
       N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;
       if (N.touch && N.force > 8 && N.s > 0.7) { b.onStep?.(N); this.#land(N); return true; }
     }
