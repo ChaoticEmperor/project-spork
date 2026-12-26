@@ -494,7 +494,7 @@ export class Gait {
     if (this.running) {
       const S = this.launch.on && legs.find((L) => L.state === 'stance'); if (!S || legs[1 - S.i].state !== 'swing') return 1;
       // His first steps as a runner: does the pushing foot stay behind before the other one is due? Then that one has to be quicker. On a leg that is all stretched out his hips sank to 0.64 m, and he dived two steps later
-      return 1 + clamp((b.balance.com.dot(b.fwd) - S.ankle.dot(b.fwd) - START.spent) * 10, 0, START.quicken);
+      return 1 + clamp((b.balance.com.dot(b.fwd) - S.ankle.dot(b.fwd) - START.spent - max(0, b.balance.vel.dot(b.fwd) - START.spentAt) * 0.15) * 10, 0, START.quicken);
     }
     const hurry = 1 + clamp((this.stretch - this.G.hurryFrom) * 3, 0, this.G.hurry), v = b.vDes.dot(b.fwd);
     const S = legs[0].phase < legs[1].phase ? legs[0] : legs[1], N = legs[1 - S.i];

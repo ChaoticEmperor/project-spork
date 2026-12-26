@@ -353,7 +353,7 @@ export const START = {
   rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
   runFrom: 0.8, runLead: 0.18,                 // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
   runDuty: 0.5, runDutyTill: 2, boost: 3.5,    // the first running steps hardly leave the floor, for in the air he cannot push: share of the stride a foot stands, back to normal over so many m/s; and how hard he speeds up there (m/s², later RUN.pushMost)
-  spent: 0.45, quicken: 1,                     // the first running steps: is the standing foot further behind his weight than this (m)? Then the other one comes down quicker, by up to this share
+  spent: 0.45, spentAt: 1.8, quicken: 1,       // the first running steps: is the standing foot further behind his weight than this (m; more from this speed on, m/s)? Then the other one comes down quicker, by up to this share
   // the body
   h: [0.96, 0.93], tilt: [5, 4],               // hips a little lower, so that the rear leg reaches back further (m); how much a steady trunk matters
   chest: [0.2, 0.42], hips: 0.8,               // lean (rad), and the share of it the hips take part in: he leans as one piece, from the ankles
