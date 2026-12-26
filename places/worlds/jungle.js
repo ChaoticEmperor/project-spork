@@ -43,7 +43,7 @@ export default {
   // the new look (README): steam after the rain, sun through a hole in the roof of leaves
   real: {
     air: { sun: [215, 50], haze: 3, clouds: 0.5, skylight: 2, fog: [8, 105, 10], ground: '#4c5432' }, grass: { tall: 0.2 },
-    water: { deep: '#131d12', shallow: '#4b5733', murk: 3.2, dark: 2.4, waves: 0.5, sky: 0.45, flow: [0.01, 0] },
+    water: { deep: '#1c170b', shallow: '#5d4f2c', murk: 4.5, dark: 2.6, waves: 0.5, sky: 0.45, flow: [0.01, 0] },
     stuff: { [C.mustard]: 'plaster', [C.coral]: 'plaster' },
     colours: { ...Object.fromEntries(STONE.map((c, i) => [c, GREY[i]])), [OLD[0]]: '#646b48', [OLD[1]]: '#59633f', '#a39c7e': '#78725e', '#aba486': '#807a66', '#d3c6a4': '#968e79', '#c6b995': '#8c8470', '#b0a88a': '#7d7763', '#a59f80': '#757160', '#b9ad8f': '#857e6a', '#c6ba99': '#8f8772', '#8f9a6a': '#666c4c', '#8d8768': '#6c6853', '#6d7350': '#4c5138', '#8b8a70': '#6b6a57', '#5d614a': '#3f4233', [C.mustard]: '#8a6a3c' },
   },

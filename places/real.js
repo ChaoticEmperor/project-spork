@@ -15,9 +15,10 @@ import { tone, madeOf } from './shape.js';
 import { Corners } from './bake.js';
 import { Glow } from './glow.js';
 import * as shade from './shade.js';
+import { Trace } from './trace.js';
 
-// side: dots of a material picture · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
-export const LEVELS = { high: { side: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 }, lean: { side: 384, dots: 1, shadow: 1024, grass: [52, 4, 0], glow: false, mirror: 0.2, lean: true } };      // lean: the last step before Simple, only Auto goes there
+// side: dots of a material picture · prints: dots along one edge of the picture of his footprints (trace.js) · dots: most pixels per point of the screen · shadow: dots of the big shadow picture · grass: tufts along one edge, blades, 1 = blades of three triangles · mirror: size of the wet street's picture
+export const LEVELS = { high: { side: 512, prints: 512, dots: 2, shadow: 2048, grass: [112, 6, 1], glow: true, mirror: 0.5 }, phone: { side: 384, prints: 256, dots: 1.5, shadow: 2048, grass: [76, 5, 0], glow: false, mirror: 0.3 }, lean: { side: 384, prints: 256, dots: 1, shadow: 1024, grass: [52, 4, 0], glow: false, mirror: 0.2, lean: true } };      // lean: the last step before Simple, only Auto goes there
 export const LEVEL_NAMES = { auto: 'Auto', high: 'High', phone: 'Phone', simple: 'Simple', lean: 'Phone, lighter' };
 const LAYER = Object.values(STUFF).map((s) => s.layer), EARTHY = new Set(['soil', 'sand', 'gravel', 'litter', 'moss', 'snow', 'straw', 'grass'].map(number)), FAR = 96, half = THREE.DataUtils.toHalfFloat, c = new THREE.Color(), v = new THREE.Vector3(), MIRROR = 7;
 // what a paint is made of if its place does not say: by its name
@@ -46,8 +47,9 @@ export class Real {
     this.host = scene; this.view = scene.view; const R = this.renderer = this.view.renderer, S = scene.scene; const dot = () => { const t = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t; };
     this.u = {
       ...scene.u, uColour: { value: null }, uRelief: { value: null }, uA: { value: [] }, uB: { value: [] }, uC: { value: [] }, uTable: { value: new THREE.DataTexture(new Float32Array(shade.TABLE * 5 * 4), shade.TABLE, 5, THREE.RGBAFormat, THREE.FloatType) }, uLeaves: { value: null }, uCorners: { value: null }, uSpill: { value: dot() }, uBody: { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0.1)) }, uLamp: { value: 1 }, uLampRoom: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uSoft: { value: new THREE.Vector3() },
-      uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uMarks: { value: 0 }, uG: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector3()) }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
+      uLand: { value: dot() }, uFar: { value: dot() }, uCell: { value: 0.5 }, uCorner: { value: 61 }, uP: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4()) }, uQ: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector4(0, 0, -1, 0)) }, uSea: { value: -99 }, uShore: { value: 1 }, uDrink: { value: new THREE.Vector3() }, uPool: { value: new THREE.Vector4() }, uMarks: { value: 0 }, uG: { value: Array.from({ length: shade.PAINTS }, () => new THREE.Vector3()) }, uSunE: { value: new THREE.Vector3() }, uMirror: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) },
     };
+    this.trace = new Trace(this.u);
     // his own light: the same sun once more with nothing but its shadow
     const him = this.him = new THREE.DirectionalLight('#ffffff', 0), k = him.shadow; him.castShadow = true; k.mapSize.setScalar(512); k.bias = -0.0008; k.normalBias = 0.012; k.radius = 2; Object.assign(k.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 16 }); him.visible = false; S.add(him, him.target);
     const turn = (light, who) => { const s = light.shadow, old = s.updateMatrices; s.updateMatrices = function (l) { if (scene.real) scene.real.cast(who); old.call(s, l); }; }; turn(scene.sun, 'place'); turn(him, 'him');
@@ -63,7 +65,7 @@ export class Real {
     this.u.uLeaves.value = leaves(); if (!this.corners) { this.corners = new Corners(R, this.u); this.u.uCorners.value = this.corners.picture; }
     if (!this.on) {
       this.on = true; const H = this.host; H.hemi.visible = false; H.sky.visible = false; this.him.visible = true; H.scene.add(this.air.dome); R.toneMapping = THREE.ACESFilmicToneMapping; this.dots = R.getPixelRatio();
-      const sh = H.sun.shadow; sh.autoUpdate = false; sh.bias = -0.0005; sh.normalBias = 0.05; sh.radius = 2.2; this.resize(sh, level.shadow); Object.assign(sh.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 120 }); sh.camera.updateProjectionMatrix();
+      const sh = H.sun.shadow; sh.autoUpdate = false; sh.radius = 2.2; this.resize(sh, level.shadow);
     }
     this.mirror = this.look.mirror ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null; this.u.uMirror.value = this.mirror?.texture ?? null; this.mirrorMat ??= shade.mirrored(this.u);
     this.land = this.mats[this.mirror ? 'land mirror' : 'land'] ??= shade.land(this.u); if (this.mirror) this.land.defines.MIRROR = 1; this.glow = level.glow ? this.glow ?? new Glow(R) : null;
@@ -73,10 +75,12 @@ export class Real {
   }
   setDots() { const most = min(devicePixelRatio || 1, this.level.dots), R = this.view.renderer; if (R.getPixelRatio() > most) { R.setPixelRatio(most); if (this.view.w) this.view.resize(this.view.w, this.view.h); } }
   stop() {
-    this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
-    const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;
+    this.trace.stop(); this.grass?.geometry.dispose(); this.grass?.removeFromParent(); this.grass = null; this.mirror?.dispose(); this.mirror = null; if (!this.on) return; this.on = false; const H = this.host, R = this.renderer; H.hemi.visible = true; H.sky.visible = true; this.him.visible = false; this.air.dome.removeFromParent(); H.scene.environment = null; R.toneMapping = THREE.NoToneMapping; H.scene.fog.color.set('#fff');
+    const sh = H.sun.shadow; sh.autoUpdate = true; sh.bias = this.plainSun.bias; sh.camera.up.set(0, 1, 0); this.framed = null; sh.radius = 1; this.resize(sh, this.plainSun.size); H.wide(!H.walking); this.cast('all'); R.shadowMap.needsUpdate = true;
   }
   resize(sh, n) { if (sh.mapSize.x === n) return; sh.mapSize.setScalar(n); sh.map?.dispose(); sh.map = null; }
+  /** what he leaves behind and what gives way to him, once per picture (trace.js) */
+  tread(hero, dt) { this.trace.frame(hero, this.place, dt, this.level.prints); }
   /** the recipe has changed: the sea may lie at another height, the paints stay */
   fresh() { this.u.uSea.value = -99; this.lit = false; }
 
@@ -108,7 +112,7 @@ export class Real {
   }
   water(w, add) {
     if (w.real?.lava) return this.#lava(w, add); const L = { deep: '#0f3f47', shallow: '#4d8f86', murk: 0.9, dark: 0.8, waves: 1, foam: 0, sky: 1, flow: [0, 0], ...this.look.water, ...w.real }, [x, z, a, b] = w.area ?? [0, 0, 110, 110], g = new THREE.PlaneGeometry(a, b, min(40, Math.ceil(a / 1.5)), min(40, Math.ceil(b / 1.5))).rotateX(-Math.PI / 2);
-    const own = { uWave: { value: (w.wave ?? 0.03) * 0.7 }, uShallow: { value: new THREE.Color(L.shallow) }, uDeep: { value: new THREE.Color(L.deep) }, uWater: { value: new THREE.Vector4(L.waves * 0.5, L.murk, L.dark, L.foam) }, see: { value: 1 }, uOpen: { value: L.sky }, uFlow: { value: new THREE.Vector2(...L.flow) } }, mat = shade.water(this.u, w, own); mat.uniforms = { see: own.see }; const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.renderOrder = 1; o.userData.see = 1; this.u.uSea.value = max(this.u.uSea.value, w.y ?? 0);
+    const own = { uWave: { value: (w.wave ?? 0.03) * 0.7 }, uShallow: { value: new THREE.Color(L.shallow) }, uDeep: { value: new THREE.Color(L.deep) }, uWater: { value: new THREE.Vector4(L.waves * 0.5, L.murk, L.dark, L.foam) }, see: { value: 1 }, uOpen: { value: L.sky }, uFlow: { value: new THREE.Vector2(...L.flow) } }, mat = shade.water(this.u, w, own); mat.uniforms = { see: own.see }; const o = add(new THREE.Mesh(g, mat), 'paths'); o.position.set(x, w.y ?? 0, z); o.receiveShadow = true; o.renderOrder = 1; o.userData.see = 1; if ((w.y ?? 0) >= this.u.uSea.value) { this.u.uSea.value = w.y ?? 0; this.u.uShore.value = L.sky; this.u.uPool.value.set(x, z, a / 2, b / 2); c.set(L.shallow); const top = max(c.r, c.g, c.b); this.u.uDrink.value.set(...(L.drink ?? [c.r, c.g, c.b].map((k) => 0.12 * L.dark + 0.9 * L.dark * (1 - k / top)))); }
   }
   // a sheet of glowing lava instead of water. real: { lava: strength of the glow, flow: [x, z] metres per second }. It throws its light on the land (→ #spill)
   #lava(w, add) {
@@ -117,10 +121,15 @@ export class Real {
 
   // ── the things ──
   meshes(K, made, far, room) {
-    const g = far ? made.far : made, cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
+    const g = this.#bends(far ? made.far : made), cast = K.real?.shadow ?? K.shadow ?? K.stage === 'big', clear = K.real?.clear ?? K.clear, out = []; let first = null;
     if (g.body) { const fx = g.body.attributes.fx.array, kind = g.body.attributes.kind.array, r = number('room'), all = new Set(kind.filter((x, i) => i % 3 !== 1)), cut = fx.some((x, i) => i % 4 === 3 && x > 0), rooms = kind.some((x, i) => i % 3 === 0 && x === r), gems = kind.some((x, i) => i % 3 === 0 && x === number('crystal')), soft = K.real?.soft ?? 0, flow = K.real?.flow ?? 0; this.wants(all); const spin = !!K.real?.spin, split = !!K.real?.split, key = `thing ${cut} ${rooms} ${clear ?? 0} ${soft} ${flow} ${gems} ${spin} ${split}`; out.push(new THREE.InstancedMesh(g.body, this.mats[key] ??= shade.thing(this.u, { cut, rooms, clear, soft, flow, gems, spin, split }), room)); }
     if (g.leaves) { const M = new THREE.InstancedMesh(g.leaves, this.mats.leaf ??= shade.leaf(this.u), room); M.customDepthMaterial = this.leafDark; out.push(M); } if (!out.length) out.push(new THREE.InstancedMesh(new THREE.BufferGeometry(), this.mats.none ??= new THREE.MeshBasicMaterial(), room));
     out.forEach((M) => { if (first) { M.instanceMatrix = first.instanceMatrix; M.instanceColor = first.instanceColor; } else { first = M; M.setColorAt(0, c.set('#fff')); } M.userData.stage = K.stage; M.userData.cast = cast; M.castShadow = cast; M.receiveShadow = !clear; if (clear) M.renderOrder = K.real?.soft ? 4 : 2; const leafy = M.geometry === g.leaves; if (!clear && !K.move && (cast || K.stage !== 'light') && !(K.real?.dark === false)) Corners.mark(M, leafy ? 'leaves' : 'solid'); if (this.mirror && !leafy && !clear && K.stage !== 'paths' && K.stage !== 'small' && K.real?.mirror !== false) M.layers.enable(MIRROR); }); return out;
+  }
+  // a tree bends as a whole: nothing but bark (and fruit) with leaves on it, taller than 2 m. Marked in fx.w, which only walls use otherwise
+  #bends(g) {
+    if (!g.body || !g.leaves || g.bends !== undefined) return g; const L = g.leaves.attributes.position.array, k = g.body.attributes.kind.array, bark = ['bark', 'palmtrunk', 'skin'].map(number); let top = 0; for (let i = 1; i < L.length; i += 3) top = max(top, L[i]);
+    g.bends = top > 2 && !k.some((x, i) => i % 3 === 0 && !bark.includes(x)); if (g.bends) for (const G of [g.body, g.leaves]) { const f = G.attributes.fx.array; for (let i = 3; i < f.length; i += 4) f[i] = -1; } return g;
   }
   /** a box is wood here and stone there: so each stretched thing carries its own material */
   made(b) {
@@ -135,8 +144,8 @@ export class Real {
 
   // ── light ──
   light(k) {
-    const H = this.host, a = this.air; if (!this.lit) { this.lit = true; this.quiet(() => a.make(this.place.light, { ...this.look.air })); H.scene.environment = a.env; this.u.uSunE.value.copy(a.sunE).multiplyScalar(1 / Math.PI); const s = this.look.air ?? {}; this.lamp = s.lamp ?? 0.25; this.u.uLamp.value = s.glow ?? 1.2; this.u.uLampRoom.value = s.rooms ?? 1; this.u.uSoft.value.set(...a.skyE.map((e) => e / Math.PI * 0.6)); H.fog = null; H.scene.fog.near = 40; H.scene.fog.far = 900; }
-    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); H.sunDir.copy(a.sunDir); H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure * 0.95; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
+    const H = this.host, a = this.air; if (!this.lit) { this.lit = true; const { light, air: s } = H.lightNow(); this.quiet(() => a.make(light, s)); H.scene.environment = a.env; this.u.uSunE.value.copy(a.sunE).multiplyScalar(1 / Math.PI); this.lamp = s.lamp ?? 0.25; this.u.uLamp.value = s.glow ?? 1.2; this.u.uLampRoom.value = s.rooms ?? 1; this.u.uSoft.value.set(...a.skyE.map((e) => e / Math.PI * 0.6)); H.scene.fog.near = 40; H.scene.fog.far = 900; }
+    const I = max(a.sunE.x, a.sunE.y, a.sunE.z, 1e-4); H.sun.color.setRGB(a.sunE.x / I, a.sunE.y / I, a.sunE.z / I); H.sun.intensity = I * lerp(0.35, 1, k); if (H.sunDir.distanceToSquared(a.sunDir) > 1e-9) { H.sunDir.copy(a.sunDir); this.framed = null; H.dirty = true; } if (this.framed !== this.place) { this.framed = this.place; this.frame(); } H.scene.environmentIntensity = 1; this.renderer.toneMappingExposure = a.exposure; H.scene.fog.color.copy(a.far); this.u.uGlow.value = k;
   }
   quiet(f) { const R = this.renderer, r = R.render; R.render = R.plain; try { f(); } finally { R.render = r; } }
   grown(k) { if (this.grass) this.grass.material.userData.grow = k; this.growth = k; }
@@ -146,7 +155,19 @@ export class Real {
     for (const b of this.host.batches?.values() ?? []) for (const M of b.all) M.castShadow = who === 'him' ? false : M.userData.cast ?? M.castShadow; if (this.host.land) this.host.land.castShadow = who !== 'him' && !!this.place?.world.ground?.shadow;
     for (const p of this.view.people) { p.casts ??= [...p.limbs.values(), ...p.smooth].flatMap((g) => { const L = []; g.traverse((o) => { if (o.isMesh && o.castShadow) L.push(o); }); return L; }); for (const o of p.casts) o.castShadow = who !== 'place'; }
   }
-  wide() { this.host.dirty = true; }
+  wide(on) { if (on) this.trace.stop(); this.frame(); this.host.dirty = true; }
+  /** what the big shadow picture covers. From above: 48 m, also the land around. While he walks: just the 30 m and a little, turned so that it fits as tightly as the sun allows.
+   *  That gives 1.5 to 1.9 cm per dot instead of 2.3 and costs nothing: it is still drawn once, for a frame that would follow him had to be drawn again and again, and shadows would appear in front of him */
+  frame() {
+    const H = this.host, sh = H.sun.shadow, k = sh.camera, D = H.sunDir; if (!this.place) return; k.up.set(0, 1, 0); sh.bias = -0.0005; sh.normalBias = 0.05; let box = [-24, 24, -24, 24], z = [1, 120];
+    if (H.walking) {
+      const P = this.place, x0 = new THREE.Vector3(D.z, 0, -D.x).normalize(), y0 = new THREE.Vector3().crossVectors(D, x0), pts = []; let lo = 0, hi = 0; if (P.world.ground) for (const h of P.H) { if (h < lo) lo = h; if (h > hi) hi = h; } else { lo = -3; for (const o of P.things) if (Math.abs(o.x) < HALF && Math.abs(o.z) < HALF && o.stage !== 'light' && o.top < 8) hi = max(hi, o.top); }
+      for (const x of [-16.5, 16.5]) for (const y of [lo, hi + 2]) for (const z of [-16.5, 16.5]) { v.set(x, y, z); pts.push([v.dot(x0), v.dot(y0)]); }
+      let best = null; for (let t = 0; t < Math.PI / 2; t += 0.02) { const a = Math.cos(t), b = Math.sin(t), q = [1e9, -1e9, 1e9, -1e9]; for (const [x, y] of pts) { const u = x * a + y * b, w = y * a - x * b; q[0] = min(q[0], u); q[1] = max(q[1], u); q[2] = min(q[2], w); q[3] = max(q[3], w); } const wide = max(q[1] - q[0], q[3] - q[2]); if (!best || wide < best[0]) best = [wide, q, a, b]; }
+      const [wide, q, a, b] = best; box = q; k.up.copy(y0).multiplyScalar(a).addScaledVector(x0, -b); z = [15, 105]; sh.bias = -0.00035; sh.normalBias = 0.035; this.dotSize = wide / sh.mapSize.x;
+    } else this.dotSize = 48 / sh.mapSize.x;
+    Object.assign(k, { left: box[0], right: box[1], bottom: box[2], top: box[3], near: z[0], far: z[1] }); k.updateProjectionMatrix();
+  }
 
   // ── every picture ──
   before(camera) {
@@ -168,7 +189,7 @@ export class Real {
   uniforms(m) { return (m.own ??= m.userData.u); }
   // how much light the shining things throw on every spot of the ground: 48 × 48 dots, worked out on the processor when the place is made (one lamp more costs 2304 small sums)
   #spill() {
-    const n = 48, E = new Float32Array(n * n * 3), S = (this.look.air?.spill ?? 6) * this.u.uLamp.value, m = new THREE.Matrix4(); let any = 0;
+    const n = 48, E = new Float32Array(n * n * 3), S = (this.host.lightNow().air.spill ?? 6) * this.u.uLamp.value, m = new THREE.Matrix4(); let any = 0;
     const throwLight = (px, py, pz, r, gr, bl) => { const g = this.place.height(clamp(px, -HALF, HALF), clamp(pz, -HALF, HALF)), up = max(0.4, min(py - g, 6)); any += gr; for (let z = 0, i = 0; z < n; z++) { const dz = (z + 0.5) / n * 34 - 17 - pz; for (let x = 0; x < n; x++, i += 3) { const dx = (x + 0.5) / n * 34 - 17 - px, q = dx * dx + dz * dz + up * up, w = up / (q * Math.sqrt(q) + 0.6); E[i] += r * w; E[i + 1] += gr * w; E[i + 2] += bl * w; } } };
     for (const w of [this.place.water ?? []].flat()) if (w.real?.lava && this.place.world.ground) for (let x = -16; x <= 16; x += 2) for (let z = -16; z <= 16; z += 2) if (this.place.height(clamp(x, -HALF, HALF), clamp(z, -HALF, HALF)) < w.y - 0.05) { const k = w.real.lava * (w.real.throws ?? 0.5); throwLight(x, w.y + 1.2, z, k, 0.2 * k, 0.02 * k); }
     for (const b of this.host.batches.values()) { const L = b.list.length && this.host.shape(b.list[0].kind)[b.list[0].v].real.lamps; if (!L?.length || b.K.real?.spill === false) continue; for (const o of b.list) { this.host.matrix(o, m); const t = this.tone(o, b.K, c); for (const l of L) {

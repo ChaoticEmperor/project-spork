@@ -4,9 +4,9 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const ROOT = path.resolve(__dirname, '../..'), TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.jpg': 'image/jpeg' }, SITE = process.env.SITE;      // SITE=http://localhost:8099/ tests a published folder on a real server instead of these files
 // DOTS=0.25 draws a coarse picture: with it the new look is quick enough here for the tests that walk and edit
 // LOOK=high|phone|simple fixes the quality of the picture. Without it the page decides by itself, and on a machine without a graphics card that means simple
-module.exports = async function open({ w = 360, h = 740, hash = '', scale = 1, at = 'places/index.html', look = process.env.LOOK } = {}) {
+module.exports = async function open({ w = 360, h = 740, hash = '', scale = 1, at = 'places/index.html', look = process.env.LOOK, args = [] } = {}) {
   const exe = process.env.CHROME ?? (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
-  const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...args] });
   const cx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +process.env.DOTS || scale, hasTouch: true, isMobile: true }), page = await cx.newPage(), log = [];
   page.on('console', (m) => { if (!/GPU stall|swiftshader/i.test(m.text())) log.push(m.type() + ': ' + m.text()); }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + e.stack));
   await page.route('**/*', (r) => {

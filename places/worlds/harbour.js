@@ -49,7 +49,7 @@ export default {
   // the new look (README): an early morning in November, drizzle and low cloud, the lamps are still on. Everything here has stood outside for years
   real: {
     air: { sun: [236, 24], haze: 3, grey: 0.86, clouds: 0, light: 0.8, skylight: 1.5, fog: [6, 62, 22], ground: '#6a6a66', lamp: 0.22, glow: 2.2, spill: 5 }, wet: 0.35, rain: 0.6,
-    water: { deep: '#141f1e', shallow: '#33413a', murk: 3.5, dark: 2, waves: 1.3, foam: 0, sky: 0.8, flow: [0.03, 0.01] },
+    water: { deep: '#17241f', shallow: '#3f5046', murk: 3.5, dark: 2, waves: 1.3, foam: 0, sky: 0.8, flow: [0.03, 0.01] },
     stuff: { '#cfc9bb': 'concrete', '#8d8a83': 'concrete', [C.ink]: 'plastic', [C.slate]: 'steel', [C.cream]: 'asphalt', [C.sand]: 'straw', [C.coral]: 'weathered', [C.mustard]: 'weathered' }, colours: { '#cfc9bb': '#86837b', '#8d8a83': '#6b6963', [C.ink]: '#1d1d1e', [C.cream]: '#a5a39a', [C.slate]: '#5d5b57', [C.sand]: '#8f8266', [C.mustard]: '#a17f35', [C.coral]: '#8a3526' },
   },
   kinds: {

@@ -2,7 +2,7 @@
 
 Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A development page beside the game: it imports the character, the view and the input from `../src` and changes nothing there.
 
-`npm start`, then http://localhost:8080/places/ . An address such as `#forest/7/60/30` opens one place with seed 7, 60% rich and 30% difficult.
+`npm start`, then http://localhost:8080/places/ . An address such as `#forest/7/60/30` opens one place with seed 7, 60% rich and 30% difficult. A fifth word is the time of day: `#forest/7/60/30/evening`.
 
 | File | What it does |
 |---|---|
@@ -20,13 +20,19 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 | `leaves.js` | 12 leaf pictures, and trees, palms, ferns, bushes, tufts built from them |
 | `looks-1.js` | more seen shapes for `real.make`: skins over rings, animals, cactus, roofs, windows, wheels, bamboo, creepers, ice, heaps; `wild` = the common rock, grass and bush as real ones |
 | `shade.js` | the shaders: things, leaves, ground, water, grass |
+| `wind.js` | the one wind of a place: `gust(time, place)` 0 to 1.5, for the picture and for the sound |
+| `trace.js` | footprints, bent plants, rings on water. Only while he walks |
 | `bake.js`, `glow.js` | the dark of corners, once per place · bloom, only at High |
 | `walk.js` | physics and the crash dummy, only while he walks |
 | `look.js` | camera by finger, and the finger rules an editor needs |
+| `sound.js`, `tones.js` | what one hears, and the single sounds as numbers (section "Sound") |
+| `plain.js` | what makes the simple look stand on the ground: sky, haze, dark corners, soft spots, grain, water |
+| `hours.js` | the time of day: other numbers for `air.js` |
+| `climb.js` | when Auto may try a better picture again |
 | `editor.js` | the editor: brushes, single things, undo, saving. Owns no data, everything goes through `place.js` |
 | `main.js`, `index.html`, `list.js` | page and menu |
 | `publish.mjs` | copies what the page needs into a folder for any web server: `node places/publish.mjs <folder>` |
-| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
+| `test/` | `look.cjs` pictures of the new look from chosen distances, `stuff.cjs` a sheet of all materials, `trace.cjs` footprints, wind and what they leave behind, `check.mjs` rules, `walk.mjs` can he get through, `shots.cjs` pictures of one place, `menu.cjs` the menu pictures, `page.cjs` the page by touch, `edit.cjs` every tool of the editor by touch, `visit.cjs` all places from simple to rich, `hands.cjs` the editor and a walk in all places. `sound.cjs` measures all sounds (a folder as third argument gets them as .wav), `auto.mjs` Auto on made-up phones, `steps.mjs` which ground he hears under each step. `SITE=http://localhost:8099/` in front of the last four tests a published folder, `LOOK=phone` (high, simple) fixes the look |
 
 ## The rules for a place file
 1. No `Math.random()`, and no counter shared between things. `p.dice('name', id)` gives numbers that belong to one thing. Ids must stay the same when a slider moves, or the hand edits of the owner lose their things.
@@ -38,7 +44,7 @@ Small worlds of 30 × 30 m, each made by code from a seed and opened alone. A de
 He copes with: slopes up to 0.30 (rise per metre), long ones up to 0.20; stairs with 0.16 m rise on treads of 0.42 m; ledges of 0.25 m; bumps of 0.18 m; stones at least 1.2 m wide with gaps up to 0.20 m; planks at least 0.8 m wide (0.5 m on difficult ground); doors at least 1 m. Over 0.42 m is a wall to him, and 0.45 to 1.25 m he can vault if the top is flat. Grip 0.4 is ice he can still walk on if it is level.
 
 ## The new look
-A place that has a `real: { … }` block is drawn the new way at the levels **Phone** and **High**. Without it, and at **Simple**, it is drawn as before. The button at the top right goes Auto, High, Phone, Simple. Auto begins at Phone on a touch screen and at High on a computer. If pictures take longer than 26 ms it first draws fewer dots, then goes one level down (High, Phone, a lighter Phone with cheaper shadows and less grass, Simple) and remembers that for a day; the next day it tries one level higher. It never climbs while one plays. The corner at the top right shows how long the place took to open, and after 12 seconds the level and how many dots per point are drawn: **these are the numbers to read off on a real phone.** `?look=phone` in the address fixes a level.
+A place that has a `real: { … }` block is drawn the new way at the levels **Phone** and **High**. **Simple** has flat faces and plain colours (section 7). The button at the top right goes Auto, High, Phone, Simple. Auto begins at Phone on a touch screen and at High on a computer. If pictures take longer than 26 ms it first draws fewer dots, then goes one level down and remembers that. Before Simple comes a lighter Phone with cheaper shadows and less grass. After 45 s without a slow picture, and only while nobody plays, it tries one level higher; a failed try doubles the waiting time, and a level that failed twice in a place is not tried there again until the button is pressed (`climb.js`, `test/auto.mjs`). The corner at the top right shows how long the place took to open, and after 12 seconds the level and how many dots per point are drawn: **these are the numbers to read off on a real phone.** `?look=phone` in the address fixes a level.
 
 Everything in `real` is about what is SEEN. `make` stays as it is: it gives the colliders, the simple look and the numbers for the editor. Never change `make`, `r`, `tints`, `variants`, ids, `height` or `scatter` for the look, or saved edits and routes break.
 
@@ -58,14 +64,14 @@ real: {
 
 `below: 60`: a sea of cloud that many metres below, for places without ground (`islands.js`).
 
-`water`: `murk` per metre until one cannot see the bottom, `dark` per metre until the deep colour is reached, `waves` strength of the small waves, `foam` 1 for the sea, `sky` how much open sky it mirrors: 1 for the sea, about 0.35 for a brook under trees, or it is a white strip from low down. Sand near the water gets wet by itself, the net of light on the bottom comes by itself.
+`water`: `murk` per metre until one cannot see the bottom, `dark` per metre until the deep colour is reached, `waves` strength of the small waves, `foam` 1 for the sea, `drink: [r, g, b]` how much of red, green and blue it swallows per metre (left out: taken from `shallow` and `dark`), `sky` how much open sky it mirrors: 1 for the sea, about 0.35 for a brook under trees, or it is a white strip from low down. Sand near the water gets wet by itself, the net of light on the bottom comes by itself.
 
 ### 2. The ground
 Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours here are the true ones, darker than one thinks: grass `#55602f`, soil `#6b5642`, dry sand `#c4aa82`, asphalt `#4a4b4e`, snow `#cfd5da`, never whiter: brighter snow burns out in the sun and loses its shape.
 - `bladeColour`: short grass in another colour than the ground, for example dune grass on sand. A grown patch then has no hard outline.
 - `stuff: 'lava'` with `glow: 3` (or `hot: true` on the paint): dark crust, glowing cracks.
 - The paints every place offers to the owner's hand (snow, ice, lava, stones, meadow, the plain colours) have their materials in one list, `EARTH_REAL` in `real.js`. Do not repeat them in a place.
-- `blades` 0..1 share of short grass that grows on it. `wet` 0..1: over 0.35 puddles form in the low spots of the picture, 1 is a puddle. `steep: 'bank'` = name of the paint that shows where it is too steep. `high` -0.3..0.3: which one lies on top at a border.
+- `blades` 0..1 share of short grass that grows on it. `wet` 0..1: over 0.35 puddles form in the low spots of the picture, 1 is a puddle, 1.2 muddy water that throws light back (rice fields). `steep: 'bank'` = name of the paint that shows where it is too steep. `high` -0.3..0.3: which one lies on top at a border.
 - Borders between paints are made by the shader from nine corners of the ground, so they no longer go in steps of 25 cm: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
 - `layers: true`: rock laid down in thin bands by height (canyon walls, a cliff). Walls of earth and rock get their picture from the side by themselves.
 - A paint without `real` gets a material by its name (`GUESS` in `real.js`).
@@ -101,10 +107,35 @@ Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boa
 - Cliffs get their picture from the side by themselves. Leaves are read one step finer than usual, so twigs stay twigs from afar and do not melt into lobes. Trees outside the 30 m (`far`) let their branches hang, or one sees only trunks. A thin `mat` (under 3 cm) of soil, sand, gravel, leaves, moss, snow, straw or grass has a torn edge by itself.
 - Unlit sky colours are lifted to the brightness of a day sky before `light` counts. For a black sky with a little light in the shade make only the fourth colour (the zenith) grey, as on the moon.
 
+### 6. Wind and traces
+- **Wind** (`wind.js`): `gust(scene.t, place)` says how hard it blows, 0 to 1.5; with `x, z` at a spot. The shaders use the same formula, so a sound that follows it fits what one sees. A gust runs over the place down the wind and carries short waves over wheat, rice and grass. How windy each place is stands in `STRONG` there (moon 0, cave 0.1, islands 1.15). `real: { wind: { strong, from, fast } }` in a place overrules it. A sway that is worked out by `move` gets the wind as its fourth argument: `move: (t, o, m, w) => …`.
+- Whatever has `sway` leans the way the wind blows. Trees bend with trunk and crown: any shape of nothing but bark (or fruit) and leaves, taller than 2 m. Their colliders stay where they are; at 2 m height a gust moves a trunk about 3 cm.
+- Cloth: `swing: (x, y) => 0..1` beside `sway` says how free each corner is (0 = tied). `hanging` in `looks-2.js` does it by itself.
+- **Footprints** (`trace.js`): soil 50 s, mud 45 s, sand 130 s, snow 260 s, moon dust 20 minutes, chosen by the material of the paint. On grass and moss a soft dark mark for 22 s, where the blades lie flat. Nothing on stone, wood, ice, gravel and leaves, but wet soles for up to 24 s after he stood in water. A dot of the picture stores where under the sole it lies, not how deep it is, so the outline is sharp although a dot is 12 cm wide. A new print replaces whole dots of an older one under it.
+- **Plants** give way round him, swing back and stay flat for about 18 s where he trod. The picture is flat: a plant on a roof over his head would bend too, so only what is within 1.7 m of his feet does.
+- **Rings** on water sheets and on ground that is wet enough to hold puddles, five at a time.
+- Simple has the same wind, and plants are pushed away from the one point where he stands. No prints, no picture.
+- Cost: no extra pass, no extra draw call, no triangle. Memory while he walks 0.5 MB at Phone, 2 MB at High (and as much on the processor), 64 KB for the plants. Reads: ground 1 more, things 1 more only while a wet sole is about, plants and blades of grass 1 more per corner. The processor needs about 0.1 to 0.2 ms per picture here; drawn without a graphics card a picture took 0 to 20% longer than before (most in the rice fields, where everything sways). Not measured on a phone. Shadows of swaying things stand still.
+
+### 7. Simple, the hours, brightness
+- **Simple** (`plain.js`): the same sky and sun as above, but each place keeps the brightness its plain colours were chosen for (`light.hemi`, `light.sun`). The dark of corners is worked out once on the processor and painted into the colours of the corners: per kind, and on the ground from what stands around. Soft dark spots lie under things on floors and islands and under his soles. Cost against the old simple look: 1 read of a picture per dot (128 × 128), 1 to 3 draw calls, no pass, about 0.1 MB, and 5 to 45 ms more when a place opens. Drawn here without a graphics card a picture took about 15% longer than the old one, with water 35%.
+- **Hours** (`hours.js`): As made, Morning, Noon, Evening, Night, for all places with a sky (not house, cave, metro, dungeon, moon, volcano). They change sun, haze and brightness, and everything follows. The sky is worked out once per change: 5 to 30 ms here, plus the corners and the big shadow drawn once.
+- **Brightness**: `BRIGHT` in `air.js`. ACES was compared with AgX in six places and stayed: AgX is milky as it comes, and pink on sand when it is made stronger.
+- **Shadows**: from above the big shadow covers 48 m (2.3 cm per dot). While he walks it covers only the 30 m and is turned to fit: 1.5 to 1.9 cm per dot, still drawn once. His own shadow has 0.7 cm.
+- **Water**: the light's way through the water counts, bent at the surface. Whatever lies in it is darkened colour by colour (`uDrink`), a rock near the surface makes the water thin over it, his legs too.
+
 ### What it costs
 `check.mjs` counts the new look too: at most 185,000 triangles and 135 calls at Phone with everything rich, he comes on top (25,000 to 30,000 and 11). The big shadow is drawn once, and again only after a change or while something loose rolls. One dot of the ground reads 20 to 35 pictures, a thing about 20, a leaf about 18, water about 25; 13 of these are the two soft shadows, which are cheap reads. Memory at Phone about 120 MB, at High about 190 MB (worked out, not measured) and more with the size of the screen. After ten places in a row, and after the same ten again, nothing stays behind: 5 shapes, 15 pictures, 12 MB of script memory. With everything rich, him walking and the big shadow redrawn in the same picture, the heaviest places (site, canyon, forest) reach 200,000 to 211,000 triangles; standing, forest reaches 270,000. **None of this has been measured on a phone.**
 
 Look at a place with `node places/test/look.cjs <id> phone <folder> over,near,low,close,walk`, and ask each time what gives it away. `test/stuff.cjs` and `test/leaf.cjs` draw all materials and all leaves on a sheet.
+
+## Sound
+No files: noise through filters, and 41 short sounds that are worked out as numbers when they are first needed. It starts with the first touch, sleeps in the menu, when the page is hidden and when it is switched off with the button under the look button (remembered).
+- One place = one entry in `PLACES` at the end of `sound.js`. `B.wind` follows the same gusts as the leaves (it asks `wind.js`, how loud it is stands in the recipe). `B.spots('torch', …)` = things with a spot, the nearest ones sound, also those placed or removed by hand. `B.shore` = wide things such as a stream. `B.around` = now and then. `echo` = the room.
+- Steps: `walk.js` reports each foot in the tick in which it touches something (`onland`). `Bed.floor` looks up what is under it: water, rug, thing, paint. The lists from material to sound are at the end of `tones.js`: a new material belongs there, or it sounds like stone.
+- Never more than 40 audio nodes. On the moon nothing is heard but breath and dull steps.
+- Phones play hardly anything under 300 Hz, so a rumble needs a part above that. `test/sound.cjs` measures it.
+- **Nobody has listened to it yet.** Loudness, pitch and timing are measured, whether it sounds right is for an ear to say.
 
 ## Edited by hand
 Open a place and press **Edit**. One finger works, two fingers always move the camera; the yellow frame says that a finger changes something.

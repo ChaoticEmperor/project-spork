@@ -20,7 +20,7 @@ const MEASURES_FROM_ZERO = /this\.back = this\.boost \/ g \* b\.balance\.com\.y;
 export class Walk {
   constructor(RAPIER) {
     this.R = RAPIER; const w = this.world = new RAPIER.World({ x: 0, y: -PHYSICS.gravity, z: 0 }); w.timestep = PHYSICS.dt; w.numSolverIterations = PHYSICS.solverIterations;
-    this.queue = new RAPIER.EventQueue(true); this.made = []; this.bodies = []; this.bank = 0; this.falls = 0; this.walls = new Set(); this.screens = [];
+    this.queue = new RAPIER.EventQueue(true); this.made = []; this.bodies = []; this.bank = 0; this.falls = 0; this.walls = new Set(); this.screens = []; this.owner = new Map(); this.onland = null;      // onland(hit): the page may listen here to every foot that lands (sound.js)
     this.hero = new Character(RAPIER, w, new Vector3(0, 0.002, 0), 0); this.#feel();
   }
 
@@ -42,9 +42,9 @@ export class Walk {
       let body = null; if (K.loose || K.move && moved) { body = world.createRigidBody((K.loose ? R.RigidBodyDesc.dynamic().setSleeping(true) : R.RigidBodyDesc.kinematicPositionBased()).setTranslation(o.x, o.top + (K.loose ? 0.005 : 0), o.z).setRotation(rot)); this.bodies.push({ o, K, body }); }
       for (const S of solids) {
         const d = this.#shape(S, scale); if (!d) continue;
-        if (K.loose) { d.setMass(K.loose * o.size ** 3 / solids.length); fix(d, GROUPS.prop, body); continue; }
-        if (body) { fix(d, GROUPS.bag, body); continue; }
-        const wall = S.type === 'box' && Math.max(S.half[0] * scale[0], S.half[2] * scale[2]) > 0.6 && S.half[1] * scale[1] > 0.55, t = d.translation, r = d.rotation; v.set(t.x, t.y, t.z).applyQuaternion(rot); q.set(r.x, r.y, r.z, r.w).premultiply(rot); d.setTranslation(v.x + o.x, v.y + o.top, v.z + o.z).setRotation(q); const made = fix(d); if (wall) this.walls.add(made.handle);
+        if (K.loose) { d.setMass(K.loose * o.size ** 3 / solids.length); this.owner.set(fix(d, GROUPS.prop, body).handle, o); continue; }
+        if (body) { this.owner.set(fix(d, GROUPS.bag, body).handle, o); continue; }
+        const wall = S.type === 'box' && Math.max(S.half[0] * scale[0], S.half[2] * scale[2]) > 0.6 && S.half[1] * scale[1] > 0.55, t = d.translation, r = d.rotation; v.set(t.x, t.y, t.z).applyQuaternion(rot); q.set(r.x, r.y, r.z, r.w).premultiply(rot); d.setTranslation(v.x + o.x, v.y + o.top, v.z + o.z).setRotation(q); const made = fix(d); this.owner.set(made.handle, o); if (wall) this.walls.add(made.handle);
       }
     }
     this.slick = place.paints.some((k, i) => (k.grip || k.hot) && place.P.includes(i)); for (const L of this.hero.gait.legs) if (L.grip && L.grip !== 1.1) { L.grip = 1.1; L.foot.collider.setFriction(1.1); L.foot.collider.setFrictionCombineRule(R.CoefficientCombineRule.Max); }
@@ -60,7 +60,7 @@ export class Walk {
     if (S.type !== 'mesh') return D.convexHull(P);
     const idx = new Uint32Array(P.length / 3).map((_, i) => i); return D.trimesh(P, idx, this.R.TriMeshFlags.FIX_INTERNAL_EDGES);
   }
-  leave() { for (const c of this.made) this.world.removeCollider(c, false); for (const b of this.bodies) this.world.removeRigidBody(b.body); this.made = []; this.bodies = []; this.walls.clear(); this.screens = []; this.place = null; }
+  leave() { for (const c of this.made) this.world.removeCollider(c, false); for (const b of this.bodies) this.world.removeRigidBody(b.body); this.made = []; this.bodies = []; this.walls.clear(); this.owner.clear(); this.screens = []; this.place = null; }
 
   /** for the camera: how far from him towards the eye is the first wall? → metres, or null if nothing large stands between */
   wallBehind(from, eye) {
@@ -94,7 +94,7 @@ export class Walk {
     this.bank += real; let n = 0; const { hero, world } = this;
     while (this.bank >= PHYSICS.dt && n < PHYSICS.maxStepsPerFrame) {
       if (this.moved) for (const b of this.bodies) if (b.K.move && !b.K.loose) { this.moved(b.o, b.K, t + n * PHYSICS.dt, m); m.decompose(v, q, s3); b.body.setNextKinematicTranslation(v); b.body.setNextKinematicRotation(q); }
-      this.#grip(); hero.tick(); this.step(); this.bank -= PHYSICS.dt; n++;
+      this.#grip(); hero.tick(); if (this.onland) this.#thud(); this.step(); this.bank -= PHYSICS.dt; n++;
     }
     if (n === PHYSICS.maxStepsPerFrame) this.bank = 0;       // too slow for real time: slow motion, never a spiral
     const P = hero.pelvis.p; if (!Number.isFinite(P.y)) return -2;      // a number that is not a number never heals: he needs a new body (main.js)
@@ -111,14 +111,21 @@ export class Walk {
     for (const L of this.hero.gait.legs) { const p = L.foot.p, k = L.touch && p.y - this.place.height(p.x, p.z) < 0.16 ? this.place.paintAt(p.x, p.z) : null, g = k?.grip ?? 1.1; if (k?.hot && L.force > 60) this.burnt = true; if (L.grip !== g) { L.grip = g; L.foot.collider.setFriction(g); L.foot.collider.setFrictionCombineRule(g < 1 ? C.Min : C.Max); } }
   }
 
+  // A foot that was in the air has touched something, in this very tick. Which thing, and how fast did it come down?
+  #land(L, handle) { if (!this.onland) return; const p = L.foot.p, S = L.sole[0]?.p; this.onland({ side: L.i, x: p.x, y: S?.y ?? p.y - BODY.ANKLE_H, z: p.z, o: this.owner.get(handle) ?? null, down: Math.max(0, L.sink ?? 0), speed: this.hero.balance.vel.length() }); }
+
+  // …and when he falls, his whole weight, once
+  #thud() { const { hero } = this, P = hero.pelvis; if (hero.mode !== 'fall') { this.drop = 0; return; } if (this.drop === null) return; this.drop = Math.max(this.drop ?? 0, -P.v.y); if (P.p.y - hero.groundY < 0.32) { this.onland({ body: true, side: 0, x: P.p.x, y: hero.groundY, z: P.p.z, o: null, down: this.drop, speed: 0 }); this.drop = null; } }
+
   // ── the three corrections ──────────────────────────────────────────────────
   #feel() {
-    const { hero, world, R } = this, g = hero.gait, F = this.force = new Map(), dt = PHYSICS.dt;
+    const { hero, world, R } = this, walk = this, g = hero.gait, F = this.force = new Map(), dt = PHYSICS.dt;
     for (const L of g.legs) { const c = L.foot.collider; c.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS); c.setContactForceEventThreshold(0); F.set(c.handle, 0); }
     g.sense = function () {
       for (const L of this.legs) {
-        const col = L.foot.collider; L.force = F.get(col.handle); L.touch = L.stub = false;
-        world.contactPairsWith(col, (o) => world.contactPair(col, o, (k) => { let near = false; for (let i = 0; i < k.numContacts(); i++) if (k.contactDist(i) < 0.004) near = true; if (near) { if (Math.abs(k.normal().y) < 0.6) L.stub = true; else L.touch = true; } }));
+        const col = L.foot.collider; L.force = F.get(col.handle); L.touch = L.stub = false; let on = null;
+        world.contactPairsWith(col, (o) => world.contactPair(col, o, (k) => { let near = false; for (let i = 0; i < k.numContacts(); i++) if (k.contactDist(i) < 0.004) near = true; if (near) { if (Math.abs(k.normal().y) < 0.6) L.stub = true; else { L.touch = true; on = o.handle; } } }));
+        if (L.touch && L.air > 0.07) walk.#land(L, on); else if (!L.touch) L.sink = -L.foot.v.y;      // (before the touch: afterwards the floor has already stopped it)
         if (!L.touch) L.force = 0; L.air = L.touch ? 0 : L.air + dt; L.ankle.copy(L.foot.jointPos);
         const Q = L.foot.q, yaw = Math.atan2(2 * (Q.x * Q.z + Q.w * Q.y), 1 - 2 * (Q.x * Q.x + Q.y * Q.y)), fx = Math.sin(yaw), fz = Math.cos(yaw);      // the four corners of the sole, as the game lays them
         for (const c of L.sole) { const z = c.sz < 0 ? -BODY.SOLE.heel : L.front, x = c.sx * BODY.SOLE.half; c.p.set(L.ankle.x + fx * z + fz * x, L.ankle.y - BODY.ANKLE_H, L.ankle.z + fz * z - fx * x); }
