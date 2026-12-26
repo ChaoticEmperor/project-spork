@@ -39,3 +39,82 @@ export function agave(b, d, { n = 15, long = 0.52, wide = 0.055, colour = 'tint'
 }
 /** colour factor of layered rock at height y, the same rhythm as `bands` metres thick stripes with thin ones in them */
 export const layers = (n) => (x, y, z) => { const w = y + 0.18 * n(x * 0.5, z * 0.5), s = 0.6 * n(w * 1.4, 7) + 0.4 * n(w * 4.7, 3); return [0.86 + 0.36 * s, 0.82 + 0.42 * s, 0.8 + 0.42 * s]; };
+
+// ── buildings and farm things ──
+/** Turns the picture of everything `draw` adds by a quarter: tiles and thatch have to run down the roof, not along it */
+export function turned(b, draw) { const from = b.body.t.length; draw(); for (let i = from, t = b.body.t; i < t.length; i += 4) { const x = t[i], z = t[i + 2]; t[i] = t[i + 1]; t[i + 1] = -x; t[i + 2] = t[i + 3]; t[i + 3] = z; } return b; }
+/** Two roof halves, ridge along x: w long, half: metres from the ridge to the eaves (level), y0 eaves, y1 ridge, thick. `sag`: the ridge of an old house hangs through */
+export function roof(b, { w, half, y0, y1, thick = 0.12, colour, stuff = 'roof', mid = [0, 0], sag = 0.03, under = '#5f4c3b', parts = 5, soft = 0 }) {
+  const rows = soft ? [[0, 1], [0.12, 0.93], [0.5, 0.53], [0.92, 0.07], [1, -0.02]] : [[0, 1], [0.5, 0.5], [1, 0]], P = (s, u, k, lift) => { const x = (u / parts - 0.5) * w, [f, h] = rows[k]; return [mid[0] + x, lerp(y0, y1, h) + lift - sag * sin(u / parts * PI) * (1 - f * 0.6), mid[1] + s * half * f]; };
+  for (const s of [-1, 1]) { const T = [], U = [], q = (L, a, c, e, g) => (s > 0 ? L.push(...a, ...c, ...e, ...a, ...e, ...g) : L.push(...a, ...e, ...c, ...a, ...g, ...e)); for (let i = 0; i < parts; i++) for (let k = 0; k < rows.length - 1; k++) { q(T, P(s, i, k, thick), P(s, i, k + 1, thick), P(s, i + 1, k + 1, thick), P(s, i + 1, k, thick)); q(U, P(s, i, k, 0), P(s, i + 1, k, 0), P(s, i + 1, k + 1, 0), P(s, i, k + 1, 0)); }
+    const E = []; for (let i = 0; i < parts; i++) q(E, P(s, i, rows.length - 1, thick), P(s, i, rows.length - 1, 0), P(s, i + 1, rows.length - 1, 0), P(s, i + 1, rows.length - 1, thick)); for (let k = 0; k < rows.length - 1; k++) { q(E, P(s, 0, k, thick), P(s, 0, k, 0), P(s, 0, k + 1, 0), P(s, 0, k + 1, thick)); q(E, P(s, parts, k, 0), P(s, parts, k, thick), P(s, parts, k + 1, thick), P(s, parts, k + 1, 0)); }
+    b.tris(T, colour, { stuff, angle: 0.9 }); b.tris(U, under, { stuff: 'boards' }); b.tris(E, soft ? colour : under, { stuff: soft ? stuff : 'wood' }); }
+  return b;
+}
+/** the two triangles of wall under such a roof */
+export const gables = (b, { x, half, y0, y1, colour, stuff }) => { const T = []; for (const s of [-1, 1]) { const a = [s * x, y0, half], c = [s * x, y0, -half], e = [s * x, y1, 0]; T.push(...(s > 0 ? [...a, ...c, ...e] : [...c, ...a, ...e])); } return b.tris(T, colour, { stuff }); };
+/** A window: frame, bars, a room behind the glass. at: middle of its lower edge, turn: which way it looks */
+export function pane(b, at, w, h, { turn = 0, frame = '#b3aa98', light = '#ffd9a0', on = 0.3, bars = 1, sill = '#8d8880', shutters = null } = {}) {
+  const o = (x, y, z) => [at[0] + cos(turn) * x + sin(turn) * z, at[1] + y, at[2] - sin(turn) * x + cos(turn) * z], f = 0.055; b.box(w - 0.04, h - 0.04, 0.03, light, { at: o(0, 0.02, 0), turn, glow: on, stuff: 'room' });
+  for (const s of [-1, 1]) b.box(f, h, 0.07, frame, { at: o(s * (w / 2 - f / 2), 0, 0.02), turn, stuff: 'painted' }); for (const y of [0, h - f]) b.box(w - f * 2, f, 0.07, frame, { at: o(0, y, 0.02), turn, stuff: 'painted' });
+  for (let i = 1; i <= bars; i++) b.box(0.028, h - 0.1, 0.05, frame, { at: o((i / (bars + 1) - 0.5) * w, 0.05, 0.015), turn, stuff: 'painted' }); b.box(w - 0.1, 0.028, 0.048, frame, { at: o(0, h * 0.56, 0.015), turn, stuff: 'painted' }); if (sill) b.box(w + 0.14, 0.05, 0.17, sill, { at: o(0, -0.05, 0.05), turn, stuff: 'concrete' });
+  if (shutters) for (const s of [-1, 1]) { b.box(w * 0.42, h + 0.02, 0.035, shutters, { at: o(s * (w * 0.72), -0.01, 0.025), turn, stuff: 'boards' }); for (const y of [0.14, 0.78]) b.box(w * 0.38, 0.06, 0.02, shutters, { at: o(s * (w * 0.72), h * y, 0.05), turn, stuff: 'painted' }); }
+}
+/** a wooden wheel with an iron tyre, its axle along x */
+export function wheel(b, x, y, z, r, { wood = '#75604a', spokes = 10, thick = 0.07 } = {}) {
+  const R = [], n = 28; for (const [q, h] of [[r - 0.075, 0.5], [r - 0.012, 0.5], [r - 0.012, 0.42], [r, 0.42], [r, -0.42], [r - 0.012, -0.42], [r - 0.012, -0.5], [r - 0.075, -0.5], [r - 0.075, 0.5]]) R.push(Array.from({ length: n }, (_, j) => { const a = -j / n * TAU; return [x + h * thick, y + q * cos(a), z + q * sin(a)]; }));
+  for (let i = 0; i < 8; i++) skin(b, [R[i], R[i + 1]], i > 1 && i < 5 ? '#3a3633' : wood, { ends: false, angle: 0.5, stuff: i > 1 && i < 5 ? 'rust' : 'wood' });
+  for (let i = 0; i < spokes; i++) { const a = i / spokes * TAU; b.post(0.022, 0.018, r - 0.1, wood, { at: [x, y + 0.05 * cos(a), z + 0.05 * sin(a)], lean: [a, 0], stuff: 'wood' }); } b.post(0.075, 0.06, thick * 2.4, wood, { at: [x - thick * 1.2, y, z], lean: [0, -PI / 2], sides: 8, stuff: 'wood' });
+}
+/** loose stalks that stick out of straw, thatch and sleeves */
+export const wisps = (b, d, n, spot, { size = 0.28, colour = '#b0925a', from = 0 } = {}) => { for (let i = 0; i < n; i++) { const [x, y, z, turn, lean] = spot(i), s = size * (0.7 + 0.6 * d(from + i)); b.card('blades', s, s, colour, { at: [x, y, z], turn, lean: [lean, 0.6 * (d(from + i + 50) - 0.5)], shade: 0.9 }); } };
+export function pumpkin(b, r = 0.24, h = 0.27, colour = 'tint') { standing(b, [[r * 0.3, 0.015], [r * 0.72, 0], [r * 0.98, h * 0.3], [r, h * 0.52], [r * 0.84, h * 0.84], [r * 0.45, h], [r * 0.1, h * 0.9]], colour, (a) => 0.9 + 0.1 * abs(sin(a * 5)) ** 0.6, { sides: 30, stuff: 'skin', angle: 0.9 }); b.limb([[0, h * 0.86, 0], [0.01, h + 0.03, 0.005], [0.045, h + 0.085, 0.02]], 0.026, 0.017, '#6b6a3a', { sides: 6, stuff: 'wood' }); }
+
+// ── animals ── the solid parts stay where the simple shapes have them: legs, trunk, head
+const leg = (b, x, z, h, r, colour, hoof = '#2a2522', bend = 0.02) => { b.limb([[x * 0.92, h * 1.12, z], [x, h * 0.55, z + bend], [x, h * 0.42, z - bend * 0.4], [x, 0.09, z - bend]], r * 1.75, r * 0.8, colour, { sides: 8, stuff: 'plaster' }).post(r * 1.05, r * 0.86, 0.075, hoof, { at: [x, 0, z - bend + 0.012], sides: 8, stuff: 'plaster' }); };
+export function cow(b, d) {
+  const n = noise(4, 'cow'), hide = (x, y, z) => (n(x * 2.6 + 3, y * 1.8 + z * 2.2) > 0.1 && y > 0.42 ? [0.2, 0.15, 0.13] : 1);
+  dyed(b, hide, () => { body(b, [[-0.72, 0.98, 0.07, 0.1], [-0.68, 0.97, 0.2, 0.22], [-0.55, 0.95, 0.27, 0.29], [-0.3, 0.9, 0.31, 0.32], [0, 0.88, 0.325, 0.33], [0.3, 0.9, 0.295, 0.33], [0.5, 0.95, 0.24, 0.3], [0.62, 1.0, 0.185, 0.26], [0.74, 1.08, 0.14, 0.205], [0.86, 1.14, 0.115, 0.15]], 'tint', { stuff: 'plaster', sides: 16 });
+    for (const x of [-0.2, 0.2]) { leg(b, x, 0.46, 0.62, 0.052, 'tint'); leg(b, x, -0.52, 0.66, 0.056, 'tint', '#2a2522', -0.035); } });
+  body(b, [[0.72, 1.18, 0.06, 0.07], [0.8, 1.2, 0.115, 0.125], [0.92, 1.17, 0.12, 0.13], [1.06, 1.09, 0.085, 0.1], [1.17, 1.02, 0.08, 0.085]], 'tint', { stuff: 'plaster', sides: 14 }); body(b, [[1.13, 1.035, 0.083, 0.088], [1.2, 1.0, 0.08, 0.078], [1.245, 0.985, 0.055, 0.052]], '#8a6257', { stuff: 'plaster', sides: 14 });
+  for (const s of [-1, 1]) { b.limb([[s * 0.08, 1.26, 0.8], [s * 0.17, 1.32, 0.8], [s * 0.2, 1.41, 0.84]], 0.022, 0.005, '#a89f86', { sides: 6, stuff: 'plaster' }).ball(0.018, '#17120f', { at: [s * 0.107, 1.205, 0.95] }).ball(0.013, '#2a1c18', { at: [s * 0.035, 1.0, 1.24] }); skin(b, [[0.1, 0.03], [0.17, 0.052], [0.25, 0.034], [0.29, 0.006]].map(([x, w]) => Array.from({ length: 8 }, (_, j) => { const a = -s * j / 8 * TAU; return [s * x, 1.235 - x * 0.12 + 0.012 * cos(a), 0.79 + w * sin(a)]; })), 'tint', { stuff: 'plaster' }); }
+  b.ball(0.135, '#a9796a', { at: [0, 0.6, -0.36], squash: [0.95, 0.75, 1.1], stuff: 'plaster' }).limb([[0, 1.1, -0.7], [0, 1.0, -0.77], [0, 0.72, -0.775], [0.01, 0.48, -0.76]], 0.02, 0.012, 'tint', { sides: 5, stuff: 'plaster' }).lathe([[0.012, 0], [0.035, 0.05], [0.028, 0.15], [0.008, 0.2]], '#2a2320', { at: [0.01, 0.31, -0.76], sides: 6, stuff: 'cloth' });
+}
+export function sheep(b, d) {
+  const n = noise(8, 'wool'), wool = (z, y, w, h) => Array.from({ length: 20 }, (_, j) => { const a = j / 20 * TAU, k = 1 + 0.1 * n(a * 2.2 * min(1, 1), z * 7) + 0.05 * n(j * 1.7, z * 13 + 4); return [w * cos(a) * k, y + h * sin(a) * k * (sin(a) < 0 ? 0.86 : 1), z]; });
+  skin(b, [[-0.53, 0.66, 0.1, 0.1], [-0.49, 0.66, 0.24, 0.23], [-0.37, 0.66, 0.33, 0.31], [-0.22, 0.65, 0.37, 0.335], [-0.06, 0.64, 0.375, 0.34], [0.1, 0.645, 0.37, 0.335], [0.26, 0.66, 0.34, 0.32], [0.39, 0.69, 0.27, 0.28], [0.48, 0.74, 0.18, 0.2], [0.53, 0.77, 0.12, 0.13]].map((q) => wool(...q)), 'tint', { stuff: 'moss', angle: 1.3 });
+  body(b, [[0.44, 0.82, 0.075, 0.09], [0.55, 0.81, 0.085, 0.095], [0.66, 0.75, 0.065, 0.075], [0.755, 0.7, 0.045, 0.05], [0.775, 0.695, 0.025, 0.03]], '#37302b', { stuff: 'skin', sides: 10 }); b.ball(0.1, 'tint', { at: [0, 0.89, 0.49], squash: [0.95, 0.6, 1], stuff: 'moss' });
+  for (const s of [-1, 1]) { skin(b, [[0.07, 0.02], [0.13, 0.036], [0.19, 0.006]].map(([x, w]) => Array.from({ length: 6 }, (_, j) => { const a = -s * j / 6 * TAU; return [s * x, 0.84 - x * 0.2 + 0.01 * cos(a), 0.51 + w * sin(a)]; })), '#37302b', { stuff: 'skin' }); for (const z of [-0.27, 0.27]) b.limb([[s * 0.16, 0.45, z], [s * 0.165, 0.2, z + 0.01], [s * 0.165, 0, z]], 0.042, 0.027, '#37302b', { sides: 6, stuff: 'skin' }); }
+}
+export function hen(b, d) {
+  body(b, [[-0.17, 0.32, 0.008, 0.045], [-0.13, 0.27, 0.05, 0.075], [-0.05, 0.225, 0.08, 0.09], [0.04, 0.22, 0.082, 0.09], [0.1, 0.25, 0.062, 0.085], [0.13, 0.31, 0.042, 0.06], [0.145, 0.37, 0.034, 0.04], [0.17, 0.4, 0.026, 0.026], [0.2, 0.395, 0.01, 0.01]], 'tint', { sides: 10, stuff: 'cloth' });
+  for (let i = 0; i < 4; i++) b.card('blades', 0.12, 0.17, 'tint', { at: [0.02 * (i - 1.5), 0.24, -0.1], lean: [-0.55 - 0.12 * i, 0], shade: 0.8 }); b.limb([[0, 0.41, 0.13], [0, 0.45, 0.15], [0, 0.435, 0.185]], 0.012, 0.008, '#8f2d22', { sides: 4, stuff: 'skin' }).limb([[0, 0.393, 0.195], [0, 0.386, 0.225]], 0.009, 0.002, '#a98a3e', { sides: 4 }); for (const s of [-1, 1]) b.limb([[s * 0.035, 0.17, 0], [s * 0.038, 0.09, 0.012], [s * 0.038, 0.004, 0]], 0.012, 0.006, '#a8853c', { sides: 4 }).box(0.03, 0.006, 0.06, '#a8853c', { at: [s * 0.038, 0, 0.018] });
+}
+
+/** autumn is not one colour: greener inside and low, some twigs already brown. For trees out of leaves.js: autumn(b, d, () => broadleaf(b, d, …)) */
+export const autumn = (b, d, draw) => { const n = noise(6, 'autumn'), e = 9 * d(77); return dyed(b, (x, y, z) => { const k = n(x * 1.7 + e, y * 1.9 + z * 1.3), q = n(x * 5 + z * 4, y * 5 + e); return [clamp(0.84 + 0.2 * k + 0.14 * q, 0.5, 1), clamp(0.88 - 0.2 * k + 0.14 * q, 0.5, 1), clamp(0.8 + 0.25 * q, 0.4, 1)]; }, draw); };
+
+// ── jungle ──
+/** Creepers on a wall edge: a cushion on top and strands down the front, towards -z. hang: metres */
+export function creeper(b, d, { wide = 1.1, hang = 0.7, n = 9, colour = 'tint' } = {}) {
+  for (let i = 0; i < 4; i++) b.card('ivy', 0.5, 0.46, colour, { at: [(i - 1.5) * wide * 0.24, 0.035 + 0.01 * i, 0.32 - 0.05 * d(i)], turn: PI + 0.5 * (d(i + 4) - 0.5), lean: [1.42, 0], round: [0, -0.4, 0.2], shade: 0.9, bend: 0.25 });
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * wide, l = hang * (0.45 + 0.8 * d(i + 10)), s = 0.24 + 0.14 * d(i + 30); for (let y = 0, k = 0; y < l; y += s * 0.62, k++) b.card('ivy', s, s, colour, { at: [x + 0.06 * sin(k * 2 + i), 0.05 - y, -0.06 - 0.035 * d(i * 5 + k + 40)], turn: PI + 0.7 * (d(i * 7 + k + 50) - 0.5), lean: [2.85, 0.5 * (d(i * 3 + k + 60) - 0.5)], sway: 0.12, shade: 1 - 0.35 * d(i * 9 + k), hue: [0.7 + 0.3 * d(i * 4 + k + 70), 0.8 + 0.2 * d(i + k + 80), 0.75] }); }
+}
+/** a rope of leaves hanging from (x, y, z), l metres long */
+export function liana(b, d, [x, y, z], l, { k = 0, colour = 'tint', leafy = 7, r = 0.012 } = {}) {
+  const P = Array.from({ length: 5 }, (_, i) => { const t = i / 4; return [x + 0.12 * (d(k + i) - 0.5) * (i ? 1 : 0), y - l * t, z + 0.12 * (d(k + i + 9) - 0.5) * (i ? 1 : 0)]; }); b.limb(P, r, r * 0.6, '#5d5138', { sides: 4, stuff: 'bark', sway: 0 });
+  for (let i = 0; i < leafy; i++) { const t = (i + 0.4) / leafy, q = P[min(3, Math.floor(t * 4))], s = 0.17 + 0.12 * d(k + i + 20); b.card('ivy', s, s, colour, { at: [q[0], y - l * t, q[2]], turn: i * 2.4 + k, lean: [2.3 + 0.5 * d(k + i + 30), 0], sway: 0.25, shade: 0.7 + 0.3 * d(k + i + 40) }); }
+}
+/** roots that stand out from a big trunk like planks */
+export function buttress(b, d, { r = 0.42, n = 6, high = 1.5, out = 0.75, colour = '#75675a' } = {}) {
+  for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.35 * d(i + 200), h = high * (0.7 + 0.5 * d(i + 210)), l = out * (0.75 + 0.5 * d(i + 220)), S = sin(a), K = cos(a), rows = [[0, 1], [0.12, 0.7], [0.3, 0.42], [0.55, 0.2], [0.85, 0.07], [1, -0.05]].map(([f, y]) => { const q = r * 0.55 + l * f, w = lerp(0.075, 0.035, f); return [[q * S + w * K, -0.12, q * K - w * S], [q * S + w * K * 0.7, h * y, q * K - w * S * 0.7], [q * S - w * K * 0.7, h * y, q * K + w * S * 0.7], [q * S - w * K, -0.12, q * K + w * S]]; }); skin(b, rows, colour, { stuff: 'bark', angle: 0.8 }); }
+}
+/** A carved head of stone that looks along +z, 2.7 m high: a smooth block pushed in and out where eyes, nose, lips and helmet are */
+export function idol(b, colour = 'tint') {
+  const bump = (x, y, a, c, w, h) => Math.exp(-(((x - a) / w) ** 2) - ((y - c) / h) ** 2), n = noise(9, 'idol'), N = 60, M = 42, R = [];
+  for (let i = 0; i <= M; i++) { const y = 0.3 + 2.42 * i / M, u = (y - 0.3) / 2.42, k = (1 - abs(2 * u - 1) ** (u > 0.5 ? 3.2 : 7)) ** 0.36 * (0.9 + 0.1 * step(0, 0.45, u)); R.push(Array.from({ length: N }, (_, j) => { const a = j / N * TAU, s = sin(a), c = cos(a), sq = (v) => Math.sign(v) * abs(v) ** 0.72; let x = 0.92 * sq(s) * k, z = 0.72 * sq(c) * k; const f = max(0, c) ** 0.5, X = abs(x);
+    const helm = 0.075 * step(1.93, 1.97, y) - 0.05 * bump(0, y, 0, 2.18, 9, 0.02) + 0.03 * bump(0, y, 0, 2.05, 9, 0.03); x *= 1 + helm; z *= 1 + helm;
+    if (f > 0) z += f * (0.27 * bump(x, y, 0, 1.2, 0.19, 0.15) + 0.17 * bump(x, y, 0, 1.45, 0.1, 0.24) + 0.1 * bump(X, y, 0.4, 1.8, 0.33, 0.085) - 0.13 * bump(X, y, 0.4, 1.56, 0.24, 0.1) + 0.1 * bump(X, y, 0.4, 1.555, 0.15, 0.06) + 0.15 * bump(x, y, 0, 0.9, 0.36, 0.055) + 0.13 * bump(x, y, 0, 0.7, 0.31, 0.06) - 0.07 * bump(x, y, 0, 0.8, 0.42, 0.018) + 0.07 * bump(X, y, 0.52, 1.1, 0.2, 0.2) + 0.09 * bump(x, y, 0, 0.47, 0.3, 0.09) - 0.05 * bump(X, y, 0.3, 1.0, 0.05, 0.16));
+    x += Math.sign(s) * (0.13 * bump(z, y, -0.05, 1.42, 0.17, 0.36) + 0.1 * bump(z, y, 0.0, 0.92, 0.12, 0.12)); const w = 1 + 0.018 * n(x * 3 + 5, y * 3 + z * 2) + 0.012 * n(x * 9, y * 9 + z * 7); return [x * w, y, z * w]; })); }
+  skin(b, R, colour, { stuff: 'rock', angle: 0.75, ends: true });
+}
