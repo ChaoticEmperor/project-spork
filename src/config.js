@@ -344,7 +344,7 @@ export const RUN = {
   stopSwing: [0.36, 0.42],                      // time a leg gets to swing through from then on (s). Too little out of a sprint and the foot lands beside the other one, and he pitches over it
   stopStay: 0.17, stopDeep: [0.08, 0.08, 0.12], // …this much further (m) when he lands hard: judged by how low his hips will be this soon after (s), beyond so much (m), fully after so much more (m)
   stopStill: [0.8, 0.4],                        // …but slower than this (m/s, fully by so much less) it stands its whole time: he is turning round on it, and there is no flight in which the next foot could get ready
-  stopTired: 1,                                 // straight after such a step he turns only as hard as after a long bend (0 = as if he were fresh, 1 = sideAcc)
+  stopTired: 0,                                 // straight after such a step he turns only as hard as after a long bend (0 = as if he were fresh, 1 = sideAcc)
   stopEarlyPush: 1,                             // 1 = most of the push comes early in the stance, while the foot is still far ahead; 0 = evenly, as in a run
   stopSink: 0.02, stopLean: 0.1,               // per m/s² of braking: hips lower (m), chest further back (rad)
   aheadSlow: 0.5,                               // …and this much more while he still runs slower than 2 m/s (gone at 3 m/s: a sprint does not like it)
@@ -507,6 +507,7 @@ export const JUMP = {
   under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
   soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
+  even: 0.08, evenFor: 1.2,                    // so soon after a stop (s) he also waits until his weight is this close to the middle between his feet (share of their distance)
   patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
   nod: 0.12,                                   // on the way down the chest leans at most this much further than it is already (rad). Hurried, it pushes him back over his heels
   softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)
@@ -638,7 +639,7 @@ export const TURN = {
   goPast: 0.10, goIn: 0.03, goWait: 0.4,       // …but first both feet push him until his fall is this far past the front foot and this far to the inside of it (m), for at most so long (s)
   tilt: 2,                                     // how much an upright trunk matters against landing where planned: the swinging leg pulls at him, and the trunk may give way a little (WALK has 5)
   square: 0.8,                                 // asked to jump, he waits until his feet point the same way to within this (rad)
-  slip: 0.04, lost: 0.45,                                  // both feet down and falling this far outside them, or further than this away from the standing foot (m)? He gives up the turn and catches himself
+  slip: 0.04, offLost: 0.1, lost: 0.45,                                  // both feet down and falling this far outside them, or further than this away from the standing foot (m)? He gives up the turn and catches himself
   look: [0.75, 9, 3.5],                         // the head goes ahead of the hips by at most this (rad), how eagerly (1/s), and no faster than this (rad/s)
   chest: [0.5, 0.35, 7],                       // the shoulders go ahead by this share of what is left to turn, at most this far (rad), and how eagerly (1/s)
 };

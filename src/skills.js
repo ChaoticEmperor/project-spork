@@ -21,7 +21,7 @@ export class Jump {
 
   start(up = 2.7) {
     const { b } = this, ahead = b.gait.ahead();
-    b.setMode('jump'); b.gait.plantBoth(); b.gait.running = false; b.gait.pick();
+    b.setMode('jump'); b.gait.plantBoth(); b.gait.settle = 0; b.gait.running = false; b.gait.pick();
     this.phase = 'load'; this.t = 0; this.up = up; this.vault = null; this.drop = 0;
     this.lead = abs(ahead) > 0.04 ? (ahead > 0 ? 1 : -1) : -this.lead;      // the foot in front leads. Level feet: take turns
     this.fwd = clamp(b.input.move.dot(b.fwd), -0.6, 1.6);
@@ -116,7 +116,7 @@ export class Jump {
     const { b } = this, gait = b.gait;
     b.groundY = min(...gait.legs.filter((L) => L.touch).map((L) => L.ankle.y - ANKLE_H), b.pelvis.p.y - 0.6);
     b.pelvisY = b.pelvis.p.y - b.groundY;
-    gait.plantBoth(); this.phase = 'soft'; this.t = 0; this.low = 0; this.plan = min(-0.3, b.pelvis.v.y); this.brake = clamp(this.plan ** 2 / (2 * max(0.1, b.pelvisY - (b.input.move.lengthSq() > 0.01 ? JUMP.softGo : JUMP.soft))), 5, JUMP.brake); gait.lead = this.lead;
+    gait.plantBoth(); gait.settle = 0; this.phase = 'soft'; this.t = 0; this.low = 0; this.plan = min(-0.3, b.pelvis.v.y); this.brake = clamp(this.plan ** 2 / (2 * max(0.1, b.pelvisY - (b.input.move.lengthSq() > 0.01 ? JUMP.softGo : JUMP.soft))), 5, JUMP.brake); gait.lead = this.lead;
     b.events.push({ type: 'land', v: -b.pelvis.v.y });
     b.speed = clamp(b.balance.vel.dot(b.fwd), 0, 2);
   }

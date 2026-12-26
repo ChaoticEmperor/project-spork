@@ -131,7 +131,7 @@ export class Pivot {
   get square() { const { N, S } = this; return N.state !== 'swing' && abs(wrap(yawOf(N.foot.q) - yawOf(S.foot.q))) < T.square; }
 
   // lost it? Then the walking clock has to catch him
-  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && !this.hasty && b.balance.margin < -T.slip) || b.trouble > 0.6; }
+  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && !this.hasty && b.balance.margin < -T.slip) || this.off && b.balance.margin < -T.offLost || b.trouble > 0.6; }
 
   // How fast the hips should turn (rad/s): a moment after head and chest, and never further than the standing foot lets them
   rate(now) {

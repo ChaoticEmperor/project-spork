@@ -286,7 +286,9 @@ export class Character {
     const { gait, balance, input, skills } = this;
     // in the last step before he stands? That foot comes down first. Off one leg with no run-up there is hardly any jump
     const landing = this.mode === 'walk' && !gait.running && !gait.leap && this.speed < 0.1 && this.wanted < 0.05 && balance.vel.length() < 0.8 && !gait.canStop()
-      || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.patience && this.wanted < 0.05 && balance.vel.length() > JUMP.still;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
+      || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.patience && this.wanted < 0.05 && balance.vel.length() > JUMP.still
+      || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.evenFor && this.wanted < 0.05 && gait.lopsided > JUMP.even;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
+    if (input.jump) gait.settle = 0;                                    // (no leisure now: straight to the middle of both feet)
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
     const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {

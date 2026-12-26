@@ -455,7 +455,7 @@ export class Gait {
         if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
-      const wrapped = ph < now.duty;
+      const wrapped = ph < now.duty && !(L.s < 0.2 && ph > 0.4);          // (a longer stance planned just after this foot left does not mean that it is overdue)
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
       // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)
@@ -483,6 +483,9 @@ export class Gait {
 
   // How steeply the toes point down (rad). A foot dragging its toes has not landed, whatever it touches
   #toesFirst(L) { return -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1)); }
+
+  // How far his weight is from the middle between both feet, to the side (0 = in the middle, 0.5 = all on one foot)
+  get lopsided() { const [A, B] = this.legs, w = v1.copy(A.ankle).sub(B.ankle).dot(this.b.left); return abs(v1.copy(this.b.balance.com).sub(B.ankle).dot(this.b.left) / max(0.1, w) - 0.5); }
 
   // …nor has one that brushes the floor on its way forward: taken for a landed foot it flew on, and he stood on nothing. How fast it moves over the floor (m/s)
   #sweeps(L) { const { v, w, p } = L.foot, y = p.y - ANKLE_H * 0.5; return hypot(v.x - w.z * (this.b.groundY - y), v.z + w.x * (this.b.groundY - y)); }
