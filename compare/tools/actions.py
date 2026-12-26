@@ -10,7 +10,7 @@ from measure import FPS, smooth, rate
 HAND = np.array([0, -.12, 0])
 # ours: clip, which limb (r = rear, f = front, or its side), from … to in our action, from … to in the clip
 PAIR = {'wave': ('greeting', 'handR', (0, 3.4), (.1, 3.6)), 'clap': ('clapping', 'handR', (.55, 3.3), (0, 1.46)), 'cheer': ('cheer-two-arms', 'handR', (.55, 2.7), (0, 1.57)),
-        'jab': ('punch-jab', 'handF', (.4, .72), (.1, .46)), 'cross': ('punch-cross', 'handr', (.42, .8), (.12, .6)), 'throw': ('throw-ball', 'handr', (.66, 1.15), (.38, .87)),
+        'jab': ('punch-jab', 'handF', (.4, .72), (.1, .46)), 'cross': ('punch-cross', 'handr', (.42, .8), (.12, .6)), 'throw': ('throw-ball', 'handr', (.36, 1.25), (.2, .8)),
         'pickup': ('pick-up', 'handR', (.2, 1.7), (.05, 1.78)), 'kneel': ('kneel', 'footr', (.6, 2.6), (.95, 2.6)), 'kick': ('kick-front', 'footr', (.55, 1.75), (.1, 1.0))}
 MAIN = {'greeting': 'R', 'clapping': 'R', 'cheer-two-arms': 'R', 'punch-jab': 'L', 'punch-cross': 'R', 'throw-ball': 'R', 'pick-up': 'R', 'kneel': 'R', 'kick-front': 'L'}
 yaw = lambda R: np.unwrap(np.arctan2(R[:, 0, 2], R[:, 2, 2]))

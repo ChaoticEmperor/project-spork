@@ -11,7 +11,7 @@ import { Partner } from './partner.js';
 import { makeLevel, buildLevel, tickLevel } from './level.js';
 import { Shooter } from './shooter.js';
 import { View } from './view.js';
-import { Input, SteadyHand } from './input.js';
+import { Input, SteadyHand, press } from './input.js';
 import { Sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,7 +74,7 @@ export async function boot(saved = {}) {
   const DOES = { wave: ['Wave', 'Waving'], clap: ['Clap', 'Clapping'], cheer: ['Cheer', 'Cheering'], jab: ['Jab', 'Punching'], cross: ['Cross', 'Punching'], throw: ['Throw', 'Throwing'], pickup: ['Pick up', 'Reaching'], kneel: ['Kneel', 'Kneeling'], kick: ['Kick', 'Kicking'] }, ORDER = Object.keys(ACTIONS);
   const list = $('actlist'), openList = (o) => { list.hidden = !o; $('b-act').setAttribute('aria-expanded', o); };
   list.innerHTML = ORDER.map((k, i) => `<button data-act="${i}"><small>${i + 1}</small>${DOES[k][0]}</button>`).join('');
-  $('b-act').onclick = () => openList(list.hidden); list.onclick = (e) => { const b = e.target.closest('button'); if (b) { input.act = +b.dataset.act; openList(false); } };
+  press($('b-act'), () => openList(list.hidden)); for (const b of list.children) press(b, () => { input.act = +b.dataset.act; openList(false); });
   canvas.addEventListener('pointerdown', () => openList(false));
   addEventListener('pointerdown', () => sound.wake(), { once: false }); addEventListener('keydown', () => sound.wake());
 

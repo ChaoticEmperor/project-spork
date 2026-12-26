@@ -55,7 +55,7 @@ export class Actions {
     this.lean = 0;                           // how far he leans on purpose (rad): that is not falling over
     this.sight = null; this.look = new Vector3();
     this.spot = [new Vector3(), new Vector3()];
-    this.front = 0; this.air = this.knee = null; this.ball = null;
+    this.front = 0; this.kicks = false; this.air = this.knee = null; this.ball = null; this.balls = [];       // ball: the last one he took. balls: all that are still about, oldest first
     this.ik = [0, 1, 2].map(() => ({ upper: new Quaternion(), angle: 0 }));
   }
 
@@ -87,8 +87,8 @@ export class Actions {
     this.goals = [];
     for (const g of A.goals) for (let k = 0; k <= (g.again ?? 0); k++) {
       const every = g.every ?? g.by - g.from, from = g.from + k * every, by = g.by + k * every, add = (what, to, more) => this.goals.push({ what, from, by, to, speed: null, ...more }), odd = (x) => (Array.isArray(x?.[0]) ? x[k % x.length] : x);
-      if (g.hand) for (const i of g.hand === 'both' ? [0, 1] : [side(g.hand)]) add('hand' + i, odd(g.to), { speed: odd(g.speed), floor: g.floor, elbow: g.elbow, firm: g.firm, free: g.free, claps: g.claps && k % 2 === 1 });
-      if (g.foot) add('foot', g.to, { i: side(g.foot), speed: g.speed, down: g.down, pitch: g.pitch ?? 0 });
+      if (g.hand) for (const i of g.hand === 'both' ? [0, 1] : [side(g.hand)]) add('hand' + i, odd(g.to), { speed: odd(g.speed), floor: g.floor, chest: g.chest, elbow: g.elbow, firm: g.firm, free: g.free, claps: g.claps && k % 2 === 1 });
+      if (g.foot) add('foot', g.to, { i: side(g.foot), speed: g.speed, down: g.down, leg: g.leg, pitch: g.pitch ?? 0 });
       if (g.turn) { const s = g.toward ? (side(g.toward) ? -1 : 1) : 1; [['hips', 0], ['chest', 1]].forEach(([w, n]) => this.goals.push({ what: w, from: from + n * ACT.lag, by: by - (1 - n) * ACT.lag, to: [g.turn[n] * s] })); }   // hips first, chest after them. + = away from the side named in `toward`
       for (const w of [...LEGS, 'lean', 'bow']) if (g[w] !== undefined) add(w, [odd([].concat(g[w]).length > 1 ? g[w].map((x) => [x]) : [g[w]])[0]], { brisk: g.brisk });
       if (g.heel) add('heel' + side(g.heel[0]), [g.heel[1]]);
@@ -112,16 +112,17 @@ export class Actions {
     this.heel = [0, 0]; for (const p of this.lift) p.set([0]); this.stance = { mid: new Vector3(), v: new Vector3(), h: b.pelvisY, hv: 0, ha: 0, soft: 0, off: new Vector3(), was: null }; this.air = null; this.lifted = 0;
   }
 
+  // he goes down: nobody finishes a kneel lying on the floor (character.js calls this on every tick of a fall)
+  fell() { if (this.name) { this.#dropBall(); this.#end(); } if (this.b.input.act && (this.wait += dt) > ACT.patience) { this.b.input.act = null; this.wait = 0; } }
+
   // ── every tick, before the legs decide anything ─────────────────────────────
   tick() {
     const { b } = this, I = b.input;
     this.#settle();
     // asked for, but he is busy? He does it as soon as he can, or forgets about it
     if (I.act) { if (this.can(I.act) && this.start(I.act) || (this.wait += dt) > ACT.patience) { I.act = null; this.wait = 0; } } else this.wait = 0;
-    this.#ballTick();
     if (!this.name) return;
     if (!this.leaving && this.#broken()) this.leave();
-    if (b.mode === 'fall') { this.#end(); return; }
     if (this.stance && b.mode !== 'stand') this.#giveLegs();
     // cheering and off he goes? The legs belong to the walk again, the arms carry on
     if (this.stance && !this.leaving && ACTIONS[this.name].walking && (I.move.lengthSq() > 0.0025 || abs(b.turnLeft) > 0.2)) this.#giveLegs();
@@ -166,6 +167,7 @@ export class Actions {
     for (const i of [0, 1]) if (this.arms[i].k > 0) goals.push({ what: 'hand' + i, from: now, by: now + ACT.letGo, free: true, to: [0, 0, 0] });
     if (this.stance) {
       const t = T;
+      if (this.air) this.#seen(false);      // (from now on it is on its way to the floor)
       if (this.air) goals.push({ what: 'foot', i: this.air.i, from: now, by: now + ACT.putDown, to: [0.2, 0, clamp(this.foot.x[2], -0.2, 0.2)], down: true, pitch: 0 });
       else if (!deep) this.#giveLegs();
       if (this.stance) { goals.push({ what: 'high', from: now, by: now + t, to: [STAND.h] }, { what: 'heel0', from: now, by: now + t, to: [0] }, { what: 'heel1', from: now, by: now + t, to: [0] }); if (!this.air) goals.push({ what: 'weight', from: now, by: now + t, to: [0.5] }, { what: 'ahead', from: now, by: now + t, to: [0.035] }); }
@@ -246,7 +248,11 @@ export class Actions {
       if (g.floor) { // a point on the floor: seen from the shoulders it moves as he goes down
         const mid = v1.copy(this.spot[0]).add(this.spot[1]).multiplyScalar(0.5); mid.y = b.groundY; mid.add(this.#out(g.to, s, v2)).sub(O); to = this.#in(mid, s, a.to ??= []); end = this.#in(v2.copy(Ov).negate(), s, a.end ??= []);
       }
-      this.#run(a.p, g, to, end); this.#run(a.e, { ...g, by: g.from + 0.7 * (g.by - g.from), speed: null }, g.elbow ?? ACT.elbow, null);
+      if (g.chest) { // a point that turns along with the chest: the trunk throws, and the arm is carried round by it. Its speed is that of the turning chest
+        const yaw = yawOf(b.chest.q) - b.heading, sn = Math.sin(yaw) * s, cs = Math.cos(yaw), spin = b.chest.w.y * s, [x, y, z] = g.to, [u, v, w] = g.speed ?? [0, 0, 0]; to = a.to ??= []; end = a.end ??= [];
+        to[0] = x * cs + z * sn; to[1] = y; to[2] = z * cs - x * sn; end[0] = u * cs + w * sn + spin * to[2]; end[1] = v; end[2] = w * cs - u * sn - spin * to[0];
+      }
+      this.#run(a.p, g, to, end, g.chest ? 0.05 : 0); this.#run(a.e, { ...g, by: g.from + 0.7 * (g.by - g.from), speed: null }, g.elbow ?? ACT.elbow, null);
       // blocked, or carried along by something? The plan waits for the hand
       v1.copy(HAND).applyQuaternion(F.q).add(F.p).sub(O); const real = this.#in(v1, s, a.real ??= []), far = hypot(real[0] - a.p.x[0], real[1] - a.p.x[1], real[2] - a.p.x[2]);
       if (far > ACT.leash) for (let k = 0; k < 3; k++) a.p.x[k] += (real[k] - a.p.x[k]) * (1 - ACT.leash / far);
@@ -309,12 +315,14 @@ export class Actions {
     const g = this.#goal('foot');
     if (g && !this.air && g.done !== true) { // off it goes
       const L = this.air = legs[g.i], o = legs[1 - g.i];
-      L.state = 'swing'; L.s = 0; L.floating = false; L.lift.copy(L.ankle); L.liftYaw = yawOf(L.foot.q); this.lifted = 0;
+      L.state = 'swing'; L.s = 0; L.floating = false; L.lift.copy(L.ankle); L.liftYaw = yawOf(L.foot.q); this.lifted = 0; this.kicks = false;
       this.foot.set(this.#in(v1.copy(L.ankle).sub(o.ankle), L.side, []), [0, 0, 0]); this.pitch.set([L.peel]); L.peel = 0;
     }
     if (this.air && g) {
       // not there yet when its time is up? Then further down until it meets the floor
-      const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; this.#run(this.foot, g, g.down ? [g.to[0], this.#tall(g.pitch) - 0.015 - late * 0.3, g.to[2]] : g.to);
+      const L = this.air, o = legs[1 - L.i], late = max(0, this.clock - g.by); this.lifted += dt; let to = g.to;
+      this.#seen(!!g.leg); if (g.down) to = [g.to[0], this.#tall(g.pitch) - 0.015 - late * 0.3, g.to[2]];
+      this.#run(this.foot, g, to);
       this.#run(this.pitch, { ...g, speed: null }, [g.pitch ?? 0], null);
       if (this.leaving) { // breaking off on one foot: it comes down where he is falling to, as any step that catches him
         const c = b.balance.predict(v3.copy(o.ankle).addScaledVector(b.fwd, 0.04), max(0.05, g.by - this.clock), v2).sub(o.ankle); g.to[0] = clamp(c.dot(b.left) * L.side, -0.25, 0.55); g.to[2] = clamp(c.dot(b.fwd), -0.5, 0.5);
@@ -330,12 +338,40 @@ export class Actions {
   // gait.js asks: move the leg that is in the air
   swing(L) {
     const { b, foot: f } = this, o = b.gait.legs[1 - L.i], P = L.path;
-    P.p.copy(o.ankle).add(this.#out(f.x, L.side, v1)); this.#out(f.v, L.side, P.v);
+    this.#ankleAt(L, 0, P.p); this.#ankleAt(L, dt, P.v).sub(P.p).multiplyScalar(1 / dt); P.p.add(o.ankle);
     // on its way to a new place on the floor a foot has to clear it, toes and all: a small arch on top, highest half-way
     const g = this.#goal('foot'), s = g?.down ? clamp((this.clock - g.from) / (g.by - g.from), 0, 1) : 0; if (s > 0 && s < 1) { P.p.y += ACT.clear * 16 * s * s * (1 - s) * (1 - s); P.v.y += ACT.clear * 32 * s * (1 - s) * (1 - 2 * s) / (g.by - g.from); }
-    const T = b.muscles.targets, kick = f.v[2] * f.v[2] + f.v[1] * f.v[1] > 4; b.gait.aimLeg(L);
-    if (kick || this.lifted > 0) { T[L.thigh.i].cap = ACT.leg[0]; T[L.shin.i].cap = ACT.leg[1]; }
+    const T = b.muscles.targets, fast = this.kicks || f.v[2] * f.v[2] + f.v[1] * f.v[1] > 4; b.gait.aimLeg(L);
+    if (fast || this.lifted > 0) { T[L.thigh.i].cap = ACT.leg[0]; T[L.shin.i].cap = ACT.leg[1]; }
+    if (this.kicks) this.#whip(L, T[L.thigh.i], T[L.shin.i]);
     const t = T[L.foot.i]; euler(t.q, b.heading, this.pitch.x[0]); t.w.copy(b.left).multiplyScalar(this.pitch.v[0]); t.kp = 900; t.kd = 60; t.cap = 500;
+  }
+
+  // How the plan sees the foot in the air: from the other ankle (out, up, ahead), or, for a kick, from its own hip as [out, how far the leg has swung up, how long it is].
+  // Seen from the ankle, the shortest way from a folded leg to a stretched one runs right past the hip, and there the knee would have to fold up completely and flick open again
+  #hip(L, h = 0) { const { b } = this, r = v5.copy(L.thigh.jointPos).sub(b.pelvis.p), v = v4.copy(b.pelvis.w).cross(r).add(b.pelvis.v), S = this.socket ??= { x: [], v: [] }, o = b.gait.legs[1 - L.i]; this.#in(v, L.side, S.v); this.#in(r.copy(L.thigh.jointPos).sub(o.ankle), L.side, S.x); for (let k = 0; k < 3; k++) S.x[k] += h * S.v[k]; return S; }
+  #seen(kicks) {
+    if (this.kicks === kicks) return; this.kicks = kicks;
+    const f = this.foot, H = this.#hip(this.air), { sin, cos } = Math;
+    if (kicks) { const y = f.x[1] - H.x[1], z = f.x[2] - H.x[2], u = f.v[1] - H.v[1], w = f.v[2] - H.v[2], r = max(0.2, hypot(y, z)); f.set([f.x[0] - H.x[0], Math.atan2(z, -y), r], [f.v[0] - H.v[0], (z * u - y * w) / (r * r), (y * u + z * w) / r]); }
+    else { const [, a, r] = f.x, [, da, dr] = f.v; f.set([H.x[0] + f.x[0], H.x[1] - r * cos(a), H.x[2] + r * sin(a)], [H.v[0] + f.v[0], H.v[1] - dr * cos(a) + r * sin(a) * da, H.v[2] + dr * sin(a) + r * cos(a) * da]); }
+  }
+  // where the ankle must be h seconds from now, seen from the other ankle
+  #ankleAt(L, h, out) {
+    const f = this.foot, x = [0, 1, 2].map((k) => f.x[k] + h * (f.v[k] + h * f.a[k] / 2)); if (!this.kicks) return this.#out(x, L.side, out);
+    const H = this.#hip(L, h).x; return this.#out([H[0] + x[0], H[1] - x[2] * Math.cos(x[1]), H[2] + x[2] * Math.sin(x[1])], L.side, out);
+  }
+
+  // A kick is over in a quarter of a second. Told only place and speed, the leg comes late, and then flies past the end because nobody told it to slow down.
+  // So work out where thigh and knee must be now, one tick on and two ticks on, as for the arms: that gives the push as well
+  #whip(L, thigh, shin) {
+    const { b, ik } = this, hip = L.thigh.jointPos, o = b.gait.legs[1 - L.i], go = (this.go ??= new Vector3()).crossVectors(b.pelvis.w, v5.copy(hip).sub(b.pelvis.p)).add(b.pelvis.v);
+    // the knee points ahead of the leg, and that turns up with it. "Always forward" would flip the knee over as soon as the leg gets level
+    const up = this.foot.x[1], knee = v3.copy(b.fwd).multiplyScalar(Math.cos(up)).addScaledVector(UP, Math.sin(up));
+    for (let n = 0; n < 3; n++) { const h = n * dt; this.#ankleAt(L, h, v1).add(o.ankle); twoBone(v2.copy(hip).addScaledVector(go, h), v1, knee, THIGH, SHIN, ik[n]); }
+    const w = rotationError(ik[1].upper, ik[0].upper, v1).multiplyScalar(1 / dt).clampLength(0, 25), w2 = rotationError(ik[2].upper, ik[1].upper, v2).multiplyScalar(1 / dt).clampLength(0, 25);
+    const push = w2.sub(w).multiplyScalar(1 / dt).clampLength(0, ACT.leg[0]), r = clamp((ik[1].angle - ik[0].angle) / dt, -25, 25), rr = clamp((clamp((ik[2].angle - ik[1].angle) / dt, -25, 25) - r) / dt, -ACT.leg[1], ACT.leg[1]);
+    thigh.q.copy(ik[0].upper); thigh.w.copy(w).addScaledVector(push, 1 / thigh.kd); shin.angle = ik[0].angle; shin.rate = r + rr / shin.kd;
   }
 
   // ── a real ball ─────────────────────────────────────────────────────────────
@@ -344,14 +380,21 @@ export class Actions {
     const body = b.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setLinvel(F.v.x, F.v.y, F.v.z).setCcdEnabled(true));
     const col = b.world.createCollider(R.ColliderDesc.ball(B.size).setMass(B.mass).setRestitution(0.5).setFriction(0.8).setCollisionGroups((0x0004 << 16) | 0xffdd), body);
     const joint = b.world.createImpulseJoint(R.JointData.spherical({ x: 0, y: -B.at, z: 0 }, { x: 0, y: 0, z: 0 }), F.body, body, true);
-    this.ball = { body, col, joint, i, size: B.size, at: B.go, best: 0, age: 0, left: null };
+    this.ball = { body, col, joint, i, size: B.size, at: B.go, best: 0, age: 0, left: null, calm: 0 }; this.balls.push(this.ball);
+    if (this.balls.length > ACT.ballsMost) this.#tidy(this.balls[0]);
   }
   #letGo() { const { ball } = this; if (!ball?.joint) return; this.b.world.removeImpulseJoint(ball.joint, true); ball.joint = null; const v = ball.body.linvel(); ball.left = { v: hypot(v.x, v.y, v.z), up: v.y, clock: this.clock }; ball.age = 0; this.b.events.push({ type: 'throw' }); }
   #dropBall() { if (this.ball?.joint) this.#letGo(); }
-  // It leaves the hand where the hand is fastest: a moment after that he could only slow it down
-  #ballTick() {
-    const { ball } = this; if (!ball) return;
-    if (ball.joint) { const v = ball.body.linvel(), f = v.x * this.b.fwd.x + v.z * this.b.fwd.z; if (this.clock > ball.at - 0.08) { if (f < ball.best - 0.05 || this.clock > ball.at + 0.12) this.#letGo(); else ball.best = max(ball.best, f); } return; }
-    ball.age += dt; if (ball.age > ACT.ballFor) { this.b.world.removeRigidBody(ball.body); this.ball = null; }
+  // It leaves the hand in front of him, where the hand is fastest: a moment after that he could only slow it down
+  ballTick() {
+    for (const o of [...this.balls]) if (!o.joint) {
+      o.age += dt; const v = o.body.linvel();
+      // no ball rolls for ever: the floor and the soft leather slow it down. The engine knows no such drag, so it is switched on once the ball has stopped bouncing
+      const was = o.calm; o.calm = abs(v.y) < 0.3 ? o.calm + dt : 0; if (was <= 0.15 !== o.calm <= 0.15) { const drag = o.calm > 0.15 ? ACT.ballDrag : 0; o.body.setAngularDamping(drag); o.body.setLinearDamping(drag); }
+      if (o.age > ACT.ballFor) this.#tidy(o);
+    }
+    const { ball } = this; if (!ball?.joint) return;
+    const v = ball.body.linvel(), f = v.x * this.b.fwd.x + v.z * this.b.fwd.z, t = ball.body.translation(), far = v1.set(t.x, t.y, t.z).sub(this.b.chest.p).dot(this.b.fwd); if (this.clock > ball.at - 0.08 && far > 0.12 || this.clock > ball.at + 0.12) { if (f < ball.best - 0.05 || this.clock > ball.at + 0.12) this.#letGo(); else ball.best = max(ball.best, f); }
   }
+  #tidy(o) { this.b.world.removeRigidBody(o.body); this.balls.splice(this.balls.indexOf(o), 1); if (this.ball === o) this.ball = null; }
 }
