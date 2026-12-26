@@ -19,6 +19,7 @@ import { Terrain } from './terrain.js';
 import { Gait } from './gait.js';
 import { Posture } from './posture.js';
 import { Pivot } from './pivot.js';
+import { Halt } from './halt.js';
 import { Rest } from './rest.js';
 import { Jump, Vault, Fall, Shove } from './skills.js';
 import { HipSupport } from './support.js';
@@ -64,6 +65,7 @@ export class Character {
     this.rest = new Rest(this, 1 + abs(position.x * 131 + position.z * 71)); // how he stands about when nobody wants anything
     this.posture = new Posture(this);
     this.pivot = new Pivot(this);        // turning round on the spot
+    this.halt = new Halt(this);          // the last footfall of a stop out of a run
     this.support = new HipSupport(this); // optional external help, 0 by default
     this.skills = { jump: new Jump(this), vault: new Vault(this), fall: new Fall(this), shove: new Shove(this) };
     this.actions = new Actions(this, RAPIER);   // waving, punching, picking things up …
@@ -109,6 +111,7 @@ export class Character {
   setMode(mode) {
     if (mode !== 'walk') this.gait.climb.quit();
     this.mode = mode; if (mode === 'stand') this.standTime = 0; else this.pivot.stop();
+    this.halt.on = false;
     this.muscles.legShare = 0;   // only a run in full flight uses this. Left on, the next step on the ground divides by zero and he freezes for good
   }
 
@@ -149,7 +152,8 @@ export class Character {
     const { input, dt } = this; if (this.mode !== 'stand') this.gait.soon = false;
     this.aim = input.aim;
     // letting himself drop takes both feet and all his weight: told to come up again half-way, he first arrives and then comes up
-    this.low = input.crouch || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
+    this.ducks = input.crouch && !this.gait.stopping;                     // half-way through a hard stop? That comes first (0.5 s or so)
+    this.low = this.ducks || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
     // still on the way out of a walk or a run? Then he only ducks, and goes all the way down once he stands: folded up deep he has no legs left to stop with
     const duck = this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
     this.crouch += clamp((this.low && !this.gait.soon ? duck : this.gait.soon ? min(this.crouch, CROUCH.duck) : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
@@ -192,6 +196,7 @@ export class Character {
     if (this.actions.stance) { this.headingRate = this.speed = 0; this.vDes.set(0, 0, 0); this.vGoal.set(0, 0, 0); this.wish = wish; this.braking = false; this.gait.pick(); return; }
     if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying && !this.pivot.on) { this.#cut(goal, wish, e); return; }
     if (this.pivot.on) this.headingRate = this.pivot.rate(this.headingRate);
+    else if (this.halt.on) this.headingRate -= clamp(this.headingRate, -9 * dt, 9 * dt);      // coming to a stop on both feet he stays square to them: the body that turned away already had nothing left to brake with
     else this.headingRate += clamp(clamp(e * (this.gait.running || wish > RUN_FROM ? 4 : 2.5), -fastest, fastest) - this.headingRate, -9 * dt, 9 * dt);
     // the hips can lag behind (they turn on a planted foot): never let the plan run away from them
     const lead = wrap(this.heading + this.headingRate * dt - yawOf(this.pelvis.q));
@@ -213,7 +218,8 @@ export class Character {
       this.speed = this.vDes.length();
     } else {
       // let go just as a foot comes down? That step is still a running step: land it first, then brake (at most 0.06 s later). Changing the plan under a landing foot made him trip
-      if (this.gait.running && wish < RUN.stopBelow && !wasBraking && !input.crouch && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2) wish = this.speed;
+      if (this.gait.running && wish < RUN.stopBelow && !wasBraking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2) wish = this.speed;
+      if (this.gait.finishing()) wish = 0;                                  // still stopping: this foot lands first
       this.wish = wish;
       // wants to go behind him and is all but standing? Then the feet set off that way at once and the body turns on the way
       const free = this.gait.running ? 0 : clamp((WALK.stepOff[1] - v) / 0.4, 0, 1) * smooth((abs(e) - WALK.stepOff[2]) / 0.6);
@@ -221,8 +227,8 @@ export class Character {
       wish *= max(clamp(1.25 - abs(e) * 0.75, this.gait.running && abs(e) < RUN.bendTill ? min(1, RUN.bendPace / max(wish, 0.1)) : 0.15, 1), free * min(1, WALK.stepOff[0] / max(wish, 0.01)));
       wish = min(wish, max(this.speed - 0.01, max(this.balance.vel.dot(this.fwd), free * this.balance.vel.length()) + RUN.ahead + (this.gait.running ? RUN.aheadSlow * clamp(3 - this.balance.vel.dot(this.fwd), 0, 1) : 0)));             // never ask for much more than the body has reached
       // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
-      this.braking = this.gait.running && this.wish < RUN.stopBelow && !input.crouch && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
-      const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : fast ? RUN.slowAcc : 4.2;
+      this.braking = this.gait.running && this.wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
+      const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : this.wish < 0.05 && !this.gait.running && !this.gait.soft ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2;
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       const way = v2.set(sin(this.heading + e), 0, cos(this.heading + e)), V = this.balance.vel, along = V.dot(way);
       // On his way already, and now back where he came from? Then he does it like a runner: the wish goes straight from the old way to the new one, while the body turns round. Tied to where he
@@ -245,14 +251,16 @@ export class Character {
     if (abs(this.vDes.length() - this.speed) > 0.01) this.vDes.copy(this.fwd).multiplyScalar(this.speed);      // a vault or a fall has set a new speed: start from there
     const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
     if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
+    if (this.gait.committed) { goal.set(0, 0, 0); wish = 0; }          // the stick comes back in the middle of a hard stop: the braking foot in the air lands first, then he goes
     this.asked.add(v2.copy(goal).sub(this.vGoal));
-    const early = wish < RUN.stopBelow && !this.braking && !this.input.crouch && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
+    const early = wish < RUN.stopBelow && !this.braking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
     if (early) { goal.copy(this.vDes); wish = this.speed; }                                                               // a foot is just coming down: finish this step, then brake
     const d = v2.copy(goal).sub(this.vDes), far = d.length();
     this.wish = wish;
     const along = this.speed > 0.5 ? d.dot(this.vDes) / (far * this.speed + 1e-9) : 1, aside = sqrt(max(0, 1 - along * along));   // which part of the change is speed, which is direction
-    const stop = wish < RUN.stopBelow && !this.input.crouch && this.crouch < 0.3, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
+    const stop = wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3, back = goal.dot(V) < -RUN.brakeFrom * wish * V.length(), side = lerp(RUN.cutAcc, RUN.sideAcc, smooth(this.strain));
     const most = min((along < 0 ? (stop || back ? RUN.stopAcc : lerp(RUN.slowAcc, RUN.cutSlow, smooth(off / 0.8))) : 2.8) / max(0.05, abs(along)), side / max(0.05, aside));
+    if (this.gait.firm) this.strain = max(this.strain, RUN.stopTired);            // out of a hard braking step, knees deep, he has no strength left for a sharp bend
     this.strain = clamp(this.strain + (far * aside > 0.6 ? 1 / RUN.cutLong : -1 / RUN.cutRest) * dt, 0, 1);   // one hard push to the side is fine, but nobody holds it all the way round a circle
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;
@@ -280,7 +288,7 @@ export class Character {
     const landing = this.mode === 'walk' && !gait.running && !gait.leap && this.speed < 0.1 && this.wanted < 0.05 && balance.vel.length() < 0.8 && !gait.canStop()
       || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.patience && this.wanted < 0.05 && balance.vel.length() > JUMP.still;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
-    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();
@@ -302,13 +310,13 @@ export class Character {
       const awkward = wide < 0.13 || wide > (this.spread ? STAND.most[1] : 0.42) || apart > (this.spread ? STAND.most[0] : STAND.ahead + 0.14), twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
-      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * (this.rest.step.deep ? 1.2 : 0.8) : gait.dropped > 0 ? -CROUCH.swayDrop : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted)) {
+      if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * (this.rest.step.deep ? 1.2 : 0.8) : gait.dropped > 0 ? -CROUCH.swayDrop : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : gait.settle > 0 ? -0.005 : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted && !(gait.settle > 0 && this.speed < 0.05))) {
         const up = this.rest.busy ? this.rest.step : null;                       // a foot in the air? It comes down where it is, pushes, and takes the first step
         this.rest.step = null; this.mode = 'walk'; gait.startStepping(up);       // ← step-catching: the capture point left the feet
       }
     } else if (this.mode === 'walk') {
       if (gait.climb.active) gait.climb.clock(); else gait.clock();
-      if (this.mode === 'walk' && !gait.climb.active && this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
+      if (this.mode === 'walk' && !gait.climb.active && !this.halt.on && this.speed < 0.05 && gait.canStop()) { this.setMode('stand'); gait.plantBoth(); }
     }
   }
 

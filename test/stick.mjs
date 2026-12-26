@@ -17,6 +17,13 @@ export const PATTERNS = {
     if (t >= (m.next ?? 0)) { m.next = t + 0.25; m.out = 0.4 + R() * 0.6; m.h = (m.h ?? 0) + (R() - 0.5) * 1.2; }
     const l = m.out; go(i, l < 0.62 ? 0.4 + l * 1.6 : 2.6 + Math.min(1, (l - 0.62) / 0.3) * 0.7, m.h);   // same stick → speed rule as src/input.js
   },
+  // lets go at a random moment, stands, runs again: 3 stops in 8 s
+  'stop at a run': (t, i, R, s, m) => { if (t >= (m.next ?? 0)) { m.on = !m.on; m.next = t + (m.on ? 1.5 + R() * 0.8 : 1.4); } go(i, m.on ? 3.3 : 0, 0); },
+  // …and changes his mind 0.15 to 1 s after letting go: straight on, at a walk, to the side or back
+  'stop, stick back': (t, i, R, s, m) => {
+    if (t >= (m.next ?? 0)) { m.on = !m.on; m.next = t + (m.on ? 2.2 + R() * 0.8 : 0.15 + R() * 0.9); if (m.on) { const k = m.v ? Math.floor(R() * 4) : 0; m.v = k === 1 ? 1.35 : 3.3; m.h = (m.h ?? 0) + [0, 0, PI / 2, PI * 0.98][k] * s; } }
+    go(i, m.on ? m.v : 0, m.h);
+  },
   'walk circle 3.5 s': (t, i, R, s) => go(i, 1.35, t * 2 * PI / 3.5 * s),
   'walk zigzag 1 s': (t, i, R, s) => go(i, 1.35, flip(t, 1) * 0.79 * s),
 };
