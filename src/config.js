@@ -507,7 +507,7 @@ export const JUMP = {
   under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
   reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
   soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
-  even: 0.08, evenFor: 1.2,                    // so soon after a stop (s) he also waits until his weight is this close to the middle between his feet (share of their distance)
+  even: 0.11, behind: 0.04, evenFor: 1.2,                    // so soon after a stop (s) he also waits until his weight is this close to the middle between his feet (share of their distance)
   patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
   nod: 0.12,                                   // on the way down the chest leans at most this much further than it is already (rad). Hurried, it pushes him back over his heels
   softGo: 0.74,                                // …but only this low if the player already pushes the stick: he runs straight out of the landing (m)

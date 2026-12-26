@@ -5,7 +5,7 @@
 //   · a wanted path for the leg that swings   (thigh / knee / foot targets)
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, WALK, STROLL, RUN, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE } from './config.js';
+import { PHYSICS, WALK, STROLL, RUN, JUMP, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE } from './config.js';
 import { Climb } from './climb.js';
 import { Ways } from './ways.js';
 import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, sqrt, exp, sign, asin, acos, atan2, hypot, PI, UP, X, Z, yawOf, euler, rotationError, twoBone, glide, row } from './util.js';
@@ -484,8 +484,11 @@ export class Gait {
   // How steeply the toes point down (rad). A foot dragging its toes has not landed, whatever it touches
   #toesFirst(L) { return -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1)); }
 
-  // How far his weight is from the middle between both feet, to the side (0 = in the middle, 0.5 = all on one foot)
-  get lopsided() { const [A, B] = this.legs, w = v1.copy(A.ankle).sub(B.ankle).dot(this.b.left); return abs(v1.copy(this.b.balance.com).sub(B.ankle).dot(this.b.left) / max(0.1, w) - 0.5); }
+  // Asked to jump: is his weight all over one foot, or still behind both? Off one leg he turns over sideways, and with his weight behind them backwards
+  get unready() {
+    const { b } = this, [A, B] = this.legs, w = v1.copy(A.ankle).sub(B.ankle).dot(b.left), c = b.balance.com;
+    return abs(v1.copy(c).sub(B.ankle).dot(b.left) / max(0.1, w) - 0.5) > JUMP.even || v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(c).dot(b.fwd) > JUMP.behind;
+  }
 
   // …nor has one that brushes the floor on its way forward: taken for a landed foot it flew on, and he stood on nothing. How fast it moves over the floor (m/s)
   #sweeps(L) { const { v, w, p } = L.foot, y = p.y - ANKLE_H * 0.5; return hypot(v.x - w.z * (this.b.groundY - y), v.z + w.x * (this.b.groundY - y)); }

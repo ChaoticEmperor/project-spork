@@ -75,7 +75,7 @@ export class Halt {
     if (!both) this.#place(max(0.03, (1 - N.s) * this.swing));
     const F = both && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > 0 ? N : S, R = both ? (F === S ? N : S) : S, past = v1.copy(icp).sub(F.ankle).dot(fwd) - SIZE.SOLE.toe;
     if (both) {
-      if (vel.length() < T.done && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); return false; }
+      if (vel.length() < T.done && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
       if (!this.again && F === N && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > T.close && go > T.closeFrom) { this.again = true; this.S = N; this.N = S; b.gait.letGo(S); this.#place(T.quick); this.#send(); return this.tick(); }
