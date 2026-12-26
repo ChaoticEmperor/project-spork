@@ -18,7 +18,8 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | Walk | WASD | left stick, up to half-way |
 | Run, then sprint | Shift (keep holding) | left stick, past half-way to run; hold it at the rim to sprint |
 | Jump or vault | Space | Jump (reads "Vault" near a wall) |
-| Crouch | C | Crouch |
+| Crouch, and sneak | C, then WASD | Crouch, then the stick up to half-way: the less you push, the slower he creeps |
+| Quiet walk | C, then WASD with Shift | Crouch, then the stick all the way: faster, half-way up, on long soft steps |
 | Aim, fire | hold right mouse, left click | Aim, Fire |
 | Shove | G | "Shove him" when he is in front of you, near enough for your hands and not on his way out of reach. Otherwise "Shove me" |
 | Wave, clap, cheer, jab, cross, pick up, kneel, throw, kick | 1 to 9 | Actions, then pick one. Wave, clap and cheer also work while he walks |
@@ -39,7 +40,8 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `posture.js` | spine, head, arm swing, aiming |
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
-| `ways.js` | walking backwards and sideways while he faces ahead, and what a sneak needs besides: which foot goes first, toes that land first, steps that open and close |
+| `ways.js` | walking backwards and sideways while he faces ahead, and what the quick steps in a crouch need besides: which foot goes first, toes that land first, steps that open and close |
+| `stalk.js` | sneaking and the quiet walk: long slow steps, the weight goes over one foot first, and the other one comes down empty |
 | `actions.js` | wave, punch, throw, kick …: turns a short list of goals (`ACTIONS` in `config.js`) into movement |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
