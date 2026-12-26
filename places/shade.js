@@ -74,7 +74,7 @@ const SPILL = /* glsl */`
 // what every fragment shader of the new look knows
 const SHARED = /* glsl */`
   precision highp sampler2DArray;
-  uniform sampler2DArray uColour, uRelief; uniform vec4 uA[${N}], uB[${N}], uC[${N}]; uniform sampler2D uCorners, uSpill; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
+  uniform sampler2DArray uColour, uRelief; uniform highp sampler2D uTable; uniform sampler2D uCorners, uSpill; uniform float uTime, uGlow; uniform vec4 uBody[3]; uniform vec4 uHole; uniform vec3 uFocus;
   varying vec3 vW; varying float vBase; ${SKY}
   // how much of the sky a spot still sees: corners and the foot of things (bake.js), and right under him
   float corners(vec3 w, vec3 n) {
@@ -96,11 +96,14 @@ const HOLE = /* glsl */`
   #endif`;
 const occlude = (more = '') => `#include <lights_fragment_maps>\n vec3 around = spill(vW, (vec4(normal, 0.0) * viewMatrix).xyz); seen = 0.13 + 0.87 * seen; irradiance += around; irradiance *= seen; iblIrradiance *= seen * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), 1.0 - seen); float dull = clamp(seen * 1.2 - 0.1, 0.05, 1.0); radiance = radiance * dull + around * 0.06 * dull; ${more}`;
 
+// The lists of materials and paints are 5 × 40 numbers of four. As plain uniforms they do not fit into the 224 that many phones allow per fragment shader (counted: 243 to 250 for the ground), and the
+// ground would not be drawn at all there. So the fragment shaders read them from a tiny picture, one row per list: `uA[i]` in the texts of this file becomes a read of row 0, uB row 1 …
+export const TABLE = 64; const listed = (text) => text.replace(/\bu([ABCPQ])\[([^\]]+)\]/g, (_, l, i) => `texelFetch(uTable, ivec2(${i}, ${'ABCPQ'.indexOf(l)}), 0)`);
 function patch(mat, name, uniforms, vertex, fragment, defines = {}) {
   mat.defines = { ...mat.defines, ...defines };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); for (const [a, b] of vertex) { if (!sh.vertexShader.includes(a)) throw new Error('shade.js: ' + a); sh.vertexShader = sh.vertexShader.replace(a, () => b); }
-    for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => b); }
+    for (const [a, b] of fragment) { if (!sh.fragmentShader.includes(a)) throw new Error('shade.js: ' + a); sh.fragmentShader = sh.fragmentShader.replace(a, () => listed(b)); }
   };
   mat.customProgramCacheKey = () => 'real ' + name + JSON.stringify(mat.defines); return mat;
 }
@@ -234,7 +237,7 @@ export function land(u) {
     ['#include <common>', '#include <common>\nvarying vec3 vW; varying float vBase;'], ['#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vBase = 0.0;'],
   ], [
     ['#include <common>', `#include <common>\n${SHARED}${LAND}
-      uniform vec4 uP[${PAINTS}], uQ[${PAINTS}]; uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
+      uniform float uSea, uMarks, uRain; uniform vec3 uSunE;
       #ifdef MIRROR
       uniform sampler2D uMirror; uniform vec2 uScreen;
       #endif
