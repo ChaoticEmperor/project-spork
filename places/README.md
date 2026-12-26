@@ -75,6 +75,7 @@ Each paint may have `real: { stuff, colour, blades, wet, steep, high }`. Colours
 - Borders between paints are made by the shader from nine corners of the ground, so they no longer go in steps of 25 cm: torn by noise, the higher spot of the two pictures wins. No need for paint speckles or lines in between.
 - `layers: true`: rock laid down in thin bands by height (canyon walls, a cliff). Walls of earth and rock get their picture from the side by themselves.
 - A paint without `real` gets a material by its name (`GUESS` in `real.js`).
+- `real.earth: { snow: { … } }` in a place: how one of the paints for the owner's hand looks there, when the common one does not fit (`market.js`: melting snow, wet tar).
 
 ### 3. A kind of thing
 ```js
@@ -94,7 +95,7 @@ A kind every place has (`glass`, `box` …) can be given another seen shape in o
 - `letters(b, 'TEXT', height, colour, { at, turn, bold })` writes with strokes, capitals and digits only: two triangles per stroke, so keep it short on things that stand there fifty times.
 - Rooms without a sky: `air.own: 1` with a dark horizon and a bright top. If the lowest colour is black, every upright wall is black too, because it gets its light from the side (`metro.js`).
 
-Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss patchy straw roof ice lava palmtrunk skin room`. From `looks-2.js`: `weathered corrugated glazed floorboards smalltiles terrazzo oldconcrete finegravel wallpaint`; one with `from` borrows the picture of another material at another size and gloss and costs no memory. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
+Materials: `plain grass soil sand rock gravel snow bark wood lacquer painted boards brick plaster concrete metal steel plastic rust cloth tiles asphalt litter moss patchy straw roof ice lava palmtrunk skin room`. From `looks-2.js`: `weathered corrugated glazed floorboards smalltiles terrazzo oldconcrete finegravel wallpaint canvas wetstreet slush`; one with `from` borrows the picture of another material at another size and gloss and costs no memory. Leaves: `needles twig fern palm blades herb ivy wheat banana bamboo bare snowy`.
 
 ### 4. Weather
 `weather: { …, real: { … } }`: other numbers for the new look only. `thin: true` makes streaks that turn to the eye (rain: `size: [0.006, 0.4]`, `opacity: 0.3`, up to 1600). `flat: true` are pointed leaves, each a little different. Whatever comes close to the eye fades out.
