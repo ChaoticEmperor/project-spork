@@ -209,7 +209,7 @@ export function leaf(u) {
   ], [
     ['#include <common>', `#include <common>\n${SHARED}\n varying vec3 vCol; varying float vShade; varying vec3 vUv3; uniform sampler2DArray uLeaves; uniform float uWet;`],
     ['#include <clipping_planes_fragment>', `${HOLE}
-      vec4 pic = texture(uLeaves, vUv3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - mix(0.5, 0.36, small)) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
+      vec4 pic = texture(uLeaves, vUv3, -1.3); vec2 dot1 = fwidth(vUv3.xy) * 512.0; float small = clamp(log2(max(max(dot1.x, dot1.y), 1.0)) * 0.25, 0.0, 1.0), sharp = max(fwidth(pic.a), 0.02), a = clamp((pic.a - (vUv3.z < 0.5 ? 0.5 : mix(0.5, 0.4, small))) / sharp + 0.5, 0.0, 1.0); if (a < 0.1) discard; diffuseColor.a = a;
       float close = length(vW - cameraPosition); if (close < 1.9) { diffuseColor.a *= clamp((close - 1.2) / 0.7 * 1.3 - 0.15 + 0.3 * (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5), 0.0, 1.0); if (diffuseColor.a < 0.1) discard; }      // a branch right in front of the eye dissolves, or it would fill the picture
       float stain = noise3(vW.xz * 0.09 + vW.y * 0.05); diffuseColor.rgb = vCol * pic.rgb * 2.0 * (1.0 + 0.3 * stain);`],
     ['#include <color_fragment>', ''], ['#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.3, uWet);'],
@@ -258,14 +258,20 @@ export function land(u) {
           o.c *= mix(vec3(0.6, 0.53, 0.52), vec3(1.32, 1.36, 1.36), smoothstep(-0.55, 0.55, s)); o.n.y += (s - t) * 1.6 * layered; o.deep *= 0.72 + 0.28 * smoothstep(-0.4, 0.1, s); }
         return o;
       }
+      // how much of the paints a and b lies round a spot, from nine corners with soft weights: a border drawn from four corners goes in steps, like stairs
+      vec2 shares(vec2 xz, float a, float b) {
+        bool in30 = max(abs(xz.x), abs(xz.y)) < 15.0; vec2 p = in30 ? (xz + 15.0) / uCell : (xz + 75.0) / 150.0 * 95.0, s = vec2(0.0); ivec2 c = ivec2(floor(p + 0.5)), top = ivec2(in30 ? int(uCorner) - 1 : 95); vec2 f = p - vec2(c); vec3 wx = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)), wy = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
+        for (int i = 0; i < 9; i++) { ivec2 o = ivec2(i % 3, i / 3), q = clamp(c + o - 1, ivec2(0), top); float n = in30 ? texelFetch(uLand, q, 0).r : texelFetch(uFar, q, 0).r, k = wx[o.x] * wy[o.y]; s += k * vec2(abs(n - a) < 0.5, abs(n - b) < 0.5); }
+        return s;
+      }
       float high(int p) { return uQ[p].w > 5.0 ? uQ[p].w - 10.0 : uQ[p].w; }
       vec3 rings(vec2 p, float t) { ivec2 c = ivec2(floor(p)); vec2 f = fract(p) - 0.5; float k = fract(sin(dot(vec2(c), vec2(12.9, 78.2))) * 437.5), s = fract(t + k), r = length(f + 0.3 * vec2(k - 0.5, fract(k * 7.0) - 0.5)); float w = sin((r - s * 0.42) * 60.0) * smoothstep(0.06, 0.0, abs(r - s * 0.42)) * (1.0 - s); return vec3(normalize(f + 1e-4) * w, 0.0); }`],
     ['#include <clipping_planes_fragment>', `
-      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec3 dX = dFdx(vW), dY = dFdy(vW); vec4 id, w = landAt(vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz), id);
+      float nz = noise3(vW.xz * 0.31), n2 = noise3(vW.zx * 1.3 + 0.4), big = noise3(vW.xz * 0.047 + 0.2); vec3 dX = dFdx(vW), dY = dFdy(vW); vec2 there = vW.xz + uCell * 0.9 * vec2(nz + 0.5 * n2, n2 - 0.5 * nz); vec4 id, w = landAt(there, id);
       // which paint has the largest share here, and which comes second?
       vec4 sum = w + vec4(id.y == id.x ? w.y : 0.0, id.x == id.y ? w.x : 0.0, id.x == id.z ? w.x : 0.0, id.x == id.w ? w.x : 0.0) + vec4(id.z == id.x ? w.z : 0.0, id.z == id.y ? w.z : 0.0, id.y == id.z ? w.y : 0.0, id.y == id.w ? w.y : 0.0) + vec4(id.w == id.x ? w.w : 0.0, id.w == id.y ? w.w : 0.0, id.w == id.z ? w.w : 0.0, id.z == id.w ? w.z : 0.0);
       float m = max(max(sum.x, sum.y), max(sum.z, sum.w)), one = sum.x == m ? id.x : sum.y == m ? id.y : sum.z == m ? id.z : id.w; vec4 rest = sum * vec4(notEqual(id, vec4(one))); float m2 = max(max(rest.x, rest.y), max(rest.z, rest.w)), two = m2 <= 0.0 ? one : rest.x == m2 ? id.x : rest.y == m2 ? id.y : rest.z == m2 ? id.z : id.w;
-      int p1 = int(one + 0.5), p2 = int(two + 0.5); vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
+      int p1 = int(one + 0.5), p2 = int(two + 0.5); if (m2 > 0.0) { vec2 round9 = shares(there, one, two); m = round9.x; m2 = round9.y; } vec3 up = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); float steep = smoothstep(0.42, 0.75, length(up.xz) / max(up.y, 0.1) + 0.25 * nz + 0.2 * n2); if (uQ[p1].z >= 0.0 && steep > m2) { p2 = int(uQ[p1].z + 0.5); m2 = steep * 1.6; m = 1.0; }      // too steep for grass: the soil shows
       // a wall of earth or rock: its picture is laid on from the side, or it would be drawn out into long streaks
       vec3 side = abs(up); int from = max(side.x, side.z) > side.y * (1.0 + 0.35 * n2) ? (side.x > side.z * (1.0 + 0.4 * nz) ? 1 : 2) : 0; vec2 spot = from == 1 ? vW.zy : from == 2 ? vW.xy : vW.xz, dx = from == 1 ? dX.zy : from == 2 ? dX.xy : dX.xz, dy = from == 1 ? dY.zy : from == 2 ? dY.xy : dY.xz; layered = from == 0 ? 0.0 : 1.0; layerLod = log2(max(1.0, max(abs(dX.y), abs(dY.y)) * 115.0));
       Coat k = coat(p1, spot, dx, dy, big); if (m2 > 0.03 && p2 != p1) { Coat q = coat(p2, spot, dx, dy, big); float soft = uP[p1].w == uP[p2].w ? 0.7 : 0.09, t = smoothstep(-soft, soft, (m2 + 0.55 * q.h + high(p2)) - (m + 0.55 * k.h + high(p1))); k.c = mix(k.c, q.c, t); k.h = mix(k.h, q.h, t); k.n = mix(k.n, q.n, t); k.rough = mix(k.rough, q.rough, t); k.deep = mix(k.deep, q.deep, t) * (1.0 - 0.45 * t * (1.0 - t) * 4.0 * 0.5); k.wet = mix(k.wet, q.wet, t); }

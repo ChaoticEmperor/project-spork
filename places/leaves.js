@@ -27,10 +27,10 @@ function needles(g, d, snow) {
     if (snow) for (let s = 0; s < pts.length - 1; s++) for (let i = 0; i < 4; i++) { if (d(++k) < 0.1) continue; const t = i / 4 - 0.06, u = min(1, t + 0.34), [x, y] = pts[s], [X, Y] = pts[s + 1]; stroke(g, needle * (0.8 + 1.0 * d(++k)), 205 + 45 * d(++k), [[lerp(x, X, t), lerp(y, Y, t) - 1], [lerp(x, X, u), lerp(y, Y, u) - 1]], -0.02); }      // snow lies along the twigs, in pieces
   };
   const X = (t) => 128 + 5 * sin(t * 5 + 1) * t, Y = (t) => 254 - 243 * t;
-  for (const layer of [0, 1]) for (let i = 0; i < 11; i++) for (const e of [-1, 1]) { // two layers: the lower one darker, with only a few twigs that show through the gaps
-    const t = (i + 0.35 + 0.6 * d(++k) + (layer ? 0 : 0.5)) / 11.6, r = d(++k), torn = d(++k) < 0.13, l = (100 * (1 - t) ** 0.72 * min(1, 0.45 + t * 3.2) + 9) * (torn ? 0.3 : 0.68 + 0.46 * r) * (layer ? 1 : 0.86); if (!layer && d(++k) < 0.75) continue;
+  for (const layer of [0, 1]) for (let i = 0; i < 15; i++) for (const e of [-1, 1]) { // two layers: the lower one darker, with only a few twigs that show through the gaps
+    const t = (i + 0.35 + 0.6 * d(++k) + (layer ? 0 : 0.5)) / 15.6, r = d(++k), torn = d(++k) < 0.13, l = (100 * (1 - t) ** 0.72 * min(1, 0.45 + t * 3.2) + 9) * (torn ? 0.3 : 0.68 + 0.46 * r) * (layer ? 1 : 0.86); if (!layer && d(++k) < 0.75) continue;
     const a = e * (1.08 - 0.45 * t + 0.42 * (d(++k) - 0.5)), droop = e * 0.24 * (d(++k) - 0.3), tone = (layer ? 80 : 42) + 36 * t + 34 * (d(++k) - 0.5), P = [[X(t), Y(t)]]; for (let q = 1; q <= 3; q++) { const w = a + droop * (q - 1), [x, y] = P[q - 1]; P.push([x + sin(w) * l / 3, y - cos(w) * l / 3]); }
-    twig(P, tone, 4.2, 1.5); if (l > 24) for (let q = 0; q < Math.round(l / 15); q++) { const u = 0.2 + 0.72 * (q + 0.6 * d(++k)) / (l / 15), s = min(2, Math.floor(u * 3)), f = u * 3 - s, x = lerp(P[s][0], P[s + 1][0], f), y = lerp(P[s][1], P[s + 1][1], f), side = q % 2 ? 1 : -1, w = a + droop * s + side * (0.75 + 0.3 * d(++k)), m = (0.3 * l * (1 - u) + 5) * (0.7 + 0.6 * d(++k)); twig([[x, y], [x + sin(w) * m, y - cos(w) * m]], tone + 26 + 22 * u, 3.8, 0.9); }
+    twig(P, tone, snow ? 4 : 3.1, 1.3); if (l > 24) for (let q = 0; q < Math.round(l / 13); q++) { const u = 0.2 + 0.72 * (q + 0.6 * d(++k)) / (l / 13), s = min(2, Math.floor(u * 3)), f = u * 3 - s, x = lerp(P[s][0], P[s + 1][0], f), y = lerp(P[s][1], P[s + 1][1], f), side = q % 2 ? 1 : -1, w = a + droop * s + side * (0.75 + 0.3 * d(++k)), m = (0.3 * l * (1 - u) + 5) * (0.7 + 0.6 * d(++k)); twig([[x, y], [x + sin(w) * m, y - cos(w) * m]], tone + 26 + 22 * u, snow ? 3.6 : 2.8, 0.9); }
   }
   twig([0, 0.25, 0.5, 0.75, 1].map((t) => [X(t), Y(t)]), 104, 4.6, 3);
 }

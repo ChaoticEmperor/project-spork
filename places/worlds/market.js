@@ -27,7 +27,7 @@ export default {
 
   ground: {
     cell: 0.25,
-    paints: [{ name: 'wet street', colour: '#415266', vary: 0.12, real: { stuff: 'asphalt', colour: '#4a4b4e', wet: 0.62 } }, { name: 'joint', colour: '#334255', real: { stuff: 'asphalt', colour: '#444548', wet: 0.66 } }, { name: 'puddle', colour: '#2a6078', vary: 0.03, grip: 0.6, real: { stuff: 'asphalt', colour: '#3a3b3e', wet: 1 } }, { name: 'drain', colour: '#1c232f', real: { stuff: 'concrete', colour: '#45474a', wet: 0.7 } }, { name: 'yard', colour: '#26303c', real: { stuff: 'concrete', colour: '#3c3f44', wet: 0.6 } }, { name: 'painted line', colour: C.mustard, real: { stuff: 'asphalt', colour: '#a8843a', wet: 0.5 } }],
+    paints: [{ name: 'wet street', colour: '#415266', vary: 0.12, real: { stuff: 'asphalt', colour: '#4a4b4e', wet: 0.62 } }, { name: 'joint', colour: '#334255', real: { stuff: 'asphalt', colour: '#444548', wet: 0.66 } }, { name: 'puddle', colour: '#2a6078', vary: 0.03, grip: 0.6, real: { stuff: 'asphalt', colour: '#3a3b3e', wet: 1 } }, { name: 'drain', colour: '#1c232f', real: { stuff: 'concrete', colour: '#45474a', wet: 0.7 } }, { name: 'yard', colour: '#26303c', real: { stuff: 'concrete', colour: '#5c5e60', wet: 0.45 } }, { name: 'painted line', colour: C.mustard, real: { stuff: 'asphalt', colour: '#a8843a', wet: 0.5 } }],
     height: () => 0,
     paint(x, z, h, s, p) {
       if (abs(x) > FRONT) return 'yard'; const n = p.plan.wet(x / 2.4, z / 3.4), more = lerp(0.62, 0.3, p.rich); if (abs(x) > KERB - 0.3) return 'drain'; if (n > more) return 'puddle';
@@ -42,7 +42,7 @@ export default {
   }),
   // the new look (README): a night after hours of rain. `mirror` draws the street a second time, upside down and small, for the wet ground to look into
   real: {
-    air: { sun: [205, 52], own: 1, sky: ['#5a4636', '#33302f', '#23262b', '#1a1e24'], light: 0.17, sunlight: 0.5, sunColour: '#9fb8d8', clouds: 0, fog: [9, 58, 20], ground: '#3a3f4a', lamp: 0.16, glow: 1.5, rooms: 1.1, spill: 7 }, wet: 0.8, rain: 1, mirror: true,
+    air: { sun: [205, 52], own: 1, sky: ['#5a4636', '#33302f', '#23262b', '#1a1e24'], light: 0.25, sunlight: 0.5, sunColour: '#9fb8d8', clouds: 0, fog: [9, 58, 20], ground: '#3a3f4a', lamp: 0.16, glow: 1.5, rooms: 1.1, spill: 7 }, wet: 0.8, rain: 1, mirror: true,
     stuff: { [DARK]: 'metal', '#2b3040': 'roof', '#4d5a6a': 'metal', '#5c6a7a': 'metal', [C.bark]: 'wood', '#8a5a44': 'boards', [C.cream]: 'cloth', [C.ink]: 'metal', '#6a3f46': 'cloth', [C.coral]: 'painted', [C.teal]: 'painted', [C.brick]: 'painted', [C.deep]: 'painted', [C.stone]: 'metal' }, colours: { [DARK]: '#23262b', '#8a5a44': '#6f5540', '#5c6a7a': '#5a6068', '#4d5a6a': '#4b5158' },
   },
   weather: (p) => [{ count: round(lerp(120, 760, p.rich)), colour: '#a9cfe0', size: [0.014, 0.55, 0.014], real: { thin: true, count: round(lerp(500, 1600, p.rich)), size: [0.006, 0.4], colour: '#8d9aa6', opacity: 0.3 }, fall: 10, drift: 0.1, top: 10, opacity: 0.4 }],
