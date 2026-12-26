@@ -18,6 +18,7 @@ export const GROUPS = {
   ragdoll: (0x0002 << 16) | 0xfffd, // the player: everything except its own parts
   partner: (0x0020 << 16) | 0xffdf, // a second character: same rule, so the two of them do collide
   prop:    (0x0004 << 16) | 0xffff,
+  palm:    (0x0040 << 16) | 0x0040, // hands that clap: they meet each other and nothing else
   bag:     (0x0010 << 16) | 0xffff, // swinging things: they hit us, but nobody plans a foothold on them
   onlyWorld: (0xffff << 16) | 0x0005, // ray/shape queries that must ignore the character
   fixed:   (0xffff << 16) | 0x0001, // …and loose things too
@@ -587,6 +588,7 @@ export const ACT = {
   knee: [150, 8, 60],                          // how firmly a kneeling leg keeps its knee in front (N·m/rad, N·m·s/rad), and with how much at most (N·m)
   kneeBelow: 0.7,                              // with the hips lower than this (m) a knee on the floor carries him too
   patience: 2.5,                                 // asked for while he is busy: he still does it within this time (s)
+  palm: [0.016, 0.085, 0.040],                 // half of a palm with its fingers: thickness, length, width (m)
   ballFor: 8, ballsMost: 4, ballDrag: 1.2,     // seconds until a thrown ball is tidied away, how many may lie about, and how fast a rolling one slows down (1/s)
 };
 
@@ -598,6 +600,7 @@ export const ACT = {
 //   heel  [foot, angle]: up on the toes (rad)    foot: that foot goes `to` [out, up, ahead], seen from the other ankle, toes hanging by `pitch` (rad). leg: true → `to` is [out, angle, length] of the leg itself, seen from its hip: angle 0 = hanging down, 1.57 = straight ahead; 0.85 m long when stretched. down: true → and stands there
 //   again: repeat so often, every: … s. `to` may then hold two points to go back and forth between
 // close: fingers, 0 = flat hand, 1 = fist (looks only)    gates: the clock stops at `at` until it is really so (over: his weight is over that foot, inside: his fall is this far inside his soles, m), at most so long (s)    look: eyes on a point [ahead, height] (m)    walking: true → he may do it while he walks    turning: he takes his arms down for a sharper turn than this (rad): with both of them up high he fell in it
+const CLAP_ELBOW = [0.3, -0.93, -0.1];
 export const ACTIONS = {
   // Measured on the clip (compare/tools/moves.json): hand 0.32 ahead of the shoulder and level with it after 0.8 s, 4 waves of 0.68 s, 10 cm to each side
   wave: { walking: true, firm: 0.5, close: 0.04, goals: [
@@ -605,11 +608,13 @@ export const ACTIONS = {
     { hand: 'right', from: 0.75, by: 1.09, to: [[0.50, 0.04, 0.28], [0.30, 0.06, 0.30]], elbow: [0.6, -0.8, 0], again: 7 },
     { hand: 'right', from: 3.47, by: 4.3, free: true },
   ] },
-  // Palms together 0.4 ahead of the chest and 0.2 below the shoulders, every 0.37 s: open slowly, close fast. The claps grow out of the raise
-  clap: { walking: true, firm: 0.8, close: 0.04, goals: [
-    { hand: 'both', from: 0, by: 0.55, to: [0.17, -0.16, 0.40], elbow: [0.9, -0.5, -0.2] },
-    { hand: 'both', from: 0.55, by: 0.67, every: 0.37, again: 7, to: [0.045, -0.17, 0.42], speed: [-0.3, 0, 0], elbow: [0.9, -0.5, -0.2], claps: true },
-    { hand: 'both', from: 0.67, by: 0.92, every: 0.37, again: 6, to: [0.17, -0.16, 0.40], elbow: [0.9, -0.5, -0.2] },
+  // Palms together 0.4 ahead of the chest and 0.2 below the shoulders, every 0.37 s: open slowly, close fast. The claps grow out of the raise.
+  // The elbows hang, so the palms face each other. The hands are real plates while he claps (`palms`): they meet, stop each other and make the sound.
+  // `wrist`: how far the hands turn outwards at the wrist (rad), or only the fingertips would meet. The point aimed at lies a little beyond the other palm
+  clap: { walking: true, firm: 0.8, close: 0.04, palms: true, wrist: 0.6, goals: [
+    { hand: 'both', from: 0, by: 0.55, to: [0.15, -0.16, 0.36], elbow: CLAP_ELBOW },
+    { hand: 'both', from: 0.55, by: 0.67, every: 0.37, again: 7, to: [0, -0.17, 0.38], speed: [-0.3, 0, 0], elbow: CLAP_ELBOW, claps: true },
+    { hand: 'both', from: 0.67, by: 0.92, every: 0.37, again: 6, to: [0.15, -0.16, 0.36], elbow: CLAP_ELBOW },
     { hand: 'both', from: 3.32, by: 4.1, free: true },
   ] },
   // Both fists above the shoulders, stretched up again and again. Slower than the clip, whose balance point leaves the soles

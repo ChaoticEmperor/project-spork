@@ -129,6 +129,7 @@ export class View {
     const mix = THREE.MathUtils.lerp, loose = catching ? H.open : mix(mix(H.rest, H.run, Math.min(1, fast * 1.5)), H.fist, ch.gait.running ? THREE.MathUtils.smoothstep(fast * 4.8, H.fistFrom[0], H.fistFrom[1]) : 0);
     F.effort = ch.mode === 'fall' ? 0.6 : fast; F.gaze = aim ? null : ch.rest.gaze;
     F.close.L = ch.hands?.L?.close ?? (aim ? H.steady : loose); F.close.R = ch.hands?.R?.close ?? (aim ? H.gun : loose);
+    F.wrist = { L: ch.hands?.L?.wrist, R: ch.hands?.R?.wrist };
     ch.gait.legs.forEach((L, i) => {
       const f = F.feet[i ? 'R' : 'L']; f.down = L.touch && ch.mode !== 'fall';
       f.floor = Math.abs(ch.ahead.slope) > 0.08 ? -Math.atan(ch.ahead.slope) : 0;      // walking down a ramp the whole foot points down, that is no raised heel

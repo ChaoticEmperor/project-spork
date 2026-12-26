@@ -78,7 +78,7 @@ export class Bones {
     this.phase = (this.phase + dt * lerp(W.slow, W.fast, this.wind)) % (2 * Math.PI);
     const air = 0.5 - 0.5 * cos(this.phase), grow = air * lerp(W.small, W.big, this.wind), lift = air * W.lift * lerp(0.4, 1, this.wind);
 
-    for (const A of this.sides) { this.#arm(dt, A, chest, lift); this.#fingers(dt, A, now.close?.[A.S]); this.#leg(dt, A, now.feet?.[A.S]); }
+    for (const A of this.sides) { this.#arm(dt, A, chest, lift, now.wrist?.[A.S]); this.#fingers(dt, A, now.close?.[A.S]); this.#leg(dt, A, now.feet?.[A.S]); }
 
     this.list.forEach((b, i) => { const c = bone[b.name]; this.matrices[i].makeRotationFromQuaternion(c.q).setPosition(c.p); });
     this.sides.forEach((A, i) => { for (let j = 0; j < 3; j++) this.#stretch(this.matrices[A.upperIndex[j]], A.upper[j], this.length[i], A.long); });
@@ -98,7 +98,8 @@ export class Bones {
     about(this.bone.head, head, joint, q1);
   }
 
-  #arm(dt, A, chest, breath) {
+  // turned: how far the drawn hand is bent outwards at the wrist (rad), when an action asks for it
+  #arm(dt, A, chest, breath, turned = 0) {
     const { part } = this, arm = part[A.arm.i], fore = part[A.fore.i], S = B.shoulder;
     // collarbone: a real one if the rig has it, otherwise it lifts a little once the arm is up
     const base = A.collar ? part[A.collar.i] : chest;
@@ -128,7 +129,7 @@ export class Bones {
     });
 
     // forearm: a turned palm twists it bit by bit from elbow to wrist
-    if (!A.hand) { for (const b of A.lower) { b.q.copy(fore.q); b.p.copy(fore.p); } A.palm.q.copy(fore.q); A.palm.p.copy(fore.p); return; }
+    if (!A.hand) { for (const b of A.lower) { b.q.copy(fore.q); b.p.copy(fore.p); } A.wrist = (A.wrist ?? 0) + (turned - (A.wrist ?? 0)) * follow(dt, B.hand.speed); about(A.palm, fore, A.palm.at, q1.setFromAxisAngle(Z, A.k * A.wrist)); return; }
     const hand = part[A.hand.i], palm = halfSpin(q2.copy(fore.q).conjugate().multiply(hand.q)), wrist = this.joint['hand' + A.S];
     A.lower.forEach((b, i) => about(b, fore, wrist, spun(palm, i / 3)));
     A.palm.q.copy(hand.q); A.palm.p.copy(hand.p);
