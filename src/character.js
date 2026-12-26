@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -168,9 +168,12 @@ export class Character {
     if (run !== null) { const d = this.skills.vault.dir; wish = abs(run); goal.copy(d).multiplyScalar(run || 1e-6); input.heading = atan2(d.x, d.z); }
     this.wanted = wish;                                                 // the speed the player asks for right now (m/s)
 
-    const strafe = run !== null ? run < 0 : !!this.aim || input.strafe;
+    // Aim pressed in the middle of a run? His arm goes up at once, but his feet first run out the way they are going. Turned sideways at 3 m/s he had to throw one leg
+    // over the other, and every other fall while switching Aim began like that
+    const runOut = run === null && (!!this.aim || input.strafe) && this.gait.running && this.balance.vel.length() > STRAFE.from;
+    const strafe = run !== null ? run < 0 : (!!this.aim || input.strafe) && !runOut;
     if (this.aim && run === null) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
-    const e = wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
+    const e = runOut && wish < 0.05 ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
 
     this.turnLeft = abs(e);                                              // how far he still has to turn (rad)
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
@@ -197,6 +200,7 @@ export class Character {
     const wasBraking = this.braking; this.wish = 0; this.braking = false;
     if (this.pivot.on) { this.wish = wish; this.speed = 0; this.vDes.set(0, 0, 0); this.gait.pick(); return; }   // first the feet turn, then he goes
     if (strafe) { // facing one way, moving another
+      const aside = goal.dot(this.left); goal.addScaledVector(this.left, clamp(aside, -STRAFE.fastest, STRAFE.fastest) - aside);     // his legs do not cross, so sideways he is slower
       const d = goal.sub(this.vDes), step = 2.4 * dt;
       this.vDes.addScaledVector(d, min(1, step / max(d.length(), 1e-6)));
       this.speed = this.vDes.length();
