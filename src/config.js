@@ -366,6 +366,7 @@ export const HALT = {
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)
   catch: 0.05, behind: -0.28, ahead: 0.3,     // it lands this far short of where his fall gets to, no further behind / ahead of the planted foot than this (m)
+  deep: [0.72, 0.08], catchDeep: 0.16, behindDeep: -0.4,       // …and these two when his hips are lower than this (m, fully by so much more)
   wide: [0.17, 0.55], outside: 0.05,           // …this far to the side of it (m), and this far outside his balance point. (0.34 at most was too little: pushed over by the first foot he fell past the second one)
   stop: 0.1,                                   // both feet down, he takes out what speed is left within about this time (s)
   wider: 0.06, widerAt: 3.4,                   // the foot he may stop on lands this much further out to the side (m), below this speed (m/s)

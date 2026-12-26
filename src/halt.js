@@ -48,7 +48,8 @@ export class Halt {
   // The second foot: beside the first one, shoulder wide, and as far ahead of it as his fall still reaches
   #place(t) {
     const { b, S, N } = this, xi = b.balance.predict(this.press.copy(S.ankle).addScaledVector(b.fwd, SIZE.SOLE.toe), t, v2).sub(S.ankle);
-    const on = clamp(xi.dot(b.fwd) - T.catch, T.behind, T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
+    const deep = clamp((T.deep[0] - b.pelvisY) / T.deep[1], 0, 1);            // (landed deep in his knees, his weight brakes twice as hard and he does not get as far: the second foot has to stay well behind)
+    const on = clamp(xi.dot(b.fwd) - lerp(T.catch, T.catchDeep, deep), lerp(T.behind, T.behindDeep, deep), T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
     this.spot.copy(S.ankle).addScaledVector(b.fwd, on).addScaledVector(b.left, N.side * wide);
   }
 
@@ -90,18 +91,19 @@ export class Halt {
     rest.addScaledVector(left, aside * (both ? clamp(0.5 + gap * T.front, 0.3, 0.75) : T.toward)); if (both) rest.addScaledVector(fwd, gap * 0.5);
     rest.addScaledVector(fwd, T.middle + T.goOn * this.onward);
     const p = this.press.copy(icp).addScaledVector(v2.copy(icp).sub(rest), T.firm);
-    // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds
-    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - T.short, brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
-    const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / (omega * omega)), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
-    const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
-    p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));
-
     // the knees: one even brake down to the lowest point, then hold. Coming up at once would take the weight off the feet just when they need it
     const y = b.pelvisY, vy = b.pelvis.v.y;
     let up;
     if (!this.low) { up = clamp(vy * vy / (2 * max(0.02, y - T.low)) + 4, 5, T.give); if (vy > -0.08) this.low = clamp(y, T.low - 0.12, 0.93); }
     else { this.low += clamp(T.low - this.low, 0, T.rise * clamp(1.5 - go, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
     const k = (g + up) / max(0.5, com.y - b.groundY);
+    // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds.
+    // (How hard a spot ahead of him brakes depends on his weight on it: catching himself with deep knees he presses twice as hard. Not counted, he stopped dead behind his feet and fell back)
+    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - T.short, brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
+    const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / k), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
+    const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
+    p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));
+
     this.acc.set(k * (com.x - p.x), up, k * (com.z - p.z));
     // the chest swings forward a little while he brakes: that much more push than the feet alone allow
     const u = clamp(go / 2, 0, 1); this.acc.addScaledVector(fwd, -T.swing * smooth(u) * (past > 0 ? 1 : 0));
