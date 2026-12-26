@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = '';
   }
 
   get style() { return this.b.quiet ? QUIET : SNEAK; }
@@ -121,11 +121,13 @@ export class Stalk {
         if (f > C.ready[0] - ease && f < C.ready[1] + ease && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
+      // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
+      this.pace += (1 + clamp((l - C.rush[0]) * C.rush[1], 0, C.rush[2]) - this.pace) * 0.05; rate = this.pace;
       N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;
       if (N.touch && N.force > 8 && N.s > 0.7) { b.onStep?.(N); this.#land(N); return true; }
     }
     this.t = min(this.t + rate * dt, N.state === 'swing' ? K.step + C.late : K.both);
-    if (this.#lost()) return this.#leave('lost');
+    const lost = this.#lost(); if (lost) return this.#leave(lost);
     const tau = clamp(this.t / K.step, 0, 0.9999); g.phase = frac((S.i ? 0.5 : 0) + 0.5 * tau); S.phase = 0.5 * tau; N.phase = 0.5 + 0.5 * tau; g.swapIn = K.step - this.t; g.count = 0; g.sum.set(0, 0, 0);
     return true;
   }
@@ -146,16 +148,16 @@ export class Stalk {
 
   // How far will he be off when the foot lands, if the sole does what it can? → this.miss
   #left(t) {
-    const { b, S, K } = this, C = this.style, w = b.balance.omega, r = max(0.02, K.step - t), E = exp(w * r), p = this.#press(t, v1).sub(this.at[S.i]), end = C.press[1], e = this.off;
+    const { b, S, K } = this, C = this.style, w = b.balance.omega, r = max(0.02, (K.step - t) / this.pace), E = exp(w * r), p = this.#press(t, v1).sub(this.at[S.i]), end = C.press[1], e = this.off;
     const f = e.dot(b.fwd), l = e.dot(b.left), k = E / (E - 1), pf = p.dot(b.fwd), pl = p.dot(b.left), mid = (pf + end) / 2;
     const F = clamp(f * k, C.heel - mid, C.toe - mid), W = clamp(l * k, -C.side - pl, C.side - pl);
     this.miss.set(0, 0, 0).addScaledVector(b.fwd, f * E - F * (E - 1)).addScaledVector(b.left, l * E - W * (E - 1)); return this.miss;
   }
 
   #lost() {
-    const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return true;
-    if (N.state !== 'swing') return b.balance.margin < -C.lost[0] && !this.first;
-    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] || l > C.lost[2] || m.length() > C.lost[3] || N.late > 0.35;
+    const { b, S, N } = this, C = this.style, { icp } = b.balance, i = v1.copy(icp).sub(this.at[S.i]); if (b.trouble > 0.6) return 'trouble';
+    const l0 = i.dot(b.left) * N.side; if (N.state !== 'swing') return b.balance.margin < -C.lost[0] && !this.first && (l0 > 0 ? 'both, in' : 'both, out');
+    const l = i.dot(b.left) * N.side, m = this.miss; return l < -C.lost[1] ? 'out' : l > C.lost[2] ? 'in' : m.length() > C.lost[3] ? 'far' : N.late > 0.35 ? 'late' : '';
   }
 
   // Over to the quick steps, in the middle of whatever he is doing
@@ -185,7 +187,7 @@ export class Stalk {
   drive() {
     const { b, g, S, N, K } = this, C = this.style, { muscles, rig } = b, { com, omega, icp } = b.balance, acc = muscles.wantAcc, now = g.now;
     const u = this.halt ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
-    muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Myaw = C.yaw;
+    muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Fh = C.push; muscles.weights.Myaw = C.yaw;
     // what the rest of the body is told
     now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = lerp(now.lean, C.lean, b.crouch); now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
 
@@ -258,13 +260,13 @@ export class Stalk {
     L.state = 'swing'; L.s = L.late = 0; L.aimed = true; L.again = false; L.look = 0; L.out = L.lead = L.scuff = L.caught = 0; L.fold = null; L.plain = true; L.front = SOLE.toe; L.landY = ANKLE_H; L.off = null; L.floorY = b.groundY; L.floating = false; L.was = 0;
     P.p.copy(L.ankle); P.v.copy(L.foot.w).cross(v2.copy(L.ankle).sub(L.foot.p)).add(L.foot.v).clampLength(0, 1); P.a.set(0, 0, 0); L.lift.copy(L.ankle); L.liftPitch = L.pitch = pitch; L.liftYaw = yawOf(L.foot.q); L.peel = 0; this.miss.set(0, 0, 0);
     const line = v1.copy(L.ankle).sub(L.thigh.jointPos).normalize(), kn = v2.copy(L.shin.jointPos).sub(L.thigh.jointPos); kn.addScaledVector(line, -line.dot(kn)); L.kneeOut = clamp(atan2(kn.dot(b.left), kn.dot(b.fwd)), -1.2, 1.2);
-    this.t = this.K.both; L.target.copy(L.ankle);
+    this.t = this.K.both; this.pace = 1; L.target.copy(L.ankle);
   }
 
   // The free foot: up, slowly past the other one, and down with hardly any speed. It lands where his fall will need it
   #swing(L) {
-    const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = K.step - K.both, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
-    const x = clamp(this.long + m.dot(this.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(this.left) * L.side, C.closest, C.widest);
+    const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = (K.step - K.both) / this.pace, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
+    const x = clamp(this.long + m.dot(this.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(this.left) * L.side, lerp(C.closest, C.across, smooth((x - 0.25) / 0.15)), C.widest);      // (falling to the outside: well ahead of the other foot it may even come down across)
     v4.copy(this.at[S.i]).addScaledVector(this.fwd, x).addScaledVector(this.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
     if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;

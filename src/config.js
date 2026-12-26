@@ -518,14 +518,14 @@ export const SNEAK = {
   press: [0.0, 0.14], inside: 0.015,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
   heel: -0.045, toe: 0.15, side: 0.035, half: 0.038,        // …and never further than this (m)
   pull: 4,                                     // how quickly a fall that is off comes back (1/s)
-  wide: 0.18, closest: 0.11, widest: 0.42, least: 0.08, start: 0.42, longest: 0.72, rest: [0.26, 0.24, 0.45],     // feet this far apart; the closest and widest a foothold may be; shortest step, longest first step and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
+  wide: 0.18, closest: 0.11, across: -0.04, widest: 0.42, least: 0.08, start: 0.42, longest: 0.72, rest: [0.26, 0.24, 0.45],     // feet this far apart; the closest and widest a foothold may be, and the closest well ahead of the other foot; shortest step, longest first step and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
   ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9, ease: 0.15,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s)
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.05, 0.10, 0.30, 0.30],              // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, or when the foothold would have to move this far (m)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 0.7, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   turn: 0.45, twist: 0.3, turnRate: 1.2,       // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s)
-  lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
+  push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.45,
   ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
   footAcc: 40, top: 0.45, land: 0.08, strike: -0.12, toeOut: 0.12,   // free foot: strongest push (m/s²), highest at this share of its way, its speed when it touches (m/s), heel first by this angle, turned out by this (rad)
@@ -535,6 +535,7 @@ export const SNEAK = {
   follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
   lies: 0.03,                                  // …and his weight lies this far ahead of the middle (m): once the rear heel is up, only its toes are left behind him
   hush: 9,                                     // how firmly he is held at rest after a sneak (1/s), see `pull`
+  rush: [0.03, 15, 0.8],                       // falling to the side of the free foot by more than this (m), that foot hurries: this much per metre, at most this much faster
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
