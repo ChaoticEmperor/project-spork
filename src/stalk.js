@@ -286,7 +286,7 @@ export class Stalk {
     const { b, S, K, g } = this, C = this.style, P = L.path, Tsw = (K.step - K.both) / this.pace, m = this.#left(this.t), tr = (1 - L.s) * Tsw;
     // While both feet are down the pressure still comes from the old foot. So a foothold that is moved by 1 cm moves his fall by about half of that only: it has to go further out than he is off
     const Dw = this.next.both * b.balance.omega; m.multiplyScalar(lerp(1, Dw / (1 - exp(-Dw)), C.answer));
-    const x = clamp(this.long + m.dot(this.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(this.left) * L.side, lerp(C.closest, C.across, smooth((x - 0.25) / 0.15)), C.widest);      // (falling to the outside: well ahead of the other foot it may even come down across)
+    const x = clamp(this.long + m.dot(this.fwd), -0.25, C.longest), y = clamp(this.wide + m.dot(this.left) * L.side, this.stop ? C.rest[1] - 0.04 : lerp(C.closest, C.across, smooth((x - 0.25) / 0.15)), C.widest);      // (falling to the outside: well ahead of the other foot it may even come down across)
     v4.copy(this.at[S.i]).addScaledVector(this.fwd, x).addScaledVector(this.left, L.side * y); v4.y = b.terrain.height(v4.x, v4.z, b.groundY + 0.1, b.groundY) + ANKLE_H * cos(C.strike) - 0.055 * sin(C.strike);
     if (L.s < 0.05) L.target.copy(v4); else L.target.lerp(v4, 1 - exp(-dt * 25));
     const T = max((0.9 - L.s) * Tsw, 0.05), rise = (C.top - L.s) * Tsw;
