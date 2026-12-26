@@ -130,7 +130,7 @@ export class Gait {
     const { b } = this, G = this.G = this.running ? RUN : this.walk, T = G.table, now = this.now;
     this.pace += (b.balance.vel.dot(b.fwd) - this.pace) * 0.03;
     const v = this.running ? this.pace : b.speed;                       // a runner's stride has to fit the speed he HAS: slowing down takes a few steps
-    row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now); const tall = now.h;
+    row(T, clamp(v, T[0].v, this.running ? 9 : RUN_FROM - 0.1), now);
     if (this.running) this.#brisk(); else { this.#relax(v); this.brisk = 1; }
     const c = b.crouch; this.#wantsToGo();
     if (this.climb.active) this.climb.style(now);
@@ -144,6 +144,7 @@ export class Gait {
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.rest.busy || b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)
     const settled = b.low && b.mode !== 'jump' && b.speed < 0.15 && b.wish < 0.05 && off < CROUCH.turn && calmly;
     this.apart = settled ? CROUCH.apart : 0; if (settled) this.waits = 0;
+    const tall = now.h;
     if (c > 0) {
       now.h = lerp(now.h, (settled ? CROUCH.h : lerp(CROUCH.walkH, CROUCH.fastH, clamp((max(b.speed, b.balance.vel.length()) - 0.6) / 0.35, 0, 1))), c); now.lean = lerp(now.lean, lerp(CROUCH.rushLean, CROUCH.lean, b.sneaky), c);
       now.lift = lerp(now.lift, CROUCH.lift, c); now.strike *= 1 - c; now.elbow = lerp(now.elbow, CROUCH.elbow, c); now.arm = lerp(now.arm, CROUCH.arm, c);
@@ -219,12 +220,12 @@ export class Gait {
   }
 
   // A hard stop needs room and a straight line. With a wall close ahead, out of a bend, going down into a crouch or taking off for a jump he runs out the careful way instead: feet under him, no long braking step.
-  // Once careful, he stays careful until he stands or wants to be off again
+  // Once careful, he stays careful until he stands or wants to be off again. (The bend counts at a run only: swaying in the last step of a hard stop he needs that step as it was planned)
   #mayBrake() {
     const { b } = this, go = b.balance.vel.dot(b.fwd);
     if (b.wish > 0.3 || b.mode === 'stand') this.soft = false;
     if (this.soft || b.wish > RUN.stopBelow || b.mode !== 'walk') return;
-    this.soft = b.ducks || b.crouch > 0 || !!this.leap || abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
+    this.soft = b.ducks || b.crouch > 0 || !!this.leap || this.running && (abs(b.headingRate) > HALT.bend || abs(b.balance.vel.dot(b.left)) > HALT.slide) || go > 0.5 && b.terrain.wallAhead(b, HALT.wall[0] + HALT.wall[1] * go * go);
   }
 
   // Braking is the same thing the other way round: the foot lands further AHEAD, and leaves before the body has passed it far.
@@ -519,12 +520,12 @@ export class Gait {
   #changeGait() {
     const { b, G } = this;
     if (this.leap && this.running) return;
-    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (this.firm ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
+    const want = this.leap ? true : this.running ? !(b.speed < RUN_FROM - 0.05 && !(b.wish > RUN_FROM) && b.balance.vel.length() < (this.firm && b.braking ? G.stopWalk : G.walkBelow)) : b.speed > RUN_FROM + 0.05 && b.balance.vel.dot(b.fwd) > RUN.runAbove; // (still sliding sideways out of a turn? not yet. And turning back at a run he stays a runner: a walker cannot catch that much swing)
     if (want === this.running) return;
     const B = this.legs.find((L) => L.state === 'swing'), A = this.legs[B ? 1 - B.i : 0];
     if (!B || A.state !== 'stance' || B.s < 0.35 || B.s > 0.65) return;
     this.running = want; this.low = 0; this.pick();
-    if (!want) this.low = clamp(this.now.h - b.pelvisY, 0, this.firm ? 0.45 : 0.2);
+    if (!want) this.low = clamp(this.now.h - b.pelvisY, 0, b.wish < RUN_FROM && !this.soft ? 0.45 : 0.2);     // (turning back at a run his knees are not that deep)
     B.phase = this.now.duty + B.s * (1 - this.now.duty);
     this.phase = frac(B.phase - (B.i ? 0.5 : 0)); A.phase = frac(B.phase + 0.5);
   }

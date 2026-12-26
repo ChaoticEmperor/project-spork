@@ -308,7 +308,7 @@ export const HALT = {
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)
-  catch: 0.05, behind: -0.08, ahead: 0.3,     // it lands this far short of where his fall gets to, no further behind / ahead of the planted foot than this (m)
+  catch: 0.05, behind: -0.28, ahead: 0.3,     // it lands this far short of where his fall gets to, no further behind / ahead of the planted foot than this (m)
   wide: [0.17, 0.34], outside: 0.05,            // …this far to the side of it (m), and this far outside his balance point
   stop: 0.1,                                   // both feet down, he takes out what speed is left within about this time (s)
   wider: 0.06, widerAt: 3.4,                   // the foot he may stop on lands this much further out to the side (m), below this speed (m/s)
