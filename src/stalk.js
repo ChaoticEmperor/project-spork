@@ -142,7 +142,7 @@ export class Stalk {
     if (!this.may) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance, aside = (!!b.aim || b.input.strafe) && b.wanted > 0.05, halts = b.wish < 0.05 && !aside || this.hop;      // (aiming, b.wish says nothing: he goes another way than he faces)
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
-    this.#turn(); this.v += clamp(min(b.speed, lerp(9, C.turnPace, smooth(abs(wrap(this.to - b.heading)) / 0.15))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
+    this.#turn(); this.v += clamp(min(b.speed, lerp(9, C.turnPace, smooth((abs(wrap(this.to - b.heading)) - C.turnFrom[0]) / C.turnFrom[1]))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
     if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
@@ -220,8 +220,9 @@ export class Stalk {
   #caught() {
     const { g, b } = this, C = this.style, [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (!S.touch || !N.touch || S.state !== 'stance' || N.state === 'swing' || S.phase > 0.3) { this.held = 0; return false; }
     const e = v1.copy(b.balance.icp).sub(S.ankle), out = e.dot(b.left) * S.side; if (e.dot(b.fwd) > C.outAgain[1] || v2.copy(S.ankle).sub(N.ankle).dot(b.fwd) < C.outAgain[2]) return false;
-    if (out > C.outAgain[0]) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
-    return (this.held += dt) < C.outAgain[3] && N.phase > 0.5;
+    const back = v2.copy(b.balance.icp).sub(N.ankle); if (out > C.outAgain[0] && back.dot(b.fwd) < C.outAgain[4]) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
+    if (back.dot(b.left) * N.side > C.outAgain[5] || out > C.outAgain[0] || (this.held += dt) > C.outAgain[3] || N.phase < 0.5) return false;
+    N.state = 'stance'; return true;
   }
   // At rest after a sneak he goes on standing the way he came to a stop, on both soles, only a little lower. (The ordinary crouch stands on the toes of
   // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
