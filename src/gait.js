@@ -536,6 +536,11 @@ export class Gait {
   #pace() {
     const { legs, now, b, G } = this;
     if (this.running) {
+      if (this.firm && !this.leap) { // braking: the foot he stands on stays until the other one can be down in time. Told to leave while that leg was still folded up behind him, he hung in the air on two legs, and his hips fell to 0.6 m before he had a foot under him
+        const A = legs.find((L) => L.state === 'stance'), B = A && legs[1 - A.i]; if (!B || B.state !== 'swing' || !(HALT.ready > 0)) return 1;
+        const far = max(0, HALT.reach - v1.copy(B.ankle).sub(b.balance.com).dot(b.fwd)), high = max(0, B.ankle.y - b.groundY - ANKLE_H), left = max(0, 1 - B.phase) * 2 * now.step;
+        return clamp(left / (HALT.ready * sqrt(hypot(far, high)) + 1e-6), HALT.waits, 1);
+      }
       const S = this.launch.on && legs.find((L) => L.state === 'stance'); if (!S || legs[1 - S.i].state !== 'swing') return 1;
       // His first steps as a runner: does the pushing foot stay behind before the other one is due? Then that one has to be quicker. On a leg that is all stretched out his hips sank to 0.64 m, and he dived two steps later
       return 1 + clamp((b.balance.com.dot(b.fwd) - S.ankle.dot(b.fwd) - START.spent - max(0, b.balance.vel.dot(b.fwd) - START.spentAt) * 0.15) * 10, 0, START.quicken);
@@ -1220,7 +1225,7 @@ export class Gait {
 
     // The ankle glides along a least-effort path that is re-planned every tick from where the path is NOW
     // to where the foot is needed. A push mid-step bends the path smoothly instead of snapping it.
-    const T = max(tr - 0.01, this.running ? now.soonest : G.soonest), P = L.path, vf = this.running ? lerp(G.land, G.quickLand, this.brisk) : G.land;
+    const T = max(tr - 0.01, this.running ? this.firm ? min(now.soonest, HALT.soonest) : now.soonest : G.soonest), P = L.path, vf = this.running ? lerp(G.land, G.quickLand, this.brisk) : G.land;
     // With both feet in the air there is nothing to push against: whip one leg forward and the trunk is
     // thrown forward too. So a runner's trailing leg only "follows through" until the other foot is down.
     const A = !this.running ? G.footAcc : flight && L.s < 0.5 ? G.airAcc : G.footAcc + G.footAccV * b.speed;

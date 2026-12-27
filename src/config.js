@@ -337,7 +337,7 @@ export const RUN = {
   stopPlant: 1.2, stopCatch: 0.26,              // how much further ahead the foot lands: 1 = all that the brake needs. At most this many seconds of travel in front of the body
   stopLeg: 0.80,                                // …and never further than a leg of this length reaches (m). With a straight leg he hangs in the air until his hips have dropped, and lands sitting
   stopLeg1: [0.84, 0.86],                       // …but the first braking foot (out of a run, out of a sprint) comes out of a long, high flight. Held to 0.80 it had to wait close under him until he had run past it: he slid over it and sat down on the next one as if on a chair. (From 0.86 on he pitches over it at a run)
-  stopReach: 0.1, stopQuick: 0.5,               // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
+  stopReach: 0.06, stopQuick: 0.45,              // a braking foot leaves once the body is this far past it (m), but stands at least this share of its usual time
   // the next two: [out of a run, out of a sprint]
   stopFly: [0.05, 0.1],                         // the foot on the ground when he makes up his mind is behind him and cannot brake: only this long in the air after it (s), then the first braking foot is down
   stopSwing: [0.36, 0.42],                      // time a leg gets to swing through from then on (s). Too little out of a sprint and the foot lands beside the other one, and he pitches over it
@@ -371,15 +371,18 @@ export const HALT = {
   spare: 0.15, far: 0.55,                      // …but his fall may never end further than this beyond that (m): then the foot lands further out, up to this far ahead of the other one (m)
   steps: 3,                                    // still quick, and his fall goes past his toes? Then the foot behind comes along again, at most this many times
   wide: [0.17, 0.55], outside: 0.05,           // …this far to the side of it (m), and this far outside his balance point. (0.34 at most was too little: pushed over by the first foot he fell past the second one)
-  stop: 0.1,                                   // both feet down, he takes out what speed is left within about this time (s)
+  stop: 0.05,                                  // both feet down, he takes out what speed is left within about this time (s)
   wider: 0.06, widerAt: 3.4,                   // the foot he may stop on lands this much further out to the side (m), below this speed (m/s)
   slowWider: 0.05, slowAt: 1.9,                // …and this much further still when he is slow already (m, below this speed, m/s). The other foot then lands ahead of it, pushes him back over it, and he slowly tipped past it sideways
   toward: 0.9,                                 // while he stands on one foot he falls towards the other: this share of the way. A foot in front of him and to the side pushes him back AND over to the other side
   front: 0.8,                                  // one foot further ahead than the other: how much more of his weight goes over that one (share per m)
-  short: 0.1,                                  // …this far short of that will do (m)
+  short: 0.12,                                 // …this far short of that will do (m)
   astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
-  low: 0.88, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
+  low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
+  riseFrom: 1.5, riseOver: 1,
+  soonest: 0.02,
+  ready: 0.28, reach: 0.4, waits: 0.4,
   duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
   riseGo: 0.8,                                 // …and this fast if he wants to be off another way: with deep knees he has no legs left to turn with. (Straight on that fast is a hop, and he loses the floor)
   riseTurn: 0.6, riseFor: 1.5,                 // …that is: a way further round than this (rad), within so long after a hard stop (s)

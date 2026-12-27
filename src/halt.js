@@ -97,7 +97,7 @@ export class Halt {
     const y = b.pelvisY, vy = b.pelvis.v.y;
     let up;
     if (!this.low) { up = clamp(vy * vy / (2 * max(0.02, y - T.low)) + 4, 5, T.give); if (vy > -0.08) this.low = clamp(y, T.low - 0.12, 0.93); }
-    else { this.low += clamp(T.low - this.low, 0, T.rise * clamp(1.5 - go, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
+    else { this.low += clamp(T.low - this.low, 0, T.rise * clamp((T.riseFrom - go) / T.riseOver, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
     const k = (g + up) / max(0.5, com.y - b.groundY);
     // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds.
     // (How hard a spot ahead of him brakes depends on his weight on it: catching himself with deep knees he presses twice as hard. Not counted, he stopped dead behind his feet and fell back)
