@@ -433,7 +433,7 @@ export const START = {
   step: [0.4, 0.3], duty: [0.6, 0.5],          // the other first steps: time (s), and share of the stride a foot stands
   behind: [0, 0.13], blend: [0.35, 0.35],      // they land this far behind his weight (m). The nearer he is to `till`, the more they go where they always go: fading over this share of his speed
   ahead: [0.12, -0.08],                        // …but the very first one so far ahead of it (m)
-  long: [0.43, 0.34],                          // …and takes this long (s)
+  long: [0.34, 0.34],                          // …and takes this long (s). A longer first step into a walk lets him drift 0.1 m to the side
   knee: [0.66, 0.5], kneeTill: 0.5,            // on the way the knee folds until hip and ankle are this far apart (m), at this share of the swing
   sway: 0.4,                                   // …even while he sways this much more to the side than an ordinary step may (m/s): off feet that stand wide he always does
   rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
