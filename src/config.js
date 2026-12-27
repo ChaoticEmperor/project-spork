@@ -382,7 +382,7 @@ export const HALT = {
   low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
   riseFrom: 1.5, riseOver: 1,
   soonest: 0.02, capThigh: 390,
-  atOnce: true, toWalk: true, sinks: 0.75,
+  atOnce: true, toWalk: true, sinks: 0.85,
   ready: 0.27, reach: 0.4, waits: 0.4,
   past: 0.06, brief: 0.45, jumpStop: 0.1,
   duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
@@ -398,7 +398,7 @@ export const HALT = {
   jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   goOn: 0.3,                                   // the stick is back and says straight on: he comes to rest this much further ahead (m), so he brakes less
-  overFeet: 0.1, slowFor: 1,                   // …and he goes once his fall ends this far in front of the middle of his ankles (m). To the side or back not before he is slower than this either (m/s)
+  overFeet: 0.05, slowFor: 1,                   // …and he goes once his fall ends this far in front of the middle of his ankles (m). To the side or back not before he is slower than this either (m/s)
   done: 0.2, lost: 0.08,                       // standing below this speed (m/s). His fall ends this far beyond his toes: one more step
 };
 
