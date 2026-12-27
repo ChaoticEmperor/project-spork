@@ -625,7 +625,7 @@ export const SNEAK = {
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
   nearer: 0.05,                                // giving up with both feet down, the other foot carries him if his fall is nearer to it by this much (m)
   stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
-  turnFrom: [0, 0.5, 1.0],                  // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
+  turnFrom: [0, 0.5, 1.0],                     // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
   // shoved out of a long step, both feet down, his fall still this far behind the front one, [1] (m), and the feet this far apart, [2] (m)? Then the rear foot stays and pushes for at most [3] s, until his fall is
   // [6] m ahead of the front ankle, unless it is more than [5] m to the rear foot's outside. Past the front foot's outer edge by more than [0] m that foot steps again at once, if the rear one is nearer than [4] m to his fall
   outAgain: [0.06, -0.07, 0.2, 0.25, 0.55, 0.04, 0.05],
