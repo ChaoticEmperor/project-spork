@@ -444,8 +444,8 @@ export const START = {
 // Standing about, relaxed (rest.js). A person is never symmetrical when nobody is looking.
 export const STAND = {
   ahead: 0.28, wide: 0.29,                     // one foot this far in front of the other, and this far apart (m)…
-  aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0,             // …or less, down to this, if that is where he comes to a stop. (aheadStop: straight out of a walk or a run the last foot lands where he falls to, level with the other one if need be.
-                                               // Pushed 0.12 m ahead he fell in 31 of 200 jumps right after, 0.06 m in 11 of 600 crouches)
+  aheadFrom: 0.12, wideFrom: 0.20, aheadStop: 0.08,          // …or less, down to this, if that is where he comes to a stop. (aheadStop: straight out of a walk or a run the last foot lands where he falls to, but at least this much ahead, or he stands like a soldier.
+                                               // With 0.11 m he fell in 2 of 500 crouches right after, with 0.08 m in none)
   out: [0.10, 0.50],                           // feet turned out (rad): the one in front, the one behind
   near: 0.18, catch: [0.03, 0.13],             // the last step may land this far from where balance alone would put it (m), if his fall then ends no further behind / in front of his ankles than this (m)
   after: 0.7,                                  // standing with the feet side by side he waits this long (s), then takes one easy step
