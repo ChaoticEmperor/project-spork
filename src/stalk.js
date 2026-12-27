@@ -79,7 +79,7 @@ export class Stalk {
     const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
     this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd)); this.S = S;
     for (const L of g.legs) { L.state = 'stance'; this.#mark(L); if (!stood) L.pitch = 0; }
-    this.#take(S); this.face = b.heading; this.#turn();
+    this.#take(S); this.#turn();
   }
   #mark(L) { this.at[L.i].copy(L.ankle); this.way[L.i] = yawOf(L.foot.q); this.at[L.i].y = this.b.groundY + ANKLE_H; if (L.peel > 0.05) this.at[L.i].addScaledVector(v1.set(sin(this.way[L.i]), 0, cos(this.way[L.i])), -TOE * (1 - cos(L.peel)) - ANKLE_H * sin(L.peel)); }
 
@@ -176,16 +176,8 @@ export class Stalk {
 
   // Next foothold: turned by no more than a leg can follow
   #turn() {
-    const { b, N } = this, C = this.style, goal = b.heading + clamp(wrap(this.to - b.heading), -C.turn, C.turn);
-    if (N.state !== 'swing' || N.s < 0.5) {
-      // …and no further than his weight can follow. It still goes the old way: told at a brisk pace to go off to the side, he planned the next step there at once, his weight never came over, and he had to catch himself
-      const was = this.face, more = wrap(goal - was), miss = (x) => { this.#look(was + more * x); return this.#fall(this.t, v5).sub(b.balance.icp).setY(0).length(); };
-      if (this.on && abs(more) > 0.03) { const most = max(C.turnMiss[N.state === 'swing' ? 1 : 0], miss(0)); let x = 1; while (x > 0.1 && miss(x) > most) x -= 0.25; this.face = was + more * max(0, x); } else this.face = goal;
-    }
-    this.#look(this.face);
-  }
-  #look(face) {
-    this.face = face; this.fwd.set(sin(this.face), 0, cos(this.face)); this.left.set(cos(this.face), 0, -sin(this.face));
+    const { b, N } = this, C = this.style; if (N.state !== 'swing' || N.s < 0.5) this.face = b.heading + clamp(wrap(this.to - b.heading), -C.turn, C.turn);
+    this.fwd.set(sin(this.face), 0, cos(this.face)); this.left.set(cos(this.face), 0, -sin(this.face));
   }
   get to() { const M = this.b.input.move; return M.lengthSq() > 0.01 ? atan2(M.x, M.z) : this.b.input.heading; }
   // …and how fast hips and chest may turn meanwhile (rad/s): never far beyond the foot that carries him
