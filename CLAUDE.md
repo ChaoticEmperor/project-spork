@@ -189,6 +189,7 @@ Ragdoll yard: a browser game whose character is an active ragdoll. The owner's r
 - A calm rest on both soles after the landing of a hop was tried and dropped: out of the creep his feet land side by side, and he fell in 39 of 120.
 - `k` in a test script is often not the seed itself (`random(k * 7 + 13)`). Keep the result under 20000 too.
 - A search-and-replace for `start` once hit `ACT.start` too, and six actions never began again. `npm test` now asks for every one of them.
+- Two pieces of work that are each fine can clash. Sneak and the new stop together: jumps while letting go in a sneak fell 12 times in 300 instead of 1. Playing both versions side by side on one seed and printing the first tick that differs showed the two rules at fault (harder slow-down, and when a foot counts as landed). In a crouch the old rules hold.
 
 ## State (25 December 2026, evening)
 Falls on seeds from 20301 on: walking 0 in 222, running 2 in 246, hard stick play 6 in 480, obstacles 8 in 360, letting go of a sprint at a random moment 12 in 192, crouch in 17 ways 1 in 102. `npm test` 33 of 33. A 90° turn takes about 1.3 s at a run and two steps on the spot (`test/spot.mjs`). He stops from 1.35 / 3.3 / 4.8 m/s in about 0.9 / 1.3 / 1.6 s and 0.6 / 2.6 / 3.9 m (`test/stop.mjs`), and is at 90% of a run 1.1 to 1.3 s after the stick (`test/start.mjs`). (The falls in this line were counted before the new start and the hard stop.) Steered at a walk his weight swings past the new way by about 7°.

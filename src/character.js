@@ -233,7 +233,8 @@ export class Character {
       // stopping at a run, the wish drops at once, so that the very next foot brakes, but never far below the speed the body still has
       this.braking = this.gait.running && this.wish < RUN.stopBelow && !this.ducks && this.crouch < 0.3;      // (braking hard AND folding down throws him over the front foot: with crouch he runs out softly)
       // (let go at a walk, the plan may not run on ahead of him either: he never had that speed, and the next foot came down behind him to keep it up)
-      const least = this.wish < 0.05 && !this.gait.running && !this.gait.soft ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2, ahead = this.wish < 0.05 && !(this.rough > 0) ? (this.speed - max(0, this.balance.vel.dot(this.fwd))) / dt : 0;
+      // (not in a crouch: there he comes to rest in his own way, and slowing down harder made him fall in 12 of 300 jumps right after a sneak instead of 1)
+      const least = this.wish < 0.05 && !this.gait.running && !this.gait.soft && !(this.crouch > 0) ? WALK.stopAcc : fast ? RUN.slowAcc : 4.2, ahead = this.wish < 0.05 && !(this.crouch > 0) && !(this.rough > 0) ? (this.speed - max(0, this.balance.vel.dot(this.fwd))) / dt : 0;
       const drop = this.braking ? max(RUN.slowAcc, min(RUN.stopAcc, (this.speed - this.balance.vel.dot(this.fwd) + RUN.behind) / dt)) : this.gait.running ? least : max(least, ahead);
       this.speed += clamp(wish - this.speed, -drop * dt, lerp(2.8, WALK.goAcc, this.gait.eager) * dt);
       const way = v2.set(sin(this.heading + e), 0, cos(this.heading + e)), V = this.balance.vel, along = V.dot(way);

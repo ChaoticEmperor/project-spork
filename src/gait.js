@@ -480,11 +480,12 @@ export class Gait {
         if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
-      const wrapped = ph < now.duty && !(L.s < 0.2 && ph > 0.4);          // (a longer stance planned just after this foot left does not mean that it is overdue)
+      // (in a crouch he shuffles close to the floor and the feet always sweep over it a little: there the plain rule holds)
+      const low = b.crouch > 0 && !this.running, wrapped = ph < now.duty && (low || !(L.s < 0.2 && ph > 0.4));          // (a longer stance planned just after this foot left does not mean that it is overdue)
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
       // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)
-      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < (wrapped || this.twist > WALK.landTurn ? 0.7 : WALK.foldCaught) && (this.twist > WALK.landTurn || this.#sweeps(L) < WALK.landSlow)) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
+      if (L.touch && (L.force > 20 || !this.running && b.rough > 0 && L.late > WALK.lightly) && (L.s > (flight ? 0.25 : 0.55) || wrapped) && (this.running ? L.late > 0.05 || this.flying || this.#toesFirst(L) < RUN.toesLand : L.late > 0.3 || (b.rough > 0 || this.#toesFirst(L) < (low || wrapped || this.twist > WALK.landTurn ? 0.7 : WALK.foldCaught) && (low || this.twist > WALK.landTurn || this.#sweeps(L) < WALK.landSlow)) && b.terrain.soleFits(L, L.aimed && L.target.y - L.landY < b.groundY - 0.06))) { // landed: this foot's stance begins now
         this.phase = frac((L.i ? 0.5 : 0) + 1e-4);
         this.#touchDown(L);
         for (const O of legs) O.phase = frac(this.phase + (O.i ? 0.5 : 0));
