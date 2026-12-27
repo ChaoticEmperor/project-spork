@@ -6,10 +6,11 @@
 // moves, and in the air nothing brakes at all. A foot that stays takes away 2 to 2.5 m/s at once. What sets the limit is
 // not grip but tipping over: brake = push of the floor × how far the pressure lies in front of the centre of mass ÷ its height.
 // So he can only do this once he is slow enough. Before that he takes braking steps as ever (gait.js #slowDown).
+// Jump pressed meanwhile? Then the second foot, just down in front of him, throws him up (gait.js leapOff), or both feet together do (springs). He need not stand still first.
 // This file only plans: whether, where the second foot goes, and how hard to brake and to give in the knees. gait.js lets the legs do it.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
-import { HALT as T, RUN, SIZE, PHYSICS } from './config.js';
+import { HALT as T, RUN, RUN_FROM, SIZE, PHYSICS } from './config.js';
 import { clamp, lerp, smooth, min, max, abs, sqrt } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), g = PHYSICS.gravity;
@@ -26,7 +27,7 @@ export class Halt {
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
     // The stick is back already, he wants to be off another way? Then he runs on over this foot, unless his fall ends on it anyway: as a runner he came to a standstill there with both feet in front of him, and fell back
-    const stops = b.wanted < RUN.stopBelow ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
+    const stops = b.wanted < RUN_FROM ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
     return b.gait.running && b.gait.firm && stops && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
       && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
@@ -59,6 +60,13 @@ export class Halt {
     if (b.input.jump) b.gait.settle = 0;
     return !this.over;
   }
+  // Both feet down beside each other and he still rolls on over them? That is the best moment to jump, off both feet, as a volleyball player does after his run-up:
+  // by the time the legs have pushed, his weight is over the toes. Waiting until he stood still took half a second longer
+  get springs() {
+    const { b, S, N } = this; if (!this.on || N.state === 'swing' || !S.touch || !N.touch || abs(v1.copy(N.ankle).sub(S.ankle).dot(b.fwd)) > T.springGap) return false;
+    const { com, vel } = b.balance, go = vel.dot(b.fwd), end = v1.copy(com).sub(S.ankle).dot(b.fwd) / 2 + v1.copy(com).sub(N.ankle).dot(b.fwd) / 2 + go * T.springIn;
+    return go < T.springFast && abs(vel.dot(b.left)) < T.springAside && end > T.springOver && b.pelvisY > T.springLow;
+  }
   get over() { const { b } = this, [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) <= T.jumpFrom; }
 
   // The stick is back: how much of the wanted way is straight on (1 = all, 0 = to the side or back)
@@ -75,9 +83,11 @@ export class Halt {
   tick() {
     const { b, S, N } = this, { com, vel, icp, omega } = b.balance, { fwd, left } = b, both = N.state !== 'swing', go = vel.dot(fwd);
     this.time += b.dt;
+    if (!both) this.fell = this.time;
     if (!both) this.#place(max(0.03, (1 - N.s) * this.swing));
     const F = both && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > 0 ? N : S, R = both ? (F === S ? N : S) : S, past = v1.copy(icp).sub(F.ankle).dot(fwd) - SIZE.SOLE.toe;
     if (both) {
+      if (b.input.jump && this.time - this.fell < 0.02 && F === N && go > T.leapFrom && v1.copy(N.ankle).sub(com).dot(fwd) > T.leapAhead) { b.input.jump = false; this.stop(); b.gait.leapOff(N); return false; }
       if (vel.length() < (b.input.jump && this.over ? T.jumpDone : T.done) && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
@@ -97,11 +107,11 @@ export class Halt {
     const y = b.pelvisY, vy = b.pelvis.v.y;
     let up;
     if (!this.low) { up = clamp(vy * vy / (2 * max(0.02, y - T.low)) + 4, 5, T.give); if (vy > -0.08) this.low = clamp(y, T.low - 0.12, 0.93); }
-    else { this.low += clamp(T.low - this.low, 0, T.rise * clamp(1.5 - go, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
+    else { this.low += clamp(T.low - this.low, 0, T.rise * clamp((T.riseFrom - go) / T.riseOver, 0, 1) * b.dt); up = clamp(T.heightKp * (this.low - y) - T.heightKd * vy, -4, 8); }
     const k = (g + up) / max(0.5, com.y - b.groundY);
     // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds.
     // (How hard a spot ahead of him brakes depends on his weight on it: catching himself with deep knees he presses twice as hard. Not counted, he stopped dead behind his feet and fell back)
-    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - (b.input.jump ? 0 : T.short), brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
+    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - (b.input.jump ? 0 : T.short), soon = b.input.jump ? T.jumpStop : T.stop, brake = room > go * soon ? go * go / (2 * room) : go / soon;
     const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / k), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
     const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
     p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));

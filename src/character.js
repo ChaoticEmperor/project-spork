@@ -258,7 +258,7 @@ export class Character {
     if (abs(this.vDes.length() - this.speed) > 0.01) this.vDes.copy(this.fwd).multiplyScalar(this.speed);      // a vault or a fall has set a new speed: start from there
     const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
     if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
-    if (this.gait.committed) { goal.set(0, 0, 0); wish = 0; }          // the stick comes back in the middle of a hard stop: the braking foot in the air lands first, then he goes
+    if (this.gait.brakesOn) { goal.set(0, 0, 0); wish = 0; }          // the stick comes back in the middle of a hard stop: the braking foot in the air lands first, then he goes
     this.asked.add(v2.copy(goal).sub(this.vGoal));
     const early = wish < RUN.stopBelow && !this.braking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
     if (early) { goal.copy(this.vDes); wish = this.speed; }                                                               // a foot is just coming down: finish this step, then brake
@@ -272,7 +272,7 @@ export class Character {
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;
     // …but the wish never runs far away from what the body really does
-    const lag = d.copy(this.vDes).sub(V), f = lag.dot(this.fwd), l = lag.dot(this.left), ahead = RUN.ahead + RUN.aheadSlow * clamp(3 - V.dot(this.fwd), 0, 1);
+    const lag = d.copy(this.vDes).sub(V), f = lag.dot(this.fwd), l = lag.dot(this.left), ahead = stop ? 0 : RUN.ahead + RUN.aheadSlow * clamp(3 - V.dot(this.fwd), 0, 1);      // (let go while he still speeds up? The wish is far ahead of him then. Left there, he pushed on for another 0.2 s and got faster instead of slower)
     this.vDes.addScaledVector(this.fwd, clamp(f, -RUN.behind, ahead) - f).addScaledVector(this.left, clamp(l, -RUN.asideMost, RUN.asideMost) - l);
     this.speed = this.vDes.length();
     this.braking = stop || back;
@@ -297,10 +297,12 @@ export class Character {
       || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.evenFor && this.wanted < 0.05 && gait.unready;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
     if (input.jump) gait.settle = 0;                                    // (no leisure now: straight to the middle of both feet)
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
-    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed || input.jump && gait.ways.stalk.jumps();        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    const springs = input.jump && this.halt.springs;
+    const wait = !springs && (this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed || input.jump && gait.ways.stalk.jumps());        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();
+      else if (springs) { this.halt.stop(); skills.jump.start(); }
       else if (this.mode === 'stand' || (this.speed < 0.3 && gait.canStop())) skills.jump.start();
       else skills.jump.leap();
     }

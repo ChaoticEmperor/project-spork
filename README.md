@@ -42,7 +42,7 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
 | `ways.js` | walking backwards and sideways while he faces ahead, and what the quick steps in a crouch need besides: which foot goes first, toes that land first, steps that open and close |
 | `stalk.js` | sneaking and the quiet walk: long slow steps, the weight goes over one foot first, and the other one comes down empty |
-| `halt.js` | the end of a stop out of a run: one foot stays planted well ahead, the other closes up beside it, the knees give, he stands |
+| `halt.js` | the end of a stop out of a run: one foot stays planted well ahead, the other closes up beside it, the knees give, he stands. Jump pressed meanwhile: he goes off the foot that has just come down |
 | `launch.js` | the first steps out of a stand: which foot pushes, where he presses, how far he leans, where the first feet land |
 | `actions.js` | wave, punch, throw, kick …: turns a short list of goals (`ACTIONS` in `config.js`) into movement |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
