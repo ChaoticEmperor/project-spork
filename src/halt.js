@@ -33,7 +33,7 @@ export class Halt {
 
   start(L) {
     const { b } = this, G = b.gait;
-    this.on = true; this.S = L; this.N = G.legs[1 - L.i]; this.time = 0; this.low = 0; this.again = false;
+    this.on = true; this.S = L; this.N = G.legs[1 - L.i]; this.time = 0; this.low = 0; this.again = 0;
     G.running = false; G.pick(); G.phase = L.i ? 0.5 : 0; this.swing = 0; this.#place(T.quick);
     this.#send();
   }
@@ -48,7 +48,7 @@ export class Halt {
   // The second foot: beside the first one, shoulder wide, and as far ahead of it as his fall still reaches
   #place(t) {
     const { b, S, N } = this, xi = b.balance.predict(this.press.copy(S.ankle).addScaledVector(b.fwd, SIZE.SOLE.toe), t, v2).sub(S.ankle);
-    const on = clamp(xi.dot(b.fwd) - T.catch, T.behind, T.ahead), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
+    const far = xi.dot(b.fwd) - T.catch, on = clamp(max(min(far, T.ahead), far - T.spare), T.behind, T.far), wide = clamp(xi.dot(b.left) * N.side + T.outside, T.wide[0], T.wide[1]);
     this.spot.copy(S.ankle).addScaledVector(b.fwd, on).addScaledVector(b.left, N.side * wide);
   }
 
@@ -80,8 +80,10 @@ export class Halt {
       if (vel.length() < T.done && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
-      if (!this.again && F === N && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > T.close && go > T.closeFrom) { this.again = true; this.S = N; this.N = S; b.gait.letGo(S); this.#place(T.quick); this.#send(); return this.tick(); }
-      if (b.wish > 0.05 || b.gait.soft || b.alert > 0 || past > T.lost && this.time > this.swing + 0.05 || b.balance.margin < -T.lost && go < 0.4 || this.time > 1.2) return this.#walkOn();
+      // The same if his fall goes past his toes at some speed: another long quick step ahead of him. (He used to give up there and walk on, and his weight ran away for another metre and a half)
+      const lost = past > T.lost && this.time > this.swing + 0.05, sees = !(b.wish > 0.05 || b.gait.soft || b.alert > 0);
+      if (go > T.closeFrom && (!this.again && F === N && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > T.close || lost && sees && this.again < T.steps)) { this.again++; this.S = F; this.N = R; b.gait.letGo(R); this.#place(T.quick); this.#send(); return this.tick(); }
+      if (b.wish > 0.05 || b.gait.soft || b.alert > 0 || lost || b.balance.margin < -T.lost && go < 0.4 || this.time > 1.2) return this.#walkOn();
     } else if (N.s > 2.2 || v1.copy(com).sub(S.ankle).dot(fwd) > 0.3) return this.#walkOn();
 
     // where he should come to rest, and the pressure that gets his balance point there: beyond it, up to the tips of the toes

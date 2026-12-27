@@ -1137,7 +1137,7 @@ export class Gait {
       p.addScaledVector(b.fwd, -this.trim);
       // Sideways he will be further over and faster by then than he is now, and this foot pushes too
       const at = vel.dot(b.left) * tr + this.coming * max(0, tr - this.comes) + (this.slide + this.side * now.step / 2) * Tst * G.half;
-      const wider = this.firm && !this.leap ? HALT.wider * clamp((HALT.widerAt - vel.dot(b.fwd)) / 0.4, 0, 1) : 0;    // (the foot he will stop on lands a little to the side: it pushes him over towards the other one, which has to share the braking)
+      const wider = this.firm && !this.leap ? HALT.wider * clamp((HALT.widerAt - vel.dot(b.fwd)) / 0.4, 0, 1) + HALT.slowWider * clamp((HALT.slowAt - vel.dot(b.fwd)) / 0.3, 0, 1) : 0;    // (the foot he will stop on lands a little to the side: it pushes him over towards the other one, which has to share the braking)
       p.addScaledVector(b.left, at - this.out + L.side * (W * (this.leap ? LEAP.width : 0.5) + wider) - v5.copy(p).sub(com).dot(b.left));
       if (this.halt > 0) { // never so far out that the body would stop short of the foot and tip over backwards
         const v = vel.dot(b.fwd), over = v5.copy(p).sub(com).dot(b.fwd) - v * tr - (this.firm ? G.stopCatch : G.bendCatch) * v;
