@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { PHYSICS, SIZE, CROUCH, SNEAK, QUIET, ANKLE } from './config.js';
-import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, exp, asin, atan2, sqrt, UP, X, yawOf, twoBone, glide, row } from './util.js';
+import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, exp, asin, atan2, sqrt, hypot, UP, X, yawOf, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, SOLE, TOE, HIP_DROP } = SIZE, dt = PHYSICS.dt;
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
@@ -187,8 +187,11 @@ export class Stalk {
   // Both feet down, but his weight is on its way past the front foot, not onto it? As long as it is still between his soles he can take it back to the middle. A moment later only a quick step is left, and that one goes wrong
   #stray(f, l) {
     const { b } = this, C = this.style, m = b.balance.margin; if (m < 0) return false;
-    return this.t < 0.05 && this.off.length() > C.stray[0] && m > C.stray[1] || f < C.stray[2] && l < C.stray[3] && m < C.stray[4];
+    return this.t < 0.05 && this.off.length() > C.stray[0] && m > C.stray[1] || f < C.stray[2] && l < C.stray[3] && m < C.stray[4] || f < 0 && this.t < this.K.both * 0.8 && this.#outside(v5.copy(b.balance.icp).addScaledVector(v4.copy(b.balance.icp).sub(this.want).setY(0), b.balance.omega * C.stray[5])) > C.stray[6];
   }
+
+  // how far a spot lies outside both soles (m)
+  #outside(p) { const x = p.x, z = p.z; this.#between(p, 0); return hypot(p.x - x, p.z - z); }
 
   // Next foothold: turned by no more than a leg can follow
   #turn() {
@@ -205,7 +208,7 @@ export class Stalk {
   }
   get to() { const M = this.b.input.move; return M.lengthSq() > 0.01 ? atan2(M.x, M.z) : this.b.input.heading; }
   // …and how fast hips and chest may turn meanwhile (rad/s): never far beyond the foot that carries him
-  turns(e) { const C = this.style, twist = wrap(this.b.heading - this.way[this.S.i]) * (e < 0 ? -1 : 1); return clamp((C.twist - twist) * 6, 0, C.turnRate); }
+  turns(e) { if (this.rocks) return 0; const C = this.style, twist = wrap(this.b.heading - this.way[this.S.i]) * (e < 0 ? -1 : 1); return clamp((C.twist - twist) * 6, 0, C.turnRate); }
 
   // The stick let go half-way through a turn: he stops, and stays the way he faces, as he does out of a run. A new order, or a long way still to go, and he turns after all
   stays() {
@@ -301,7 +304,9 @@ export class Stalk {
     if (calm) { want.copy(this.#middle(this.fall)); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
     // (a sole is narrow. What he cannot get sideways must not cost him his way forward, so forward is worked out last)
-    if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], off = wrap(w - b.heading), Y = clamp(d.x * cos(w) - d.z * sin(w), -C.side, C.side), X1 = clamp((d.dot(b.fwd) + Y * sin(off)) / cos(off), C.heel, C.toe); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
+    if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], off = wrap(w - b.heading), Y = clamp(d.x * cos(w) - d.z * sin(w), -C.side, C.side), X1 = clamp((d.dot(b.fwd) + Y * sin(off)) / cos(off), C.heel, C.toe); v5.copy(want); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y));
+      // …unless he is falling over the outer edge: ahead the next foothold can help, out there it cannot. On a foot that points 30° outward "forward last" took the pressure back to the heel, and with that away from the edge he was falling over
+      const out = smooth((-this.off.dot(b.left) * N.side - C.edge[0]) / C.edge[1]); if (out > 0) want.lerp(this.#between(v5, 1), out); }
     else if (this.rocks) this.#beyond(want, icp); else this.#between(want);
     want.y = 0; g.want.copy(want);
     acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6);

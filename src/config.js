@@ -655,8 +655,9 @@ export const SNEAK = {
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   // his weight does not come over the front foot, and moves there slower than [1] (m/s) after waiting [0] s? Then he rocks back to the middle between his feet, and goes once more when he is within [2] m of it and slower than [3] m/s
   rock: [0.08, 0.03, 0.05, 0.2],
-  // …and at once if he is this far off as a foot lands [0] and still this far inside his soles [1], or later when he is this far behind [2] and to the outside [3], and this close to the edge of his soles [4] (m)
-  stray: [0.12, 0.03, -0.05, -0.03, 0.015],
+  // …and at once if he is this far off as a foot lands [0] and still this far inside his soles [1], or later when he is this far behind [2] and to the outside [3], and this close to the edge of his soles [4] (m), or when in [5] s from now he will be this far outside them, [6] (m)
+  stray: [0.12, 0.03, -0.05, -0.03, 0.015, 0.07, 0.01],
+  edge: [0.015, 0.03],                         // on one foot: this far off to the outside he begins to put that right first, so much further he does so fully (m)
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 // Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way
