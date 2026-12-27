@@ -625,7 +625,7 @@ export const SNEAK = {
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
   nearer: 0.05,                                // giving up with both feet down, the other foot carries him if his fall is nearer to it by this much (m)
   stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
-  turnFrom: [0.3, 0.5, 1.0],                    // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
+  turnFrom: [0, 0.5, 1.0],                  // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
   // shoved out of a long step, both feet down, his fall still this far behind the front one, [1] (m), and the feet this far apart, [2] (m)? Then the rear foot stays and pushes for at most [3] s, until his fall is
   // [6] m ahead of the front ankle, unless it is more than [5] m to the rear foot's outside. Past the front foot's outer edge by more than [0] m that foot steps again at once, if the rear one is nearer than [4] m to his fall
   outAgain: [0.06, -0.07, 0.2, 0.25, 0.55, 0.04, 0.05],
@@ -636,7 +636,7 @@ export const SNEAK = {
   keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
   giveWay: [-0.03, 0.015, 4],                  // …and when his weight is still this far behind as the rear foot is about to leave (m), the plan slows down: so much further behind (m) it does so this quickly (m/s²)
   catchRush: 2.5, catchFrom: 0.12,             // just given up, and his fall is further than this from the middle of the standing foot (m)? Then the other foot comes down up to this much quicker
-  turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.7, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
+  turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.5, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
   push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.7, swing: 0.06,           // arm swing, resting bend of the elbow (rad), and how far the chest turns with each step (rad)
   ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
