@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waits = false; this.waited = this.shaky = this.rising = 0;
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waits = this.broken = false; this.waited = this.shaky = this.rising = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -213,7 +213,7 @@ export class Stalk {
   #leave(why) {
     const { g, b, K } = this; let { S, N } = this;
     // Both feet down: the foot he falls nearest to has to carry him, whichever the plan had meant to go
-    const from = (L) => v1.copy(b.balance.icp).sub(L.ankle).addScaledVector(b.fwd, -0.05).setY(0).length(), swap = !(b.rough > 0) && N.state !== 'swing' && N.touch && from(N) < from(S) - this.now.nearer; if (swap) [S, N] = [N, S];
+    const from = (L) => v1.copy(b.balance.icp).sub(L.ankle).addScaledVector(b.fwd, -0.05).setY(0).length(), swap = !(this.broken = b.rough > 0) && N.state !== 'swing' && N.touch && from(N) < from(S) - this.now.nearer; if (swap) [S, N] = [N, S];
     this.held = 0; this.quit(); this.why = why; this.pushed = b.alert > 0; this.shaky = this.now.shaky[this.pushed ? 2 : 0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
     const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : swap ? now.duty + 1e-4 : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
@@ -226,13 +226,14 @@ export class Stalk {
   #caught() {
     const { g, b } = this, C = this.style, [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (!S.touch || !N.touch || S.state !== 'stance' || N.state === 'swing' || S.phase > 0.3) { this.held = 0; return false; }
     const e = v1.copy(b.balance.icp).sub(S.ankle), out = e.dot(b.left) * S.side; if (e.dot(b.fwd) > C.outAgain[1] || v2.copy(S.ankle).sub(N.ankle).dot(b.fwd) < C.outAgain[2]) return false;
-    const back = v2.copy(b.balance.icp).sub(N.ankle); if (out > C.outAgain[0] && back.dot(b.fwd) < (b.rough > 0 ? 0.7 : C.outAgain[4])) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
+    const back = v2.copy(b.balance.icp).sub(N.ankle); if (out > C.outAgain[0] && back.dot(b.fwd) < (this.broken || b.rough > 0 ? 0.7 : C.outAgain[4])) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
     if (back.dot(b.left) * N.side > C.outAgain[5] || out > C.outAgain[0] || (this.held += dt) > C.outAgain[3] || N.phase < 0.5) return false;
     if (this.held < dt * 1.5) { this.S = S; this.N = N; this.#mark(S); this.#mark(N); }
     N.state = 'stance'; this.waits = true; return true;
   }
-  // Just given up: these steps have to catch him (over uneven ground the quick steps do better by their own rules)
-  get catches() { return !this.on && this.shaky > 0 && this.b.low && !(this.b.rough > 0); }
+  // Just given up: these steps have to catch him. Not if the floor was the reason (`broken`): over uneven ground the quick steps do better by their own rules.
+  // (Asking for rough ground right now is not enough. `shaky` stands still over a bump, so behind it, a second later, these rules came on all the same: 120 falls on tiles instead of 88)
+  get catches() { return !this.on && this.shaky > 0 && this.b.low && !this.broken && !(this.b.rough > 0); }
   falls(S) { const { b } = this, C = this.now; return this.catches && v1.copy(b.balance.icp).sub(S.ankle).addScaledVector(b.fwd, -0.05).setY(0).length() > C.catchFrom; }
   // (shoved out of a long step, the front foot is close under him: the other one crosses over it a little sooner than in a walk)
   get crosses() { return this.pushed && this.shaky > 0 && !this.on ? this.now.crossFrom : undefined; }
