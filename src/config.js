@@ -523,7 +523,7 @@ export const SNEAK = {
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.02, 0.10, 0.30, 0.45, 0.25],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
-  turnFrom: [0, 0.15],
+  turnFrom: [0, 0.4, 1.0],
   outAgain: [0.03, -0.07, 0.2, 0.25, 0.7, 0.04],
   shaky: [0.8, 0.15],                          // after he has given up he plans no more than this above the speed he has (m/s), for so long (s)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)

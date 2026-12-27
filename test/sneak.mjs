@@ -9,10 +9,11 @@ const go = (i, v, h) => { i.heading = h; i.move.set(Math.sin(h) * v, 0, Math.cos
 const KINDS = { creep: [0.3, false, 80, 0.2], sneak: [0.57, false, 80, 0.4], fast: [0.95, false, 95, 0.55], quiet: [0.98, true, 90, 0.6] };
 // what the stick does after 3 s
 const WAYS = { straight: (t, i, v) => go(i, v, 0), 'turn 60': (t, i, v, s) => go(i, v, t > 0 ? s * 1.05 : 0), bend: (t, i, v, s) => go(i, v, Math.max(0, t) * 0.3 * s), 'let go': (t, i, v) => go(i, t < 0 ? v : 0, 0), shoved: (t, i, v) => go(i, v, 0),
-  'turn 90': (t, i, v, s) => go(i, v, t > 0 ? s * 1.57 : 0), 'come up': (t, i, v) => { go(i, t < 0 ? v : 1.35, 0); i.crouch = t < 0; if (t > 0) i.quiet = false; }, jump: (t, i, v, s, o) => { go(i, v, 0); if (t > 0 && !o.asked) { o.asked = true; i.jump = true; } }, 'other way': (t, i, v) => { go(i, t < 0 ? v : v < 0.97 ? 0.98 : 0.57, 0); if (t > 0) i.quiet = v < 0.97; } };       // (other way: sneak to quiet, and back)
+  'turn 90': (t, i, v, s) => go(i, v, t > 0 ? s * 1.57 : 0), 'come up': (t, i, v) => { go(i, t < 0 ? v : 1.35, 0); i.crouch = t < 0; if (t > 0) i.quiet = false; }, jump: (t, i, v, s, o) => { go(i, v, 0); if (t > 0 && !o.asked) { o.asked = true; i.jump = true; } },
+  'jump at rest': (t, i, v, s, o) => { go(i, t < 0 ? v : 0, 0); if (t > 2 && !o.asked) { o.asked = true; i.jump = true; } }, 'let go, jump': (t, i, v, s, o) => { o.slip ??= (o.luck - 0.5) * 0.6; go(i, t < o.slip ? v : 0, 0); if (t > 0 && !o.asked) { o.asked = true; i.jump = true; } }, 'other way': (t, i, v) => { go(i, t < 0 ? v : v < 0.97 ? 0.98 : 0.57, 0); if (t > 0) i.quiet = v < 0.97; } };       // (let go, jump: the stick goes back up to 0.3 s before or after the button. other way: sneak to quiet, and back)
 
 export function sneak(kind, way, k) {
-  const [v0, quiet] = KINDS[kind], v = +(process.env.SPEED ?? v0), R = random(k), s = makeSim(), b = s.brain, start = 1 + R(), side = R() < 0.5 ? 1 : -1, wait = 3 + R() * 2, a = R() * 6.28, o = { fell: false, steps: [], down: [], chest: [], tip: [], hips: [], long: 0, all: 0, rest: 0 }, u = new Vector3(), was = [0, 0]; let from = null, hit = false;
+  const [v0, quiet] = KINDS[kind], v = +(process.env.SPEED ?? v0), R = random(k), s = makeSim(), b = s.brain, start = 1 + R(), side = R() < 0.5 ? 1 : -1, wait = 3 + R() * 2, a = R() * 6.28, o = { luck: R(), fell: false, steps: [], down: [], chest: [], tip: [], hips: [], long: 0, all: 0, rest: 0 }, u = new Vector3(), was = [0, 0]; let from = null, hit = false;
   run(s, start, { onTick: () => { b.input.crouch = true; b.events.length = 0; } });
   run(s, wait + 7, { onTick: () => {
     const t = b.time - start - wait; b.input.crouch = true; b.input.quiet = quiet; WAYS[way](t, b.input, v, side, o); if (way === 'shoved' && !hit && t > 0) { hit = true; b.push(new Vector3(Math.sin(a) * 25, 0, Math.cos(a) * 25)); }
@@ -29,10 +30,10 @@ if (process.argv[1].endsWith('sneak.mjs')) {
   const [, , runs = '8', first = '1', which = 'all'] = process.argv; let bad = 0;
   for (const kind of Object.keys(KINDS)) if (which === 'all' || which === kind) for (const way of Object.keys(WAYS)) {
     const O = Array.from({ length: +runs }, (_, i) => sneak(kind, way, +first + i * 7)), fine = O.filter((o) => !o.fell), [, , most, least] = KINDS[kind], m = (f) => mean(fine.map(f)), falls = O.length - fine.length;
-    const broken = []; if (falls > O.length * (way === 'shoved' || way === 'jump' ? 0.13 : 0)) broken.push('falls');
+    const broken = []; if (falls > O.length * (way === 'shoved' || way.includes('jump') ? 0.13 : 0)) broken.push('falls');
     if (way === 'straight') { if (m((o) => o.rate) > most) broken.push('too many steps'); if (m((o) => o.length) < least) broken.push('short steps'); if (m((o) => span(o.chest)) > (kind === 'creep' ? 26 : 20)) broken.push('chest turns'); if (m((o) => mean(o.down)) > 0.15) broken.push('loud feet'); }
     if (way === 'let go' && m((o) => o.rest) > 2.5) broken.push('slow to rest'); bad += broken.length;
-    console.log((broken.length ? 'FAIL ' : 'ok   ') + kind.padEnd(6), way.padEnd(9), `falls ${falls}/${runs}`, way === 'let go' ? `at rest after ${m((o) => o.rest).toFixed(2)} s, worst ${Math.max(...fine.map((o) => o.rest)).toFixed(2)}` : `${m((o) => o.v).toFixed(2)} m/s  ${m((o) => o.rate).toFixed(0)} steps/min of ${(m((o) => o.length) * 100).toFixed(0)} cm  soles land at ${m((o) => mean(o.down)).toFixed(2)} m/s` + (way === 'straight' ? `  chest turns ${m((o) => span(o.chest)).toFixed(0)}°  hips up and down ${(m((o) => span(o.hips)) * 100).toFixed(1)} cm` : ''), ` long steps ${(m((o) => o.long / o.all) * 100).toFixed(0)}%`, broken.join(', '));
+    console.log((broken.length ? 'FAIL ' : 'ok   ') + kind.padEnd(6), way.padEnd(12), `falls ${falls}/${runs}`, way === 'let go' ? `at rest after ${m((o) => o.rest).toFixed(2)} s, worst ${Math.max(...fine.map((o) => o.rest)).toFixed(2)}` : `${m((o) => o.v).toFixed(2)} m/s  ${m((o) => o.rate).toFixed(0)} steps/min of ${(m((o) => o.length) * 100).toFixed(0)} cm  soles land at ${m((o) => mean(o.down)).toFixed(2)} m/s` + (way === 'straight' ? `  chest turns ${m((o) => span(o.chest)).toFixed(0)}°  hips up and down ${(m((o) => span(o.hips)) * 100).toFixed(1)} cm` : ''), ` long steps ${(m((o) => o.long / o.all) * 100).toFixed(0)}%`, broken.join(', '));
   }
   process.exitCode = bad ? 1 : 0;
 }
