@@ -11,7 +11,7 @@ import { START } from './config.js';
 import { clamp, lerp, min, max, abs, atan2, wrap } from './util.js';
 
 export class Launch {
-  constructor(gait) { this.g = gait; this.on = this.back = this.near = false; this.k = this.hard = this.way = this.time = this.rush = 0; this.drives = this.stick = null; this.swung = 0; this.seen = {}; }
+  constructor(gait) { this.g = gait; this.on = this.back = this.near = false; this.k = this.hard = this.way = this.time = this.rush = 0; this.drives = this.stick = null; this.swung = this.steps = 0; this.seen = {}; }
 
   // Allowed at all? Only out of a real stand, on good ground, roughly the way he faces. Everywhere else the careful start.
   may() {
@@ -29,7 +29,7 @@ export class Launch {
   // The front foot takes a short step meanwhile
   // Feet side by side and he wants to run? Then one foot goes back first, as everybody does it: from under his weight there is nothing to push off from
   begin(L) {
-    const { g } = this, { b, legs } = g; this.on = this.may(); this.time = this.rush = 0; this.back = this.near = false; if (!this.on) return null; this.way = atan2(b.input.move.x, b.input.move.z);
+    const { g } = this, { b, legs } = g; this.on = this.may(); this.time = this.rush = this.steps = 0; this.back = this.near = false; if (!this.on) return null; this.way = atan2(b.input.move.x, b.input.move.z);
     this.hard = this.#strength();
     const R = legs[legs[0].ankle.dot(b.fwd) < legs[1].ankle.dot(b.fwd) ? 0 : 1], far = b.balance.com.dot(b.fwd) - R.ankle.dot(b.fwd);
     if (this.hard > 0.3 && far < START.backFrom) { this.back = true; return abs(legs[0].ankle.dot(b.fwd) - legs[1].ankle.dot(b.fwd)) < 0.04 ? L : R; }
@@ -44,7 +44,7 @@ export class Launch {
   // where the next ankle comes down, along his way (m)
   spot(t, other, L) {
     const { b } = this.g; if (this.back) return other.ankle.dot(b.fwd) - START.back;
-    const at = b.balance.com.dot(b.fwd) + b.balance.vel.dot(b.fwd) * t + this.push * 0.6 * t * t / 2 - lerp(...START.behind, this.hard);
+    const at = b.balance.com.dot(b.fwd) + b.balance.vel.dot(b.fwd) * t + this.push * 0.6 * t * t / 2 + (this.steps ? -lerp(...START.behind, this.hard) : lerp(...START.ahead, this.hard));
     return this.near ? max(at, L.lift.dot(b.fwd) + START.first) : at;                    // (never back again behind where it stood)
   }
 
@@ -64,6 +64,8 @@ export class Launch {
     if (this.on || this.k > 0.5 && !this.rush) { this.rush = START.rush; this.on = false; this.k = min(this.k, 0.49); }
   }
   // wanted push forward (m/s²)
-  get push() { const { b } = this.g; return lerp(...START.push, this.hard) * clamp((b.wish - b.balance.vel.dot(b.fwd)) / 0.5, 0, 1); }
-  landed() { this.back = this.near = false; if (this.rush > 0) this.rush--; }
+  get push() { const { b } = this.g; return lerp(this.steps ? START.push[0] : START.firstPush, START.push[1], this.hard) * clamp((b.wish - b.balance.vel.dot(b.fwd)) / 0.5, 0, 1); }
+  // how much of a start this swing is: the knee comes up high (0..1). Not the foot that goes back
+  get knee() { return this.on && !this.back ? this.share : 0; }
+  landed() { if (!this.back) this.steps++; this.back = this.near = false; if (this.rush > 0) this.rush--; }
 }

@@ -408,7 +408,8 @@ export const START = {
   till: 0.85, time: 1.6,                       // over once he has this share of the speed he wants, and after this long in any case (s)
   lean: 0.15, fade: 0.4,                       // seconds until he leans in, and until all this has faded out again
   // the push
-  push: [1, 5], most: [1.3, 9],                // how hard he wants to push forward (m/s²), and the hardest push his fall may give him: a walk starts gently
+  push: [2, 5], most: [3, 9],                // how hard he wants to push forward (m/s²), and the hardest push his fall may give him: a walk starts gently…
+  firstPush: 2.4, firstMost: 4,                // …but not before the first foot is down: with no speed it would come down where it stood
   heel: -0.05,                                 // he presses this far behind the ankle (m)
   hold: [0.1, 0.08],                           // both feet push for so long before the first one leaves (s)
   wait: 0.25,                                  // a foot still on its way down that is to do the pushing: he waits for it, at most this long (s)
@@ -418,6 +419,10 @@ export const START = {
   frontFrom: 0.08, near: [0.3, 0.22], first: -0.06,    // a foot this far behind him already (m)? Then it pushes and the front one goes first: a short step (s), that lands at most this far behind where it stood (m, − = behind)
   step: [0.4, 0.3], duty: [0.6, 0.5],          // the other first steps: time (s), and share of the stride a foot stands
   behind: [0, 0.13], blend: [0.35, 0.35],      // they land this far behind his weight (m). The nearer he is to `till`, the more they go where they always go: fading over this share of his speed
+  ahead: [0.12, -0.08],                          // …but the very first one so far ahead of it (m)
+  long: [0.43, 0.34],                             // …and takes this long (s)
+  knee: [0.66, 0.5], kneeTill: 0.5,             // on the way the knee folds until hip and ankle are this far apart (m), at this share of the swing
+  sway: 0.4,                                   // …even while he sways this much more to the side than an ordinary step may (m/s): off feet that stand wide he always does
   rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
   runFrom: 0.8, runLead: 0.18,                 // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
   runDuty: 0.5, runDutyTill: 2, boost: 3.5,    // the first running steps hardly leave the floor, for in the air he cannot push: share of the stride a foot stands, back to normal over so many m/s; and how hard he speeds up there (m/s², later RUN.pushMost)
