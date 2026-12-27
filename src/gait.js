@@ -1465,7 +1465,7 @@ export class Gait {
     }
     T1.kp = T2.kp = G.legKp; T1.kd = T2.kd = G.legKd;
     const k = this.running ? 0 : this.ending && this.ran || b.halt.on ? 1 : G.fastLegs * clamp((b.balance.vel.dot(b.fwd) - 1.5) / 0.4, 0, 1);   // just out of a run the leg still swings at running speed: it takes a runner's strength to catch it, or it kicks out in front
-    T1.cap = lerp(G.capThigh, RUN.capThigh, k); T2.cap = lerp(G.capKnee, RUN.capKnee, k);
+    T1.cap = this.running && this.firm ? HALT.capThigh : lerp(G.capThigh, RUN.capThigh, k); T2.cap = lerp(G.capKnee, RUN.capKnee, k);
   }
 }
 

@@ -381,7 +381,7 @@ export const HALT = {
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
   low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
   riseFrom: 1.5, riseOver: 1,
-  soonest: 0.02,
+  soonest: 0.02, capThigh: 390,
   atOnce: true, toWalk: true, sinks: 0.75,
   ready: 0.27, reach: 0.4, waits: 0.4,
   past: 0.06, brief: 0.45, jumpStop: 0.1,
