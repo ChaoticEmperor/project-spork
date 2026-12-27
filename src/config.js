@@ -632,6 +632,7 @@ export const SNEAK = {
   outAgain: [0.06, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
   crossFrom: 0.03,                             // …and with his fall this far outside the standing foot the other one may cross over it (m), a little sooner than in a walk
   shaky: [0.8, 0.15, 1.4],                     // after he has given up, for so long (s) he plans no more than this above the speed he has (m/s); and for so long after a shove (s)
+  shakyTurn: 0.6,                              // …and turns no faster than this (rad/s): first catch himself, then turn
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
   speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
