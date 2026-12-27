@@ -255,7 +255,7 @@ export class Character {
     if (abs(this.vDes.length() - this.speed) > 0.01) this.vDes.copy(this.fwd).multiplyScalar(this.speed);      // a vault or a fall has set a new speed: start from there
     const { dt } = this, V = this.balance.vel, off = abs(wrap(atan2(goal.x, goal.z) - atan2(V.x, V.z)));
     if (wish > RUN.cutPace) goal.setLength(lerp(wish, RUN.cutPace, smooth((off - 0.15) / 0.3)));    // a sprinter lets go a little for the bend and is fast again after it
-    if (this.gait.committed) { goal.set(0, 0, 0); wish = 0; }          // the stick comes back in the middle of a hard stop: the braking foot in the air lands first, then he goes
+    if (this.gait.brakesOn) { goal.set(0, 0, 0); wish = 0; }          // the stick comes back in the middle of a hard stop: the braking foot in the air lands first, then he goes
     this.asked.add(v2.copy(goal).sub(this.vGoal));
     const early = wish < RUN.stopBelow && !this.braking && !this.ducks && this.speed > RUN.stopBelow && (this.gait.phase * 2 + RUN.stopEarly * 2) % 1 < (RUN.stopWait + RUN.stopEarly) * 2;
     if (early) { goal.copy(this.vDes); wish = this.speed; }                                                               // a foot is just coming down: finish this step, then brake

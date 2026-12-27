@@ -9,7 +9,7 @@
 // This file only plans: whether, where the second foot goes, and how hard to brake and to give in the knees. gait.js lets the legs do it.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
-import { HALT as T, RUN, SIZE, PHYSICS } from './config.js';
+import { HALT as T, RUN, RUN_FROM, SIZE, PHYSICS } from './config.js';
 import { clamp, lerp, smooth, min, max, abs, sqrt } from './util.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), g = PHYSICS.gravity;
@@ -26,7 +26,7 @@ export class Halt {
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
     // The stick is back already, he wants to be off another way? Then he runs on over this foot, unless his fall ends on it anyway: as a runner he came to a standstill there with both feet in front of him, and fell back
-    const stops = b.wanted < RUN.stopBelow ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
+    const stops = b.wanted < (T.toWalk ? RUN_FROM : RUN.stopBelow) ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
     return b.gait.running && b.gait.firm && stops && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
       && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
@@ -101,7 +101,7 @@ export class Halt {
     const k = (g + up) / max(0.5, com.y - b.groundY);
     // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds.
     // (How hard a spot ahead of him brakes depends on his weight on it: catching himself with deep knees he presses twice as hard. Not counted, he stopped dead behind his feet and fell back)
-    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - (b.input.jump ? 0 : T.short), brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
+    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - (b.input.jump ? 0 : T.short), soon = b.input.jump ? T.jumpStop : T.stop, brake = room > go * soon ? go * go / (2 * room) : go / soon;
     const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / k), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
     const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
     p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));

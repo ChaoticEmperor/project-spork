@@ -312,8 +312,8 @@ export class Gait {
     if (this.halt > 0) { this.brakes++; // braking: gone before the body is far past it
       // (Dropped onto this foot from high up? His knees give way deep, and lifting it early would leave him sitting in the air. So it stands until he has caught himself. Not when he also throws himself round: there the next foot has to come at once)
       const deep = clamp((this.now.h - b.pelvisY - b.pelvis.v.y * G.stopDeep[0] - G.stopDeep[1]) / G.stopDeep[2], 0, 1) * clamp(1.5 - abs(this.side), 0, 1);
-      const d = max(0.05, G.stopReach + G.stopStay * deep - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
-      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
+      const d = max(0.05, (this.firm ? HALT.past : G.stopReach) + G.stopStay * deep - gone), s = 2 * d / (v + sqrt(max(0.3, v * v - 2 * this.halt * d)));
+      this.short = 0; this.quick = lerp(1, clamp(s / this.nominal, this.firm ? HALT.brief : b.braking ? G.stopQuick : G.bendQuick, 1 + 0.5 * deep), min(1, this.halt)); return;
     }
     this.short += (clamp(this.now.h - b.pelvisY, 0, 0.12) - this.short) * 0.5;
     // Running on evenly he came down with the foot too close under him, or he is too fast? Then the leg is straight before its time is up. It leaves then, and the push is planned to be over by then
@@ -578,6 +578,8 @@ export class Gait {
   }
 
   // A braking foot about to land, or both feet already stopping him: that comes first. A jump now would pull the foot back under him, and he drops onto it
+  // The stick is back, but only for a walk? He is far too fast for that, so he goes on braking until he has planted his foot. (Turned into a walker at 2 m/s, knees deep and one leg far behind, he staggered on and fell a second later)
+  get brakesOn() { return this.committed || HALT.toWalk && this.running && this.firm && this.b.wanted < RUN_FROM; }
   get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
   // A crouch waits until he has stopped, once the first braking foot has done its work and he is slow enough to manage in a step or two. (His hips go down for that anyway)
   // …and out of deep knees he first comes up: getting down is a short drop, and with the hips low already there is nothing to drop from
