@@ -478,7 +478,7 @@ export class Gait {
         if (ph >= now.duty && ph < 0.98 || this.leap && !this.leap.armed && ph > now.duty * 0.5 && this.#spent(L)) this.#liftOff(L);
         continue;
       }
-      const wrapped = ph < now.duty && !(L.s < 0.2 && ph > 0.4);          // (a longer stance planned just after this foot left does not mean that it is overdue)
+      const wrapped = ph < now.duty && !(L.s < (this.running ? 0.6 : 0.2) && ph > 0.4);          // (a longer stance planned just after this foot left does not mean that it is overdue. Letting go in the first steps of a run it did: the clock jumped, lifted the foot that had just landed, and he fell on his knees)
       // (On rough ground a foot that rests on the floor has landed, even with no weight on it: once the body is past both feet that leg is too
       // stretched to press. Waiting for weight would leave him standing on two feet behind him, unable to take the step that saves him.)
       // (Running, a foot that only brushes the floor with its toes on the way forward has not landed either: counted as a stance it carried nothing, and he fell past it.)

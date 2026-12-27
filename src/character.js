@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, HALT, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -269,7 +269,7 @@ export class Character {
     if (far > 1e-6) this.vDes.addScaledVector(d, min(1, most * dt / far));
     this.vGoal.copy(goal); this.vRate = most;
     // …but the wish never runs far away from what the body really does
-    const lag = d.copy(this.vDes).sub(V), f = lag.dot(this.fwd), l = lag.dot(this.left), ahead = RUN.ahead + RUN.aheadSlow * clamp(3 - V.dot(this.fwd), 0, 1);
+    const lag = d.copy(this.vDes).sub(V), f = lag.dot(this.fwd), l = lag.dot(this.left), ahead = stop && HALT.atOnce ? 0 : RUN.ahead + RUN.aheadSlow * clamp(3 - V.dot(this.fwd), 0, 1);      // (let go while he still speeds up? The wish is far ahead of him then. Left there, he pushed on for another 0.2 s and got faster instead of slower)
     this.vDes.addScaledVector(this.fwd, clamp(f, -RUN.behind, ahead) - f).addScaledVector(this.left, clamp(l, -RUN.asideMost, RUN.asideMost) - l);
     this.speed = this.vDes.length();
     this.braking = stop || back;

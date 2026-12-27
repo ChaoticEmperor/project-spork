@@ -382,7 +382,7 @@ export const HALT = {
   low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
   riseFrom: 1.5, riseOver: 1,
   soonest: 0.02,
-  toWalk: true, sinks: 0.75,
+  atOnce: true, toWalk: true, sinks: 0.75,
   ready: 0.27, reach: 0.4, waits: 0.4,
   past: 0.06, brief: 0.45, jumpStop: 0.1,
   duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
