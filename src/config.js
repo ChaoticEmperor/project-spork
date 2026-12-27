@@ -638,17 +638,22 @@ export const SNEAK = {
   wide: 0.18, closest: 0.11, across: -0.04, widest: 0.42, least: 0.08, start: 0.42, longest: 0.72, rest: [0.26, 0.24, 0.48],     // feet this far apart; the closest and widest a foothold may be, and the closest well ahead of the other foot; shortest step, longest first step and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
   ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9, ease: 0.15, outFor: 0.05, outBy: 0.02,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s). Waiting for longer than outFor (s) while his fall is more than outBy (m) past the outer edge, he goes too: waiting on, he only tipped over that edge and backwards
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
+  crooked: 1.2,                                // …and no foot turned further than this against the hips (rad): on one that points backwards the plan is worth nothing
   lost: [0.02, 0.10, 0.30, 0.45, 0.25],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
+  nearer: 0.05,                                // giving up with both feet down, the other foot carries him if his fall is nearer to it by this much (m)
   stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
   turnFrom: [0, 0.5, 1.0],                     // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
   // shoved out of a long step, both feet down, his fall still this far behind the front one, [1] (m), and the feet this far apart, [2] (m)? Then the rear foot stays and pushes for at most [3] s, until his fall is
   // [6] m ahead of the front ankle, unless it is more than [5] m to the rear foot's outside. Past the front foot's outer edge by more than [0] m that foot steps again at once, if the rear one is nearer than [4] m to his fall
-  outAgain: [0.06, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
+  outAgain: [0.06, -0.07, 0.2, 0.25, 0.55, 0.04, 0.05],
   crossFrom: 0.03,                             // …and with his fall this far outside the standing foot the other one may cross over it (m), a little sooner than in a walk
   shaky: [0.8, 0.15, 1.4],                     // after he has given up, for so long (s) he plans no more than this above the speed he has (m/s); and for so long after a shove (s)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
+  keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
+  giveWay: [-0.03, 0.015, 4],                  // …and when his weight is still this far behind as the rear foot is about to leave (m), the plan slows down: so much further behind (m) it does so this quickly (m/s²)
+  catchRush: 2.5, catchFrom: 0.12,             // just given up, and his fall is further than this from the middle of the standing foot (m)? Then the other foot comes down up to this much quicker
   turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.5, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
   push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
   arm: 0.3, elbow: 0.7, swing: 0.06,           // arm swing, resting bend of the elbow (rad), and how far the chest turns with each step (rad)
@@ -667,6 +672,7 @@ export const SNEAK = {
   hop: [0.0, 0.35, 0.5, 2.7, 0.5, 0.7, 0.6, 0.25],   // told to jump, he does so once his fall is this far inside his feet (m) and he goes no faster than this (m/s). The free foot comes down this much quicker. Take-off speed, and the most of it that goes forward (m/s); how far he straightens up for it (rad); feet no further apart than this (m); and he waits at most so long for his back to be straight (s)
   rise: [0.25, 0.75],                          // told to jump, he first straightens his back: in so long (s), to this lean (rad)
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
+  edge: [0.015, 0.03],                         // on one foot: this far off to the outside he begins to put that right first, so much further he does so fully (m)
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 // Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way

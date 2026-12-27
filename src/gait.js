@@ -5,7 +5,7 @@
 //   · a wanted path for the leg that swings   (thigh / knee / foot targets)
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, WALK, STROLL, RUN, JUMP, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE, START } from './config.js';
+import { PHYSICS, WALK, STROLL, RUN, JUMP, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE, START, SNEAK } from './config.js';
 import { Climb } from './climb.js';
 import { Ways } from './ways.js';
 import { Launch } from './launch.js';
@@ -567,6 +567,8 @@ export class Gait {
       const want = max(hurry, WALK.stopHurry[this.ran ? 1 : 0] + clamp((v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side - 0.08) * 8, 0, 0.6));
       return N.aimed ? clamp(this.#legRate(N), 1, want) : want;          // …but no quicker than the leg can swing, or it lags behind, shoots past the spot and throws him over
     }
+    // Just given up a long step (stalk.js), and his weight is far from the only foot he stands on? Then the other one comes down as soon as that leg can get it there. Every tenth of a second later his fall is half as far again
+    if (N.state === 'swing' && N.aimed && this.ways.stalk.falls(S)) return max(hurry, clamp(this.#legRate(N), 1, SNEAK.catchRush));
     if (this.launch.on && N.state === 'swing') return 1;
     if (N.state === 'swing' && this.eager > 0) return max(hurry, lerp(1, WALK.goHurry[b.wanted > RUN_FROM ? 1 : 0], this.eager));
     if (out > G.noWait) return 1 + clamp((out - G.noWait) * 6, 0, G.hurry);           // both feet down and falling past the outside of the front one: every moment of waiting makes the next step longer
@@ -1254,7 +1256,9 @@ export class Gait {
     if (folds) this.#foldRun(L, tr, Tsw, T);
     const lift = rough ? this.#clearEdges(L, P, Tsw) : -1e9;
     // Toes caught on the floor on the way? Then pull the foot up and turn the toes up at once, however far the step is, or he drags it behind him and falls over it
-    L.caught = (!this.running || this.halt > 0 || b.crouch > 0 || L.s > 0.4) && !rough && L.touch && L.s > 0.12 && !this.ways.landing(L) && this.#toesFirst(L) > WALK.foldCaught ? 0.1 : max(0, L.caught - dt);
+    // (Just given up a long step, this foot stood on its toes with the heel high up. The toes that leave the floor then are not caught. Taken for that, the foot flew up to 37 cm and came down 0.15 s late, and he was gone by then)
+    const hasty = this.ways.stalk.catches && !rough;
+    L.caught = !hasty && (!this.running || this.halt > 0 || b.crouch > 0 || L.s > 0.4) && !rough && L.touch && L.s > 0.12 && !this.ways.landing(L) && this.#toesFirst(L) > WALK.foldCaught ? 0.1 : max(0, L.caught - dt);
     // Sliding on out of a run, sideways out of a turn, or backwards after a shove? Then this step has to catch him: no time to fold the knee first
     // The knee folds less and less the more he slides, so that two steps after each other never look like two different walks. A turn always slides a little, and coming to a stop he always rolls on: that does not count. Nor does setting off, where he is meant to be ahead of the plan
     const slip = max(this.ending && !this.ran || this.launch.knee > 0 ? 0 : b.balance.vel.dot(b.fwd) - min(b.vDes.dot(b.fwd), b.wanted), min(0, b.vDes.dot(b.fwd)) - b.balance.vel.dot(b.fwd), abs(b.balance.vel.dot(b.left) - b.vDes.dot(b.left)) - G.foldTurn * abs(b.headingRate) * b.speed);
@@ -1271,7 +1275,7 @@ export class Gait {
     // Toes still dragging over the floor? Lift the foot off them, or they catch and the foot rolls under
     L.scuff = !this.running && !(b.rough > 0) && L.s < 0.6 ? min(0.08, (L.scuff ?? 0) + (L.touch && L.s > 0.04 ? dt : 0)) : 0;
     // Walking on level ground the heel peel has already carried the ankle up, so clearance counts from the FLOOR. Broken ground gets the high step
-    v4.y = this.running || b.rough > 0 || b.crouch ? max(L.lift.y, L.target.y) + now.lift : max(L.lift.y + G.swingUp + L.scuff, max(L.floorY, L.target.y - L.landY) + ANKLE_H + G.clear);
+    v4.y = hasty ? max(L.lift.y, L.target.y + now.lift) : this.running || b.rough > 0 || b.crouch ? max(L.lift.y, L.target.y) + now.lift : max(L.lift.y + G.swingUp + L.scuff, max(L.floorY, L.target.y - L.landY) + ANKLE_H + G.clear);
     const big = clamp((v4.y - L.lift.y - 0.14) / 0.25, 0, 1), Tup = (0.4 + (L.leg && !(this.halt > 0) ? 0 : 0.2 * big) - L.s) * Tsw;       // a big lift gets more time
     if (L.leg && Tup > 0.04) v4.y = min(v4.y, max(P.p.y, L.floorY + G.foldHigh));   // gave up the folded swing half-way: high enough is enough, or the knee flies up to the chest
     if (folds);
