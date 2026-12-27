@@ -144,7 +144,7 @@ export class Stalk {
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
     this.#turn(); this.v += clamp(min(b.speed, lerp(C.turnFrom[2], C.turnPace, smooth((abs(wrap(this.to - b.heading)) - C.turnFrom[0]) / C.turnFrom[1]))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * clamp((this.off.dot(b.fwd) - C.keepUp[0]) / (C.keepUp[1] - C.keepUp[0]), 0, 1) * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // His weight does not get as far over the front foot as this speed needs? Then the step to come is a slower and shorter one. Waiting for a weight that did not come, he lifted the foot in the end all the same and fell back at once
-    if (N.state !== 'swing' && this.t > K.both * 0.6 && this.off.dot(b.fwd) < C.ready[0]) this.v = max(min(this.v, 0.1), this.v - C.giveWay * dt);
+    if (N.state !== 'swing' && this.t > K.both * 0.6 && this.off.dot(b.fwd) < C.giveWay[0]) this.v = max(min(this.v, 0.1), this.v - C.giveWay[2] * clamp((C.giveWay[0] - this.off.dot(b.fwd)) / C.giveWay[1], 0, 1) * dt);
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
     if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
