@@ -18,8 +18,9 @@ export class Launch {
     const { b, ways } = this.g;
     return START.on && b.wish > START.from && !(b.rough > 0 || b.alert > 0) && !(b.crouch > 0) && !ways.on && b.turnLeft < START.turn && b.balance.vel.length() < START.still && b.trouble < START.trouble && this.swung < START.swung && !b.skills.vault.pending && !this.#ramp();
   }
-  // A ramp close ahead? He would run onto it much faster than he can climb, and fell half-way up (9 times in 144, with the careful start never)
-  #ramp() { const { b } = this.g; return START.ramp > 0 && b.terrain.scan(b, START.ramp, this.seen).slope > 0.08; }
+  // A ramp or a stair close ahead, up or down? He would come to it much faster than he can take it. Up a ramp he fell half-way (9 times in 144, with the careful start never).
+  // Down a stair he saw the edge only in the middle of his push, had to slow down at once and fell on the landing, before the first tread (13 in 90). One kerb does no harm
+  #ramp() { const { b } = this.g; if (!(START.ramp > 0)) return false; const q = b.terrain.scan(b, START.ramp, this.seen); return abs(q.slope) > 0.08 || q.away > START.stair; }
   // the stick is on its way round
   get circles() { return this.swung > START.circling; }
   // the stick was pushed further out since he made up his mind (and not yet one foot back already)?

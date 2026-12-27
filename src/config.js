@@ -397,7 +397,8 @@ export const START = {
   from: 0.7, walk: 1.4, run: 3,                // from this wish on (m/s). Up to `walk` it is all walk, from `run` on all run
   turn: 0.9, still: 0.35, trouble: 0.2,        // only if the way is no further round than this (rad), he stands this still (m/s) and is this steady (0..1)
   sure: 0.04, circling: 0.08,                  // before he puts a foot back he waits this long (s). Has the stick swung round by this much meanwhile (rad)? Then he sets off carefully: started hard into a circle he fell later on
-  ramp: 7,                                     // …and not with a way up closer than this (m)
+  ramp: 7,                                     // …and not with a ramp or a stair closer than this (m)
+  stair: 0.25,                                 // …a stair being whatever leads this far up or down (m)
   steer: 0.3, quit: 0.1,                       // the stick swings round by this much (rad) while he sets off? Then the careful start takes over, within this time (s): speeding up AND turning threw him over in 35 of 48 circles
   swung: 0.2, calm: 0.5,                       // …and not while the stick keeps swinging round: by more than this lately (rad), a memory that fades within this time (s)
   till: 0.85, time: 1.6,                       // over once he has this share of the speed he wants, and after this long in any case (s)

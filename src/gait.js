@@ -157,7 +157,7 @@ export class Gait {
     this.#mayBrake();
     this.ended = this.ending ? 0.6 : max(0, this.ended - dt);
     if (b.wish > 0.3) this.went = true; else if (b.mode === 'stand') this.went = false;
-    this.ending = this.went && !this.soft && !this.running && !this.leap && b.wish < 0.05 && b.vDes.lengthSq() < b.balance.vel.lengthSq() && b.balance.vel.dot(b.fwd) > 0.25 && !(b.rough > 0) && c < 0.05 && !(b.alert > 0);   // wants to stand, but still rolls on (shoved out of a stand he has not gone anywhere: there he only catches himself)
+    this.ending = this.went && !this.soft && !this.running && !this.leap && b.wish < 0.05 && !b.sidles && b.vDes.lengthSq() < b.balance.vel.lengthSq() && b.balance.vel.dot(b.fwd) > 0.25 && !(b.rough > 0) && c < 0.05 && !(b.alert > 0);   // wants to stand, but still rolls on (shoved out of a stand he has not gone anywhere: there he only catches himself. With Aim `wish` is always 0, stick or no stick: ask `sidles`)
     if (this.running) this.ran = true; else if (b.mode === 'stand' || b.wish > 0.3 && b.balance.vel.lengthSq() < 2) this.ran = false;
     // Coming to rest in a crouch? One foot goes well in front. Not while he still walks or turns: he turns with his feet side by side, or he winds himself up
     const off = abs(wrap(b.input.heading - b.heading)), calmly = this.apart > 0 ? b.rest.busy || b.balance.margin > -CROUCH.lost : b.mode === 'stand' && off < 0.1 && abs(b.headingRate) < 0.3 && b.balance.vel.length() < CROUCH.calm;   // (first he comes to a stop, then he gets down)

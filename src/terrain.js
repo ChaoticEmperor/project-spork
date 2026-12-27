@@ -112,11 +112,12 @@ export class Terrain {
     return out;
   }
 
-  // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre
+  // Read the ground ahead: `edge` = tallest step, kerb or bar within reach (0 if smooth), `slope` = steepest stretch, rise per metre,
+  // `away` = how far the floor gets above or below where he stands (m): a stair is a long way up or down, a kerb or a bar is not
   // An edge he straddles counts too: speeding up while the rear foot is still behind a kerb leaves that foot hanging there (a runner is past it before he could slow down)
   scan(b, far, out) {
     const { x, z } = b.pelvis.p, S = 0.11;
-    let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = 0;
+    let y = b.groundY, last = null, bend = 0, n = 0; out.edge = out.slope = out.away = 0;
     let rear = 0.2; if (!b.gait.running) for (const L of b.gait.legs) rear = min(rear, (L.ankle.x - x) * b.fwd.x + (L.ankle.z - z) * b.fwd.z);
     for (let d = max(rear, -0.6); d < far; d += S) {
       const h = this.height(x + b.fwd.x * d, z + b.fwd.z * d, y + 0.6, y - 0.6), s = last === null ? 0 : h - last;
@@ -127,7 +128,7 @@ export class Terrain {
         if (++n > 4 && abs(bend / S) > abs(out.slope)) out.slope = bend / S;
         if (abs(h - y) < 0.4 || n > 4) y = h;                                 // the eyes follow the ground, so a long ramp stays in view
       }
-      last = h;
+      last = h; out.away = max(out.away, abs(y - b.groundY));
     }
     if (out.edge) out.slope = 0;
     return out;

@@ -182,6 +182,7 @@ export class Character {
     // over the other, and every other fall while switching Aim began like that
     const runOut = run === null && (!!this.aim || input.strafe) && this.gait.running && this.balance.vel.length() > STRAFE.from;
     const strafe = run !== null ? run < 0 : (!!this.aim || input.strafe) && !runOut;
+    this.sidles = strafe && wish > 0.05;                                 // on his way with Aim or strafe held: he faces one way and goes another. (`this.wish` stays 0 all that time)
     if (this.aim && run === null) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
     const e = runOut && wish < 0.05 ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
 
