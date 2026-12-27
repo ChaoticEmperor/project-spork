@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waits = false; this.waited = this.shaky = this.rising = 0;
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waits = false; this.waited = this.shaky = this.rising = 0; this.rocks = false; this.rocked = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -42,7 +42,7 @@ export class Stalk {
   // Told to come up, to aim, or to jump? One foot in the air and hardly any speed is no place to change over: the quick steps set that foot down close ahead of him, his weight never got over it, and he
   // fell back (jump) or, already speeding up, forward (coming up). So he finishes the step first, with his weight over the foot that has landed
   get done() { const { b } = this; return !b.low || !!b.aim || b.input.strafe; }
-  quit() { this.calm = 0; if (!this.on) return; this.on = this.hop = false; this.rising = 0; for (const L of this.g.legs) for (const c of L.sole) c.mu = 0.8; }
+  quit() { this.calm = 0; if (!this.on) return; this.on = this.hop = this.rocks = false; this.rising = 0; for (const L of this.g.legs) for (const c of L.sole) c.mu = 0.8; }
 
   // A jump out of the sneak: the free foot comes down (a little quicker than usual), and as soon as his weight is between both feet he jumps off both of them. → true while he has to wait for that
   // Out of a rest after a sneak he first straightens his back, and only then does he push: his hips are high for a crouch there, the push is short, and a back that has to come up 50° in that short time throws him over backwards
@@ -147,6 +147,12 @@ export class Stalk {
     if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
+    if (N.state !== 'swing' && this.rocks) { this.off.copy(icp).sub(this.#middle(v5)).setY(0); // rocking back to the middle, and then off again
+      this.rocked += dt; this.t = 0; if (b.balance.margin < -C.lost[0] * 1.6) return this.#leave('rock');
+      if (this.off.length() < C.rock[2] && b.balance.vel.length() < C.rock[3]) { this.rocks = false; this.#begin(v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0 ? N : S, true); }
+      return true;
+    }
+    if (N.state !== 'swing' && !this.halt && this.#stray(f, l)) { this.rocks = true; this.rocked = 0; return true; }
     if (N.state !== 'swing') {
       // Told to stop, and both feet are down? One foot ahead of the other is how he rests in a crouch: stay right here
       this.halt = halts && (this.halt || b.balance.margin > 0.01 && this.at[0].distanceTo(this.at[1]) < (this.hop ? C.hop[6] : C.rest[2]));
@@ -158,7 +164,11 @@ export class Stalk {
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1) || !halts && this.held > C.outFor && l < -C.outBy && S.touch) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1) || !halts && this.held > C.outFor && l < -C.outBy && S.touch) this.#lift(N); else {
+          rate = 0; this.held += dt;
+          // Behind the plan, and it gets no better? Then no patience helps: up on the toes of the rear foot he has nothing behind him to push with. Both soles down, back to the middle, and once more from there
+          if (this.held > C.rock[0] && f < C.ready[0] && b.balance.omega * v1.copy(icp).sub(this.want).dot(b.fwd) < C.rock[1]) { this.rocks = true; this.rocked = 0; }
+        }
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
@@ -170,6 +180,12 @@ export class Stalk {
     const lost = this.#lost(); if (lost) return this.#leave(lost);
     const tau = clamp(this.t / K.step, 0, 0.9999); g.phase = frac((S.i ? 0.5 : 0) + 0.5 * tau); S.phase = 0.5 * tau; N.phase = 0.5 + 0.5 * tau; g.swapIn = K.step - this.t; g.count = 0; g.sum.set(0, 0, 0);
     return true;
+  }
+
+  // Both feet down, but his weight is on its way past the front foot, not onto it? As long as it is still between his soles he can take it back to the middle. A moment later only a quick step is left, and that one goes wrong
+  #stray(f, l) {
+    const { b } = this, C = this.style, m = b.balance.margin; if (m < 0) return false;
+    return this.t < 0.05 && this.off.length() > C.stray[0] && m > C.stray[1] || f < C.stray[2] && l < C.stray[3] && m < C.stray[4];
   }
 
   // Next foothold: turned by no more than a leg can follow
@@ -262,18 +278,18 @@ export class Stalk {
   // ── every tick: what should the legs do? ────────────────────────────────────
   drive() {
     const { b, g, S, N, K } = this, C = this.style, { muscles, rig } = b, { com, omega, icp } = b.balance, acc = muscles.wantAcc, now = g.now;
-    const u = this.halt ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
+    const calm = this.halt || this.rocks, u = calm ? 0 : clamp(this.t / K.both, 0, 1), up = N.state === 'swing';
     muscles.legInertia = 0; muscles.legShare = 0; muscles.weights.Mtilt = C.tilt; muscles.weights.Fh = C.push; muscles.weights.Myaw = C.yaw;
     // what the rest of the body is told
     now.step = K.step; now.duty = 0.5 + K.both / K.step / 2; now.lean = this.hop ? C.hop[5] : C.lean; now.h = K.h; now.arm = C.arm; now.elbow = C.elbow;
 
     // 1 ─ the pressure: the timetable, and more than the error on top of it, or the error stays
     const want = this.want;
-    if (this.halt) { this.fall.copy(this.at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(this.at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, C.lies + 0.5 * clamp(this.at[0].distanceTo(this.at[1]) - 0.36, 0, 0.12)).setY(0); want.copy(this.fall); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
+    if (calm) { want.copy(this.#middle(this.fall)); } else { this.#fall(this.t, this.fall); this.#press(this.t, want); }      // (coming to rest: between the front foot and the toes of the other)
     want.addScaledVector(this.off.copy(icp).sub(this.fall).setY(0), 1 + C.pull / omega);
     // (a sole is narrow. What he cannot get sideways must not cost him his way forward, so forward is worked out last)
     if (up) { const d = v1.copy(want).sub(this.at[S.i]), w = this.way[S.i], off = wrap(w - b.heading), Y = clamp(d.x * cos(w) - d.z * sin(w), -C.side, C.side), X1 = clamp((d.dot(b.fwd) + Y * sin(off)) / cos(off), C.heel, C.toe); want.copy(this.at[S.i]).add(v2.set(sin(w) * X1 + cos(w) * Y, 0, cos(w) * X1 - sin(w) * Y)); }
-    else this.#between(want);
+    else if (this.rocks) this.#beyond(want, icp); else this.#between(want);
     want.y = 0; g.want.copy(want);
     acc.set(com.x - want.x, 0, com.z - want.z).multiplyScalar(omega * omega).clampLength(0, 6);
 
@@ -291,8 +307,11 @@ export class Stalk {
     }
   }
 
+  // Where his weight lies when he rests on both feet
+  #middle(out) { const { S, N, at, b } = this; return out.copy(at[S.i]).addScaledVector(b.fwd, 0.04).lerp(v1.copy(at[N.i]).addScaledVector(b.fwd, 0.08), 0.5).addScaledVector(b.fwd, this.style.lies + 0.5 * clamp(at[0].distanceTo(at[1]) - 0.36, 0, 0.12)).setY(0); }
+
   // How far has the rear foot left already, as far as his weight goes (0 to 1)? Waiting for his weight to come over, it pushes again
-  get leaving() { return this.halt ? 0 : smooth((this.t / this.K.both - 0.65) / 0.35) * (1 - clamp(this.held / 0.06, 0, 1)); }
+  get leaving() { return this.halt || this.rocks ? 0 : smooth((this.t / this.K.both - 0.65) / 0.35) * (1 - clamp(this.held / 0.06, 0, 1)); }
 
   // Both feet down: the spot nearest to p that lies between the two soles. A foot up on its toes has only its toes to give, and one that is about to leave counts less and less
   #between(p, gone = this.leaving) {
@@ -301,6 +320,13 @@ export class Stalk {
     const only = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w), up = smooth(N.peel / 0.06);
     if (gone < 1) { for (const x of [lerp(C.heel, 0.13, up), lerp(C.toe, 0.17, up)]) for (const y of [-C.side, C.side]) put(N, x, y); const both = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w); only[0] = lerp(both[0], only[0], gone); only[1] = lerp(both[1], only[1], gone); }
     return p.set(0, 0, 0).addScaledVector(b.fwd, only[0]).addScaledVector(b.left, only[1] / w);
+  }
+  // Pressing beyond his fall, seen from where he wants to be, sends it straight there. The nearest spot between the soles does not: from the edge between his feet it sent him along that edge and out over it.
+  // want is on that line already; if it lies outside the soles, come back along the line until it does not
+  #beyond(want, from) {
+    const far = v5.copy(want), p = v4; this.#between(want); if (want.distanceToSquared(far) < 1e-6) return want;
+    let a = 0, c = 1; for (let i = 0; i < 7; i++) { const m = (a + c) / 2; p.copy(from).setY(0).lerp(far, m); const x = p.x, z = p.z; this.#between(p); if ((p.x - x) ** 2 + (p.z - z) ** 2 < 1e-6) a = m; else c = m; }
+    return a > 0 ? want.copy(from).setY(0).lerp(far, a) : want;
   }
   #nearest(pts, x, y) {
     const cross = (o, a, c) => (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0]), half = (l) => { const h = []; for (const p of l) { while (h.length > 1 && cross(h.at(-2), h.at(-1), p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
@@ -314,7 +340,7 @@ export class Stalk {
     const { b } = this, C = this.style, { muscles, rig } = b, T = muscles.targets[L.foot.i], was = L.peel; T.tip = 0;
     // how far the ankle is bent, read off the joint itself: a foot that points another way than the hips gets to the stop sooner, and jammed there it throws him forward
     const bent = -2 * asin(clamp(q3.copy(L.shin.q).conjugate().multiply(L.foot.q).x * (q3.w < 0 ? -1 : 1), -1, 1)), now = -asin(clamp(v2.set(0, 0, 1).applyQuaternion(L.foot.q).y, -1, 1));
-    const stiff = clamp(now + bent - (L === this.N && !this.halt ? C.ankleBack : C.ankle), 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
+    const stiff = clamp(now + bent - (L === this.N && !this.halt && !this.rocks ? C.ankleBack : C.ankle), 0, 0.9), goal = max(stiff, C.heelUp * smooth((u - 0.2) / 0.8));
     L.peel = max(0, was + clamp(goal - was, -4 * dt, 4 * dt)); if (L.peel < 1e-3) L.peel = 0;
     L.down = min(1, L.down + dt / C.footDown);
     q1.setFromAxisAngle(UP, this.way[L.i]); const off = smooth(L.peel / 0.06), hit = L.peel ? 0 : min(0, L.hit) * (1 - smooth(L.down));

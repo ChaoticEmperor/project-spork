@@ -649,6 +649,10 @@ export const SNEAK = {
   hop: [0.0, 0.35, 0.5, 2.7, 0.5, 0.7, 0.6, 0.25],   // told to jump, he does so once his fall is this far inside his feet (m) and he goes no faster than this (m/s). The free foot comes down this much quicker. Take-off speed, and the most of it that goes forward (m/s); how far he straightens up for it (rad); feet no further apart than this (m); and he waits at most so long for his back to be straight (s)
   rise: [0.25, 0.75],                          // told to jump, he first straightens his back: in so long (s), to this lean (rad)
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
+  // his weight does not come over the front foot, and moves there slower than [1] (m/s) after waiting [0] s? Then he rocks back to the middle between his feet, and goes once more when he is within [2] m of it and slower than [3] m/s
+  rock: [0.08, 0.03, 0.05, 0.2],
+  // …and at once if he is this far off as a foot lands [0] and still this far inside his soles [1], or later when he is this far behind [2] and to the outside [3], and this close to the edge of his soles [4] (m)
+  stray: [0.12, 0.03, -0.05, -0.03, 0.015],
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 // Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way
