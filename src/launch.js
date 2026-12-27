@@ -4,7 +4,8 @@
 // How hard he speeds up is g × (how far his weight is ahead of the spot he presses on) ÷ height. Standing, his weight is over his feet, so
 // there is nothing to push with. The old start stepped first and fell forward later: he bent his chest, marched on the spot for a second,
 // and only then got going. A person does it the other way round: he presses back with his heels, falls forward from the ankles as one
-// piece, and puts the first foot down short, still behind or under his weight, so that it drives him on at once.
+// piece, and puts the first foot down short: into a run still behind his weight, so that it drives him on at once, into a walk a little ahead of him.
+// On the way there the knee comes up high.
 // gait.js asks this file where to press, how hard to push and where the foot goes. The steps themselves are the ordinary ones.
 // ─────────────────────────────────────────────────────────────────────────────
 import { START } from './config.js';

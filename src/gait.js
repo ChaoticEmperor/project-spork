@@ -537,7 +537,7 @@ export class Gait {
     const { legs, now, b, G } = this;
     if (this.running) {
       if (this.firm && !this.leap) { // braking: the foot he stands on stays until the other one can be down in time. Told to leave while that leg was still folded up behind him, he hung in the air on two legs, and his hips fell to 0.6 m before he had a foot under him
-        const A = legs.find((L) => L.state === 'stance'), B = A && legs[1 - A.i]; if (!B || B.state !== 'swing' || !(HALT.ready > 0)) return 1;
+        const A = legs.find((L) => L.state === 'stance'), B = A && legs[1 - A.i]; if (!B || B.state !== 'swing') return 1;
         const far = max(0, HALT.reach - v1.copy(B.ankle).sub(b.balance.com).dot(b.fwd)), high = max(0, B.ankle.y - b.groundY - ANKLE_H), left = max(0, 1 - B.phase) * 2 * now.step;
         return clamp(left / (HALT.ready * sqrt(hypot(far, high)) + 1e-6), HALT.waits, 1);
       }
@@ -579,7 +579,7 @@ export class Gait {
 
   // A braking foot about to land, or both feet already stopping him: that comes first. A jump now would pull the foot back under him, and he drops onto it
   // The stick is back, but only for a walk? He is far too fast for that, so he goes on braking until he has planted his foot. (Turned into a walker at 2 m/s, knees deep and one leg far behind, he staggered on and fell a second later)
-  get brakesOn() { return this.committed || HALT.toWalk && this.running && this.firm && this.b.wanted < RUN_FROM; }
+  get brakesOn() { return this.committed || this.running && this.firm && this.b.wanted < RUN_FROM; }
   get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
   // A crouch waits until he has stopped, once the first braking foot has done its work and he is slow enough to manage in a step or two. (His hips go down for that anyway)
   // …and out of deep knees he first comes up: getting down is a short drop, and with the hips low already there is nothing to drop from

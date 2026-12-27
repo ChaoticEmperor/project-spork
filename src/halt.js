@@ -6,6 +6,7 @@
 // moves, and in the air nothing brakes at all. A foot that stays takes away 2 to 2.5 m/s at once. What sets the limit is
 // not grip but tipping over: brake = push of the floor × how far the pressure lies in front of the centre of mass ÷ its height.
 // So he can only do this once he is slow enough. Before that he takes braking steps as ever (gait.js #slowDown).
+// Jump pressed meanwhile? Then the second foot, just down in front of him, throws him up (gait.js leapOff), or both feet together do (springs). He need not stand still first.
 // This file only plans: whether, where the second foot goes, and how hard to brake and to give in the knees. gait.js lets the legs do it.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3 } from 'three';
@@ -26,7 +27,7 @@ export class Halt {
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
     // The stick is back already, he wants to be off another way? Then he runs on over this foot, unless his fall ends on it anyway: as a runner he came to a standstill there with both feet in front of him, and fell back
-    const stops = b.wanted < (T.toWalk ? RUN_FROM : RUN.stopBelow) ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
+    const stops = b.wanted < RUN_FROM ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
     return b.gait.running && b.gait.firm && stops && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
       && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
@@ -62,7 +63,7 @@ export class Halt {
   // Both feet down beside each other and he still rolls on over them? That is the best moment to jump, off both feet, as a volleyball player does after his run-up:
   // by the time the legs have pushed, his weight is over the toes. Waiting until he stood still took half a second longer
   get springs() {
-    const { b, S, N } = this; if (!this.on || !(T.springIn > 0) || N.state === 'swing' || !S.touch || !N.touch || abs(v1.copy(N.ankle).sub(S.ankle).dot(b.fwd)) > T.springGap) return false;
+    const { b, S, N } = this; if (!this.on || N.state === 'swing' || !S.touch || !N.touch || abs(v1.copy(N.ankle).sub(S.ankle).dot(b.fwd)) > T.springGap) return false;
     const { com, vel } = b.balance, go = vel.dot(b.fwd), end = v1.copy(com).sub(S.ankle).dot(b.fwd) / 2 + v1.copy(com).sub(N.ankle).dot(b.fwd) / 2 + go * T.springIn;
     return go < T.springFast && abs(vel.dot(b.left)) < T.springAside && end > T.springOver && b.pelvisY > T.springLow;
   }

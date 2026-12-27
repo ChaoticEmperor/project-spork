@@ -380,11 +380,13 @@ export const HALT = {
   astray: 0.1,                                 // …unless his fall goes this far to the side of where he should come to rest (m): then the feet need their push for that
   middle: 0.05, firm: 0.6,                     // he comes to rest this far ahead of the middle of his ankles (m). How far beyond his balance point he presses for it
   low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
-  riseFrom: 1.5, riseOver: 1,
-  soonest: 0.02, capThigh: 390,
-  atOnce: true, toWalk: true, sinks: 0.85,
-  ready: 0.27, reach: 0.4, waits: 0.4,
-  past: 0.06, brief: 0.45, jumpStop: 0.1,
+  riseFrom: 1.5, riseOver: 1,                  // …once he is slower than this, fully so much slower (m/s)
+  // the braking steps before that (gait.js)
+  soonest: 0.02,                               // the braking foot comes straight down to the floor: its path may be this short (s). With the 0.05 of a run it hung 3 cm above the floor while his hips fell on, and he sank to 0.6 m on nearly every stop
+  capThigh: 390,                               // how hard that leg may be swung (rad/s²; a run needs 233). With less it shot 15 cm past its spot, came down late and far out in front, and threw him over
+  ready: 0.27, reach: 0.4, waits: 0.4,         // the foot he stands on stays until the other one can be down: it needs `ready` × √(its way to a spot `reach` m ahead of him) seconds. For that the step clock slows down to at most this share
+  sinks: 0.85,                                 // of the way down to the lower hips of a braking step he takes this share while a foot stands. All of it took the weight off the foot, and it tipped onto its toes
+  past: 0.06, brief: 0.45,                     // a braking foot leaves once he is this far past it (m), but stands at least this share of its usual time
   duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
   riseGo: 0.8,                                 // …and this fast if he wants to be off another way: with deep knees he has no legs left to turn with. (Straight on that fast is a hop, and he loses the floor)
   riseTurn: 0.6, riseFor: 1.5,                 // …that is: a way further round than this (rad), within so long after a hard stop (s)
@@ -393,12 +395,15 @@ export const HALT = {
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
   jumpOn: 0.06, jumpDone: 0.25,                // jump pressed while he stops: he comes to rest at least this much further ahead (m), over his feet instead of behind them, and may crouch for it as soon as he is slower than this (m/s)
-  springIn: 0.35, springOver: 0.02, springFast: 1.4, springAside: 0.3, springGap: 0.12, springLow: 0.7,
-  leapFrom: 0.9, leapAhead: 0.1, leapUp: 2.35,
+  jumpStop: 0.1,                               // …and then takes out what speed is left within this time (s)
+  // …but better still he jumps right out of the stop
+  leapFrom: 0.9, leapAhead: 0.1, leapUp: 2.35, // the second foot has just come down, at least so far ahead of him (m), and he is still this fast (m/s)? It throws him up at once, at this speed (m/s)
+  springIn: 0.35, springOver: 0.02,            // or off both feet: if his weight will be at least this far ahead of the middle of his ankles (m) by the time the legs have pushed (s),
+  springFast: 1.4, springAside: 0.3, springGap: 0.12, springLow: 0.7,  // he is no faster than this, straight on and sideways (m/s), his feet are no further apart front to back (m), and his hips this high (m)
   jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   goOn: 0.3,                                   // the stick is back and says straight on: he comes to rest this much further ahead (m), so he brakes less
-  overFeet: 0.05, slowFor: 1,                   // …and he goes once his fall ends this far in front of the middle of his ankles (m). To the side or back not before he is slower than this either (m/s)
+  overFeet: 0.05, slowFor: 1,                  // …and he goes once his fall ends this far in front of the middle of his ankles (m). To the side or back not before he is slower than this either (m/s)
   done: 0.2, lost: 0.08,                       // standing below this speed (m/s). His fall ends this far beyond his toes: one more step
 };
 
@@ -415,7 +420,7 @@ export const START = {
   till: 0.85, time: 1.6,                       // over once he has this share of the speed he wants, and after this long in any case (s)
   lean: 0.15, fade: 0.4,                       // seconds until he leans in, and until all this has faded out again
   // the push
-  push: [2, 5], most: [3, 9],                // how hard he wants to push forward (m/s²), and the hardest push his fall may give him: a walk starts gently…
+  push: [2, 5], most: [3, 9],                  // how hard he wants to push forward (m/s²), and the hardest push his fall may give him: a walk starts gently…
   firstPush: 2.4, firstMost: 4,                // …but not before the first foot is down: with no speed it would come down where it stood
   heel: -0.05,                                 // he presses this far behind the ankle (m)
   hold: [0.1, 0.08],                           // both feet push for so long before the first one leaves (s)
@@ -426,9 +431,9 @@ export const START = {
   frontFrom: 0.08, near: [0.3, 0.22], first: -0.06,    // a foot this far behind him already (m)? Then it pushes and the front one goes first: a short step (s), that lands at most this far behind where it stood (m, − = behind)
   step: [0.4, 0.3], duty: [0.6, 0.5],          // the other first steps: time (s), and share of the stride a foot stands
   behind: [0, 0.13], blend: [0.35, 0.35],      // they land this far behind his weight (m). The nearer he is to `till`, the more they go where they always go: fading over this share of his speed
-  ahead: [0.12, -0.08],                          // …but the very first one so far ahead of it (m)
-  long: [0.43, 0.34],                             // …and takes this long (s)
-  knee: [0.66, 0.5], kneeTill: 0.5,             // on the way the knee folds until hip and ankle are this far apart (m), at this share of the swing
+  ahead: [0.12, -0.08],                        // …but the very first one so far ahead of it (m)
+  long: [0.43, 0.34],                          // …and takes this long (s)
+  knee: [0.66, 0.5], kneeTill: 0.5,            // on the way the knee folds until hip and ankle are this far apart (m), at this share of the swing
   sway: 0.4,                                   // …even while he sways this much more to the side than an ordinary step may (m/s): off feet that stand wide he always does
   rush: 1, catch: 0.85,                        // let go in the middle of it: the steps until so many more feet are down are this much quicker (share)
   runFrom: 0.8, runLead: 0.18,                 // he changes over to a run from this speed on (m/s; any sooner and the rear leg drags his hips down), once his weight is this far ahead of the standing foot (m): a runner presses under the middle of the foot, and nearer than that it does not drive him
