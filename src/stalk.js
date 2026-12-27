@@ -73,7 +73,7 @@ export class Stalk {
   }
 
   // Do his feet stand so that he can go off from here?
-  get #feet() { const { b, g } = this, [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), wide = e.dot(b.left); return b.balance.margin >= 0.01 && [A, B].every((L) => L.touch && L.state !== 'swing') && wide >= 0.1 && wide <= this.wanted.stance && abs(e.dot(b.fwd)) <= 0.6; }
+  get #feet() { const { b, g } = this, [A, B] = g.legs, e = v1.copy(A.ankle).sub(B.ankle), wide = e.dot(b.left); return b.balance.margin >= 0.01 && [A, B].every((L) => L.touch && L.state !== 'swing' && abs(wrap(yawOf(L.foot.q) - b.heading)) < this.wanted.crooked) && wide >= 0.1 && wide <= this.wanted.stance && abs(e.dot(b.fwd)) <= 0.6; }
 
   #begin(S, stood) {
     const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
