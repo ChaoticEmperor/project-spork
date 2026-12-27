@@ -557,6 +557,7 @@ export const JUMP = {
 
 // Crouching: low, one foot ahead, the rear heel up, the chest forward and turned a little: ready to go
 export const CROUCH = {
+  fallsBack: -0.08,                            // his fall is this far behind the standing foot (m)? Then the other one has landed as soon as its toes touch
   h: 0.56, walkH: 0.64, fastH: 0.72,          // hip height at rest, sneaking slowly, and at top sneaking speed (m)
   lean: 1.25, hips: 0.38, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
   bend: 12,                                    // how quickly the back bends on the way down (1/s): 12 = there in about 0.35 s
@@ -658,6 +659,7 @@ export const SNEAK = {
   // …and at once if he is this far off as a foot lands [0] and still this far inside his soles [1], or later when he is this far behind [2] and to the outside [3], and this close to the edge of his soles [4] (m), or when in [5] s from now he will be this far outside them, [6] (m)
   stray: [0.12, 0.03, -0.05, -0.03, 0.015, 0.07, 0.01],
   edge: [0.015, 0.03],                         // on one foot: this far off to the outside he begins to put that right first, so much further he does so fully (m)
+  grab: 0.005,                                 // just given up, but both feet are down again and his fall is this far inside them (m)? Then he holds still on both
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 // Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way

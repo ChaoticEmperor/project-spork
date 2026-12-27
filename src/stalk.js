@@ -278,15 +278,20 @@ export class Stalk {
 
   // Taking quick steps, and all is calm? Then he goes over to the long ones, at the moment both feet are down
   #wants() {
-    const { b, g } = this, C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
+    const { b, g } = this, [A, B] = g.legs;
+    // Just given up, and a quick step has put both feet down with his fall between them? Hold him right there. Left to the quick steps the next foot went at once, and with it the only one that could have held him
+    if (this.shaky > 0 && this.now.on && b.low && !b.aim && !b.input.strafe && !g.running && !(b.rough > 0) && b.crouch > this.now.from && b.balance.margin > this.now.grab && A.touch && B.touch && A.state !== 'swing' && B.state !== 'swing' && v1.copy(A.ankle).sub(B.ankle).dot(b.left) > 0.08) {
+      this.#begin(v1.dot(b.fwd) > 0 ? A : B, true); this.rocks = true; this.rocked = 0; return;
+    }
+    const C = this.style, V = this.mean.lerp(b.balance.vel, dt / C.calm[3]);      // (over a step or two: from foot to foot he always sways)
     // Both feet on the floor again, his fall between them, and slow? Then there is nothing to wait for. Left to the quick steps, the rear foot went although his weight was not over the front one yet, and he fell back
     if (this.fits && b.wish > 0.05 && b.balance.margin > C.again[0] && b.balance.vel.length() < C.again[1] && b.balance.vel.dot(b.fwd) > -C.again[3] && this.#feet) {
-      const [A, B] = g.legs, F = v1.copy(A.ankle).sub(B.ankle).dot(b.fwd) > 0 ? A : B, l = v1.copy(b.balance.icp).sub(F.ankle).dot(b.left) * F.side;
+      const F = v1.copy(A.ankle).sub(B.ankle).dot(b.fwd) > 0 ? A : B, l = v1.copy(b.balance.icp).sub(F.ankle).dot(b.left) * F.side;
       if (l < C.again[2]) { this.#begin(F, true); return; }
     }
     if (!this.fits || b.wish < 0.05 || abs(V.dot(b.left) - b.vDes.dot(b.left)) > C.calm[0] || abs(V.dot(b.fwd) - b.speed) > C.calm[1] || b.trouble > 0.25) { this.calm = 0; return; }
     if ((this.calm += dt) < C.calm[2]) return;
-    const [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (S.state !== 'stance' || N.state === 'swing' || !S.touch || !N.touch || S.phase > 0.08) return;
+    const S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (S.state !== 'stance' || N.state === 'swing' || !S.touch || !N.touch || S.phase > 0.08) return;
     const d = v1.copy(N.ankle).sub(S.ankle), wide = d.dot(b.left) * N.side; if (wide < 0.08 || wide > C.widest || d.dot(b.fwd) > 0.05) return;
     this.#begin(S, false);
   }
