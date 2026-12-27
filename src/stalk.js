@@ -162,7 +162,7 @@ export class Stalk {
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go
-      this.pace += (1 + clamp((max(l, f - 0.02) - C.rush[0]) * C.rush[1], 0, C.rush[2]) + (this.hop ? C.hop[2] : 0) - this.pace) * 0.05; rate = this.pace;
+      this.pace += (1 + clamp((max(l, f - 0.02) - C.rush[0]) * C.rush[1], 0, C.rush[2]) + (this.hop ? C.hop[2] : this.stop ? C.stopRush : 0) - this.pace) * 0.05; rate = this.pace;
       N.s = clamp((this.t - K.both) / (K.step - K.both), 0, 1); if (N.s >= 1) N.late += dt;
       if (N.touch && N.force > 8 && N.s > 0.7) { b.onStep?.(N); const e = b.events.at(-1); if (e) e.soft = true; this.#land(N); return true; }
     }

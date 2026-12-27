@@ -523,10 +523,11 @@ export const SNEAK = {
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.02, 0.10, 0.30, 0.45, 0.25],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
+  stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
   turnFrom: [0, 0.5, 1.0],                     // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
   // shoved out of a long step, both feet down, his fall still this far behind the front one, [1] (m), and the feet this far apart, [2] (m)? Then the rear foot stays and pushes for at most [3] s, until his fall is
   // [6] m ahead of the front ankle, unless it is more than [5] m to the rear foot's outside. Past the front foot's outer edge by more than [0] m that foot steps again at once, if the rear one is nearer than [4] m to his fall
-  outAgain: [0.03, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
+  outAgain: [0.06, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
   crossFrom: 0.03,                             // …and with his fall this far outside the standing foot the other one may cross over it (m), a little sooner than in a walk
   shaky: [0.8, 0.15, 1.4],                     // after he has given up, for so long (s) he plans no more than this above the speed he has (m/s); and for so long after a shove (s)
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
