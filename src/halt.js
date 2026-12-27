@@ -27,7 +27,7 @@ export class Halt {
   wants(L, later = false) {
     const { b } = this, { com, vel, omega } = b.balance, go = vel.dot(b.fwd), out = v1.copy(L.ankle).sub(com).dot(b.fwd) + SIZE.SOLE.toe;
     // The stick is back already, he wants to be off another way? Then he runs on over this foot, unless his fall ends on it anyway: as a runner he came to a standstill there with both feet in front of him, and fell back
-    const stops = b.wanted < RUN_FROM ? b.braking && b.wish < RUN.stopBelow : go / omega < out - SIZE.SOLE.toe + T.stuck;
+    const stops = b.wanted < RUN_FROM ? b.braking && b.wish < RUN.stopBelow && !(b.wanted > RUN.stopBelow) : go / omega < out - SIZE.SOLE.toe + T.stuck;
     return b.gait.running && b.gait.firm && stops && !b.gait.leap && !b.skills.vault.pending && !b.aim && !b.ducks && b.crouch < 0.05 && !(b.rough > 0) && !(b.alert > 0)
       && abs(b.headingRate) < 0.6 && abs(vel.dot(b.left)) < T.aside && b.trouble < T.steady && go > T.least && go / omega - out < (later ? T.overLater : T.over);
   }
