@@ -5,7 +5,7 @@
 //   · a wanted path for the leg that swings   (thigh / knee / foot targets)
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, WALK, STROLL, RUN, JUMP, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE, START } from './config.js';
+import { PHYSICS, WALK, STROLL, RUN, JUMP, STAND, HALT, TURN, LEAP, CROUCH, ACT, RUN_FROM, ANKLE, SIZE, START, SNEAK } from './config.js';
 import { Climb } from './climb.js';
 import { Ways } from './ways.js';
 import { Launch } from './launch.js';
@@ -561,6 +561,8 @@ export class Gait {
       const want = max(hurry, WALK.stopHurry[this.ran ? 1 : 0] + clamp((v1.copy(b.balance.icp).sub(S.ankle).dot(b.left) * N.side - 0.08) * 8, 0, 0.6));
       return N.aimed ? clamp(this.#legRate(N), 1, want) : want;          // …but no quicker than the leg can swing, or it lags behind, shoots past the spot and throws him over
     }
+    // Just given up a long step (stalk.js), and his weight is far from the only foot he stands on? Then the other one comes down as soon as that leg can get it there. Every tenth of a second later his fall is half as far again
+    if (N.state === 'swing' && N.aimed && this.ways.stalk.falls(S)) return max(hurry, clamp(this.#legRate(N), 1, SNEAK.catchRush));
     if (this.launch.on && N.state === 'swing') return 1;
     if (N.state === 'swing' && this.eager > 0) return max(hurry, lerp(1, WALK.goHurry[b.wanted > RUN_FROM ? 1 : 0], this.eager));
     if (out > G.noWait) return 1 + clamp((out - G.noWait) * 6, 0, G.hurry);           // both feet down and falling past the outside of the front one: every moment of waiting makes the next step longer

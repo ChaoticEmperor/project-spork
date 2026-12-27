@@ -635,6 +635,10 @@ export const SNEAK = {
   shakyTurn: 0.6,                              // …and turns no faster than this (rad/s): first catch himself, then turn
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
   keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
+  brakeFit: [0.03, 0.02],                      // on one foot it gets slower only while he is no further ahead of it than this, and less and less from so much before (m)
+  giveWay: 4,                                  // …and the plan slows down this quickly when his weight does not come over the front foot as it should (m/s²)
+  reach: [0.35, 0.5],                          // the foot does not leave while its foothold would have to move this far (m), but he waits for that no longer than this (s)
+  catchRush: 2.5, catchFrom: 0.12,             // just given up, and his fall is further than this from the middle of the standing foot (m)? Then the other foot comes down up to this much quicker
   speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
   turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.5, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
   turnMiss: [0.05, 0.015],                     // …and no further than his weight can follow: a new way may put it at most this far off the plan, with both feet down and on one (m). On one foot what is off grows eightfold until the other lands
@@ -656,11 +660,12 @@ export const SNEAK = {
   rise: [0.25, 0.75],                          // told to jump, he first straightens his back: in so long (s), to this lean (rad)
   late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
   // his weight does not come over the front foot, and moves there slower than [1] (m/s) after waiting [0] s? Then he rocks back to the middle between his feet, and goes once more when he is within [2] m of it and slower than [3] m/s
-  rock: [0.08, 0.03, 0.05, 0.2],
+  rock: [9, 0, 0.05, 0.2],
   // …and at once if he is this far off as a foot lands [0] and still this far inside his soles [1], or later when he is this far behind [2] and to the outside [3], and this close to the edge of his soles [4] (m), or when in [5] s from now he will be this far outside them, [6] (m)
-  stray: [0.12, 0.03, -0.05, -0.03, 0.015, 0.07, 0.01],
+  // Never when his fall is closer to the edge than [7] (m): there both feet together have nothing left to push him back with, and he fell out of it every time
+  stray: [9, 9, -9, -9, 0, 0.07, 9, 9],
   edge: [0.015, 0.03],                         // on one foot: this far off to the outside he begins to put that right first, so much further he does so fully (m)
-  grab: 0.005,                                 // just given up, but both feet are down again and his fall is this far inside them (m)? Then he holds still on both
+  grab: 9,                                  // just given up, but both feet are down again and his fall is this far inside them (m)? Then he holds still on both
   sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
 };
 // Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way
