@@ -364,6 +364,7 @@ export const HALT = {
   pushing: 0.5,                                // …nor while he is still speeding up harder than this (m/s²): in those quick steps the braking foot lands too far out, stops him dead behind it, and he falls back
   bend: 0.45, slide: 0.5,                      // …nor while he turns faster than this (rad/s) or slides sideways faster than this (m/s)
   commit: 0.6, finish: 3.4,                    // jump or crouch pressed while a braking foot is further through its swing than this (share)? It lands first. And slower than `finish` (m/s) he stops first and crouches then
+  bent: 0.45,                                  // …and no jump while his chest leans further forward than this (sine of the angle)
   close: 0.25, closeFrom: 1.2,                 // it landed further ahead than this (m) and he is still faster than this (m/s)? Then the first one closes up again
   clear: 0.05,                                 // the other foot is carried this high over the floor (m)
   legAcc: 70, quick: 0.1, slow: 0.24,          // the other foot follows as fast as a leg can (m/s²), within these times (s)
@@ -399,7 +400,7 @@ export const HALT = {
   // …but better still he jumps right out of the stop
   leapFrom: 0.9, leapAhead: 0.1, leapUp: 2.35, // the second foot has just come down, at least so far ahead of him (m), and he is still this fast (m/s)? It throws him up at once, at this speed (m/s)
   springIn: 0.35, springOver: 0.02,            // or off both feet: if his weight will be at least this far ahead of the middle of his ankles (m) by the time the legs have pushed (s),
-  springFast: 1.4, springAside: 0.3, springGap: 0.12, springLow: 0.7,  // he is no faster than this, straight on and sideways (m/s), his feet are no further apart front to back (m), and his hips this high (m)
+  springFast: 0.8, springAside: 0.3, springGap: 0.12, springLow: 0.7,  // he is no faster than this, straight on and sideways (m/s), his feet are no further apart front to back (m), and his hips this high (m)
   jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   goOn: 0.3,                                   // the stick is back and says straight on: he comes to rest this much further ahead (m), so he brakes less

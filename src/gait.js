@@ -580,7 +580,8 @@ export class Gait {
   // A braking foot about to land, or both feet already stopping him: that comes first. A jump now would pull the foot back under him, and he drops onto it
   // The stick is back, but only for a walk? He is far too fast for that, so he goes on braking until he has planted his foot. (Turned into a walker at 2 m/s, knees deep and one leg far behind, he staggered on and fell a second later)
   get brakesOn() { return this.committed || this.running && this.firm && this.b.wanted < RUN_FROM; }
-  get committed() { return this.b.halt.on || this.running && this.firm && this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit); }
+  // …nor while his chest is thrown forward by that step: off a bent back he dives
+  get committed() { return this.b.halt.on || this.running && this.firm && (this.legs.some((L) => L.state === 'swing' && L.s > HALT.commit) || v1.set(0, 1, 0).applyQuaternion(this.b.chest.q).dot(this.b.fwd) > HALT.bent); }
   // A crouch waits until he has stopped, once the first braking foot has done its work and he is slow enough to manage in a step or two. (His hips go down for that anyway)
   // …and out of deep knees he first comes up: getting down is a short drop, and with the hips low already there is nothing to drop from
   get stopping() { return this.committed || this.b.mode === 'stand' && this.b.crouch < 0.05 && this.low > HALT.duckFrom || this.running && this.firm && this.brakes > 0 && this.b.balance.vel.dot(this.b.fwd) < HALT.finish; }
