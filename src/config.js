@@ -496,7 +496,6 @@ export const CLIMB = {
   // where the feet go
   wide: 0.17, stand: 0.21, beside: 0.06, narrowest: 0.1, widest: 0.42,     // feet apart sideways: usual, when he stops (and then at least this far outside of where his weight will be), and the limits
   heelRoom: 0.085, heelOver: 0.015, toeRoom: 0.25, ball: 0.13, onUp: 0.065, onDown: 0.13,   // an ankle stays this far off the stair behind it (going down), off its own front edge (going up), off the next stair, and off an edge it may hang its toes over; best spot going up and down
-  reach: 0.5, reachStair: 0.56, twoAtOnce: 0.24,             // longest step on the level and to a stair; two low stairs at once only when his weight is already this far ahead
   steepest: 0.63,                              // met at more of an angle than this (0.58 = 30°) he crosses them walking
   askew: [0.2, 0.5, 0.12, 0.62],               // stairs going up at an angle: from this slant to this one (sideways per metre ahead, 0.58 = 30°) he brings his feet this close together and reaches this far to a stair
   // the eyes, and what counts as a stair
@@ -545,7 +544,6 @@ export const JUMP = {
   rear: { out: -0.13, down: 0.70, knee: 0.75 },
   apart: 0.32,                                 // the feet land this far apart, front to back (m)…
   under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
-  reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
   soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
   even: 0.11, behind: 0.04, evenFor: 1.2,                    // so soon after a stop (s) he also waits until his weight is this close to the middle between his feet (share of their distance)
   patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
@@ -557,7 +555,6 @@ export const JUMP = {
 
 // Crouching: low, one foot ahead, the rear heel up, the chest forward and turned a little: ready to go
 export const CROUCH = {
-  fallsBack: -0.08,                            // his fall is this far behind the standing foot (m)? Then the other one has landed as soon as its toes touch
   h: 0.56, walkH: 0.64, fastH: 0.72,          // hip height at rest, sneaking slowly, and at top sneaking speed (m)
   lean: 1.25, hips: 0.38, head: 0.45,          // chest lean (rad), and the shares of it that hips and head take part in
   bend: 12,                                    // how quickly the back bends on the way down (1/s): 12 = there in about 0.35 s
@@ -623,7 +620,6 @@ export const SNEAK = {
   stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
   lost: [0.02, 0.10, 0.30, 0.45, 0.25],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
   again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
-  stopMiss: 0.12,                              // told to stop with a foot in the air he does so with that very step only if his fall is no further than this off the plan for it (m)
   nearer: 0.05,                                // giving up with both feet down, the other foot carries him if his fall is nearer to it by this much (m)
   stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
   turnFrom: [0, 0.5, 1.0],                     // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
@@ -632,14 +628,11 @@ export const SNEAK = {
   outAgain: [0.06, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
   crossFrom: 0.03,                             // …and with his fall this far outside the standing foot the other one may cross over it (m), a little sooner than in a walk
   shaky: [0.8, 0.15, 1.4],                     // after he has given up, for so long (s) he plans no more than this above the speed he has (m/s); and for so long after a shove (s)
-  shakyTurn: 0.6,                              // …and turns no faster than this (rad/s): first catch himself, then turn
   calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
-  keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
-  brakeFit: [0.03, 0.02],                      // on one foot it gets slower only while he is no further ahead of it than this, and less and less from so much before (m)
-  giveWay: 4,                                  // …and the plan slows down this quickly when his weight does not come over the front foot as it should (m/s²)
-  reach: [0.35, 0.5],                          // the foot does not leave while its foothold would have to move this far (m), but he waits for that no longer than this (s)
-  catchRush: 2.5, catchFrom: 0.12,             // just given up, and his fall is further than this from the middle of the standing foot (m)? Then the other foot comes down up to this much quicker
   speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
+  keepUp: [-0.08, -0.04],                      // …but the plan gets faster only as long as he keeps up with it: this far behind (m) not at all, this far fully. It ran away from him, and his weight never got over the front foot
+  giveWay: 4,                                  // …and the plan slows down this quickly when his weight does not come over the front foot as it should (m/s²)
+  catchRush: 2.5, catchFrom: 0.12,             // just given up, and his fall is further than this from the middle of the standing foot (m)? Then the other foot comes down up to this much quicker
   turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.5, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
   turnMiss: [0.05, 0.015],                     // …and no further than his weight can follow: a new way may put it at most this far off the plan, with both feet down and on one (m). On one foot what is off grows eightfold until the other lands
   push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
@@ -684,7 +677,6 @@ export const FALL = {
 // Shoving the other character. He only gets pushed while a hand really touches him
 export const SHOVE = {
   force: 520, time: 0.26,                      // most push per hand (N). It swells and fades while the hand has been on his chest for this long (s)
-  reach: 0.75,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off a shove has little force left…
   soon: 0.3,                                   // … and he must still be that near after this long, if he is just walking or stumbling away (s)
   facing: 0.7,                                 // … and his chest must point at him: at least this much (cosine, 1 = straight at him, 0.7 = 45° off)
   wind: 0.08, throw: 0.16,                     // elbows go back until here (s), then the arms fly out within this time (s)

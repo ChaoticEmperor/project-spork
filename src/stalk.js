@@ -142,13 +142,11 @@ export class Stalk {
     if (!this.may) return this.#leave('fits');
     const { S, N, K } = this, C = this.style, { icp } = b.balance, aside = (!!b.aim || b.input.strafe) && b.wanted > 0.05, halts = b.wish < 0.05 && !aside || this.hop;      // (aiming, b.wish says nothing: he goes another way than he faces)
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
-    this.#turn(); this.v += clamp(min(b.speed, lerp(C.turnFrom[2], C.turnPace, smooth((abs(wrap(this.to - b.heading)) - C.turnFrom[0]) / C.turnFrom[1]))) - this.v, -C.brake * (N.state === 'swing' ? clamp((C.brakeFit[0] - this.off.dot(b.fwd)) / C.brakeFit[1], 0, 1) : 1) * dt, N.state === 'swing' ? 0 : C.speedUp * clamp((this.off.dot(b.fwd) - C.keepUp[0]) / (C.keepUp[1] - C.keepUp[0]), 0, 1) * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
+    this.#turn(); this.v += clamp(min(b.speed, lerp(C.turnFrom[2], C.turnPace, smooth((abs(wrap(this.to - b.heading)) - C.turnFrom[0]) / C.turnFrom[1]))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * clamp((this.off.dot(b.fwd) - C.keepUp[0]) / (C.keepUp[1] - C.keepUp[0]), 0, 1) * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // His weight does not get as far over the front foot as this speed needs? Then the step to come is a slower and shorter one. Waiting for a weight that did not come, he lifted the foot in the end all the same and fell back at once
     if (N.state !== 'swing' && this.t > K.both * 0.6 && this.off.dot(b.fwd) < C.ready[0]) this.v = max(min(this.v, 0.1), this.v - C.giveWay * dt);
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
-    const was = this.stop; if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
-    // …but not out of a brisk step half-way through: a foot called back that late stood 40 cm short of his fall. He finishes this step, slowing down, and stops on the next
-    if (this.stop && !was && N.state === 'swing' && this.#fall(this.t, v5).sub(icp).setY(0).length() > C.stopMiss) this.stop = 0;
+    if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing') {
@@ -162,9 +160,7 @@ export class Stalk {
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
         // Only once his weight really is where one sole can hold it may the other foot go. Until then both push
-        // (…and not if the free foot would have to come down out of reach from the very first moment: then both feet still have work to do)
-        this.pace = 1; if (this.held < C.reach[1] && f < C.ready[1] && this.#left(K.both).length() > C.reach[0]) { rate = 0; this.held += dt; }
-        else if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1) || !halts && this.held > C.outFor && l < -C.outBy && S.touch) this.#lift(N); else { rate = 0; this.held += dt; }
+        if (f > C.ready[0] && l < C.ready[2] + ease && l > -C.ready[3] - ease && S.touch || this.held > C.patience * (this.first ? 2 : 1) || !halts && this.held > C.outFor && l < -C.outBy && S.touch) this.#lift(N); else { rate = 0; this.held += dt; }
       }
     } else {
       // Falling to the side of the free foot? The sooner that foot is down, the less far out it has to go

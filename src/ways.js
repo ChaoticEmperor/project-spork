@@ -165,8 +165,7 @@ export class Ways {
 
   // Toes on the floor in the second half of the swing? Going ahead they have got caught and the foot is pulled up at once. Going back that IS the landing
   // (Pulled up again he floated on for another 0.15 s, came down much too fast, and that is how the staggering began.)
-  // The same down in a crouch when he falls back behind the standing foot: that foot has to be down at once. Pulled up it flew to 33 cm, came down a quarter of a second late, and by then he had run away backwards
-  landing(L) { return L.s > 0.5 && (this.back + this.side > 0 || this.low && v1.copy(this.g.b.balance.icp).sub(this.g.legs[1 - L.i].ankle).dot(this.g.b.fwd) < CROUCH.fallsBack); }
+  landing(L) { return this.back + this.side > 0 && L.s > 0.5; }
 
   // Landed on the toes: only they carry him at first, and the heel comes down softly. `hit` = pitch of the foot when it touched
   toeFirst(L, hit, q) {
