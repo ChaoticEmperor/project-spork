@@ -428,6 +428,7 @@ export class Gait {
   footTwist() { return max(...this.legs.map((L) => this.b.rest.twist(L))); }
 
   canStop() {
+    if (this.ways.stalk.on) return false;                         // (he comes to rest in his own way there)
     const { legs, b } = this;
     // getting down: as soon as the leading foot is out in front and he is between his feet, he has arrived
     if (this.apart > 0 && legs.every((L) => L.state !== 'swing' && L.touch) && (abs(this.uneven()) < CROUCH.near && b.balance.margin > -0.01 || b.pelvisY > CROUCH.dropFrom && b.balance.margin > 0.03 && b.balance.vel.length() < CROUCH.still && !(b.rough > 0))) return true;
@@ -440,6 +441,7 @@ export class Gait {
   // ── the clock: lift-off, touch-down and gait changes ────────────────────────
   clock() {
     if (this.b.halt.on) return;                  // coming to a stop on both feet: no clock
+    if (this.ways.stalk.clock()) return;                          // sneaking and quiet walking have a clock of their own (stalk.js)
     const { legs, now, b } = this, T = now.step * 2;
     this.sum.add(b.balance.vel); this.count++;
     const flight = this.running && legs[0].state === 'swing' && legs[1].state === 'swing';
@@ -681,6 +683,7 @@ export class Gait {
   // ── every tick: what should the legs do? ────────────────────────────────────
   drive() {
     if (this.b.halt.on) return this.#twoFeet();
+    if (this.ways.stalk.on) return this.ways.stalk.drive();
     const { legs, now, b, G } = this, { rig, muscles } = b;
     const Tst = now.duty * 2 * now.step, Tsw = 2 * now.step - Tst;
     const down = legs.filter((L) => L.state !== 'swing' && L.air < 0.012);
@@ -718,6 +721,7 @@ export class Gait {
   // Standing still on both feet: keep the centre of mass over the middle of the soles, or, relaxed, more over one of them.
   stand(shift = 0, sink = null) {
     if (this.b.pivot.on) return this.#turnRound();
+    if (this.ways.stalk.resting()) return;                       // at rest after a sneak (stalk.js)
     const { legs, b } = this, { muscles, balance } = b, { com, vel } = balance, { rest } = b, step = rest.step;
     // relaxed (k): the weight wanders from leg to leg, and the balance point drifts a little. The muscles are told how fast it should move, or they brake every shift
     const R = legs[this.lead > 0 ? 1 : 0], F = legs[1 - R.i];
@@ -1166,7 +1170,7 @@ export class Gait {
       const lat = v4.copy(p).sub(other.ankle).dot(b.left) * L.side, apart = abs(v4.dot(b.fwd));
       let least = lerp(G.crossShort, G.crossLong, smooth((apart - 0.15) / 0.25));
       // Shoved over the standing foot? Then cross in front of it, as far as he is falling past it: the only way to catch himself at once
-      if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - G.crossFrom) * G.crossGain, 0, G.crossMax);
+      if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - (this.ways.stalk.crosses ?? G.crossFrom)) * G.crossGain, 0, G.crossMax);
       else least -= clamp((-L.side * vel.dot(b.left) - G.crossFrom) * G.crossGain, 0, G.crossMax);   // sliding over it at a run: the same
       if (this.apart > 0 && !this.running) least = max(least, CROUCH.wide);
       if (this.ending) least = lerp(G.stopWide[1], G.stopWide[0], roll);   // the braking foot under him, the last one comes down beside it

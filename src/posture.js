@@ -31,7 +31,7 @@ export class Posture {
     const run = b.gait.running, brisk = b.gait.brisk, hipTurn = run ? now.hips * (1 - brisk) : G.twistHips, swingC = (run ? lerp(now.chest, G.twistChest, brisk) : G.twistChest) * (1 - b.crouch);
     const yawP = hipTurn * moving * c, yawC = swingC * moving * c * twist;     // hips and shoulders turn against each other
     // How fast those turns go (the slope of the cosine). Without it the muscles are told to hold the trunk still, and fight every turn they are asked for.
-    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = swingC * slope * twist, sneak = CROUCH.swing * b.crouch;
+    const slope = -moving * sin(2 * PI * b.gait.phase) * PI / now.step, spinP = hipTurn * slope, spinC = swingC * slope * twist, sneak = b.gait.ways.stalk.on ? b.gait.ways.stalk.style.swing : CROUCH.swing * b.crouch;
     // …and tip from side to side: the shoulder over the foot that lands sinks, the other one comes up
     const sway = (G.tipChest ?? 0) * moving * b.gait.calm * twist, hips = G.tipChest ? G.tipHips / G.tipChest : 0, tip = -sway * c, spinT = -sway * slope / (moving || 1);
     this.breath += b.dt * 1.6;
@@ -137,8 +137,8 @@ export class Posture {
     // stumbling? spread the arms like a tightrope walker. Half-way through a turn a walker always slides a little the old way: that is no stumble
     const wobble = clamp((b.trouble - 0.12 - (G.turnBrave ?? 0) * clamp(b.turnLeft, 0, 1)) * 4, 0, 1);
     // How he carries his arms. A walk and a run are two styles: change over within a few steps, or the arms fling out at the first running step
-    const S = this.style, first = !S.arm, go1 = b.gait.launch.k * b.gait.launch.hard, k = first ? 1 : 0.5 * b.dt / lerp(0.15, START.armTime, go1), run = b.gait.running, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
-    to('arm', now.arm * 0.75); to('back', run ? now.back : lerp(lerp(G.armBack, START.armBack, go1), CROUCH.armFwd, b.crouch)); to('out', run ? now.out : lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
+    const S = this.style, first = !S.arm, go1 = b.gait.launch.k * b.gait.launch.hard, k = first ? 1 : 0.5 * b.dt / lerp(0.15, START.armTime, go1), run = b.gait.running, quiet = b.gait.ways.stalk.on ? b.gait.ways.stalk.style : null, to = (key, x) => { S[key] = lerp(S[key] ?? x, x, k); };
+    to('arm', now.arm * 0.75); to('back', run ? now.back : quiet?.armFwd ?? lerp(lerp(G.armBack, START.armBack, go1), CROUCH.armFwd, b.crouch)); to('out', run ? now.out : quiet?.armOut ?? lerp(G.armOut, CROUCH.armOut, b.crouch)); to('elbow', now.elbow); to('turn', run ? G.armTurn : 0); to('run', +run);
     // The arm follows the thigh through a soft copy of its swing (x, v, a). Told where to be, how fast AND how hard to speed up, it really gets there.
     // Without the last part it flew on past the mark, most of all at the first running steps: the upper arm level behind him
     // Both thighs far up in front, as when he brakes low? That is no swing: only what one has more than the other counts, or both fists fly up to his face

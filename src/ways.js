@@ -9,12 +9,13 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
 import { SIZE, WALK, BACK, STRAFE, CROUCH } from './config.js';
+import { Stalk } from './stalk.js';
 import { clamp, lerp, smooth, min, max, abs, sqrt, exp, X } from './util.js';
 
 const q1 = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
 
 export class Ways {
-  constructor(gait) { this.g = gait; this.back = this.side = 0; this.off = null; this.steps = 9; this.low = false; this.sure = 1; this.going = 0; this.quick = null; this.moves = new Vector3(); this.miss = { x: 0, z: 0 }; }
+  constructor(gait) { this.g = gait; this.back = this.side = 0; this.off = null; this.steps = 9; this.low = false; this.sure = 1; this.going = 0; this.quick = null; this.moves = new Vector3(); this.miss = { x: 0, z: 0 }; this.stalk = new Stalk(gait); }
 
   get on() { const { b } = this.g; return !this.g.running && !this.g.climb.active && (b.input.strafe || !!b.aim) && !b.skills.vault.pending && !(b.rough > 0) && !(b.crouch > 0); }
 
@@ -48,7 +49,7 @@ export class Ways {
   }
   // …and where both feet have to press to send it there: on the far side of it. The pressure can be anywhere between the two soles
   press(want) {
-    if (!this.off) return;
+    this.stalk.press(want); if (!this.off) return;
     const N = this.off, S = this.g.legs[1 - N.i], { icp } = this.g.b.balance;
     // (about to tip over the standing foot? Then forward and back can wait. Pressing further inside for their sake tipped him right over it)
     const e = this.#short(v1), w = STRAFE.longFirst * clamp(1.5 - e.dot(this.g.b.left) * N.side / STRAFE.inside, 0, 1);
@@ -125,6 +126,7 @@ export class Ways {
 
   // every tick, after the numbers for his speed have been looked up
   pick(now) {
+    if (this.g.b.mode !== 'walk') this.stalk.quit();
     const { g } = this, { b } = g; this.low = b.crouch > 0 && (this.low || b.input.crouch);      // down in a crouch because the player wants it (not half-way up from a fall)
     const on = this.on && b.mode === 'walk';
     // Still moving another way (the stick has just changed)? Then the ordinary careful steps have to catch him first, and all this fades in again as he comes round

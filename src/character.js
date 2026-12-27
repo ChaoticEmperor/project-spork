@@ -10,7 +10,7 @@
 // Nothing in this file (or below it) ever sets a position or a velocity.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Vector3, Quaternion } from 'three';
-import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE } from './config.js';
+import { PHYSICS, SIZE, RUN, WALK, STAND, FLOOR, CROUCH, JUMP, LEAP, FALL, CLIMB, RUN_FROM, STRAFE, SNEAK, QUIET } from './config.js';
 import { Rig } from './rig.js';
 import { Muscles } from './muscles.js';
 import { Strands } from './strands.js';
@@ -52,7 +52,7 @@ export class Character {
     this.bowed = 0;                      // how far he was bent forward on purpose just now (rad)
     this.jumpIn = 0;                     // asked to jump, but one foot is still on its way down: seconds he has waited for it
     this.spread = false;                 // his feet are still far apart from a crouch
-    this.crouch = 0; this.low = false; this.sneaky = 1; this.aim = null;
+    this.crouch = 0; this.low = this.quiet = false; this.sneaky = 1; this.aim = null;
     this.groundY = position.y; this.pelvisY = SIZE.HIP;
     this.alert = 0;                      // seconds of extra stiffness left (after a landing or a hit)
     this.trouble = 0;                    // 0 = relaxed … 1 = about to go down
@@ -92,7 +92,7 @@ export class Character {
     this.#decide();
     this.rest.tick();
     // Standing for seconds needs a more careful solver than walking: with 6 passes the soles creep outward until he has to take a step he never wanted.
-    const passes = this.mode !== 'stand' ? 0 : this.low ? CROUCH.passes : STAND.passes;
+    const passes = this.gait.ways.stalk.on ? SNEAK.passes : this.mode !== 'stand' ? 0 : this.low ? CROUCH.passes : STAND.passes;
     if (this.careful !== passes) { this.careful = passes; this.pelvis.body.setAdditionalSolverIterations(passes); }
     if (this.mode === 'stand') gait.stand();
     else if (this.mode === 'walk') { if (gait.climb.active) gait.climb.drive(); else gait.drive(); if (gait.leap?.vault) this.skills.vault.reachOut(); else this.skills.jump.lean(); }
@@ -155,12 +155,14 @@ export class Character {
     this.ducks = input.crouch && !this.gait.stopping;                     // half-way through a hard stop? That comes first (0.5 s or so)
     this.low = this.ducks || this.mode === 'stand' && this.gait.dropped > CROUCH.settle - CROUCH.arrive && input.move.lengthSq() < 0.01 && !input.jump;
     // still on the way out of a walk or a run? Then he only ducks, and goes all the way down once he stands: folded up deep he has no legs left to stop with
-    const duck = this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
+    // Crouch and the stick pushed all the way: not deeper but quieter. He stays half-way up and goes on long soft steps (stalk.js)
+    this.quiet = input.crouch && !this.aim && !input.strafe && (!!input.quiet || input.move.length() > QUIET.push) && input.move.lengthSq() > 0.01;
+    const duck = this.quiet ? QUIET.low : this.mode === 'walk' && input.move.lengthSq() < 0.01 && this.crouch <= CROUCH.duck + 0.02 ? CROUCH.duck : 1;
     this.crouch += clamp((this.low && !this.gait.soon ? duck : this.gait.soon ? min(this.crouch, CROUCH.duck) : 0) - this.crouch, -2.4 * dt, 3.2 * dt);
     // the deep lean is for a slow man. Braking out of a run he keeps his chest up, or it folds over the front leg
     this.sneaky += clamp(clamp((CROUCH.slow - this.balance.vel.length()) / 0.5, 0, 1) - this.sneaky, -6 * dt, 2.5 * dt);
     let wish = input.move.length();
-    if (this.crouch > 0.3) wish = min(wish, CROUCH.fastest);
+    if (this.crouch > 0.3) wish = min(wish, this.quiet ? QUIET.fastest : CROUCH.fastest);
     if (this.aim || input.strafe) wish = min(wish, 0.9);
     const run = this.skills.vault.pace();                 // running up to a wall? then the vault sets speed and direction
     // watch your step: nobody runs up stairs or over bars without slowing down first
@@ -184,7 +186,7 @@ export class Character {
     const strafe = run !== null ? run < 0 : (!!this.aim || input.strafe) && !runOut;
     this.sidles = strafe && wish > 0.05;                                 // on his way with Aim or strafe held: he faces one way and goes another. (`this.wish` stays 0 all that time)
     if (this.aim && run === null) input.heading = atan2(this.aim.x - this.pelvis.p.x, this.aim.z - this.pelvis.p.z);
-    const e = runOut && wish < 0.05 ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
+    const e = wish < 0.05 && (runOut || this.gait.ways.stalk.stays()) ? 0 : wrap((strafe || wish < 0.05 ? input.heading : atan2(goal.x, goal.z)) - this.heading);
 
     this.turnLeft = abs(e);                                              // how far he still has to turn (rad)
     // Nobody turns on a dime at speed: side force is limited, so the turn rate drops as speed goes up,
@@ -193,7 +195,7 @@ export class Character {
     const fast = this.gait.running || this.balance.vel.length() > 1.6;   // running, or a walk that has only just stopped being one
     // wants to run back the way he came, from all but standing? Then swing right round, quicker than in an ordinary turn
     this.about = wish > 1.8 && !this.gait.running && abs(e) > (this.about ? 0.4 : RUN.turnFrom);
-    const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? CROUCH.turnRate : 9, this.stepped > 0 && this.gait.climb.midway && !this.gait.running ? CLIMB.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
+    const fastest = min(this.about ? RUN.turnMost : this.speed < 0.3 ? 2.3 : 2.0, (fast ? RUN.sideAcc : 3.4) / max(v, 0.6), this.crouch > 0.3 ? this.gait.ways.stalk.on ? this.gait.ways.stalk.turns(e) : CROUCH.turnRate : 9, this.stepped > 0 && this.gait.climb.midway && !this.gait.running ? CLIMB.turnRate : 9, this.gait.flying ? LEAP.turn : 9);   // (in the air there is nothing to turn against)
     // an action has the legs: he sets off and turns only when he has them back. Half turned and half under way already, his first step would miss
     if (this.actions.stance) { this.headingRate = this.speed = 0; this.vDes.set(0, 0, 0); this.vGoal.set(0, 0, 0); this.wish = wish; this.braking = false; this.gait.pick(); return; }
     if (this.gait.running && run === null && !strafe && !this.gait.leap && !this.gait.flying && !this.pivot.on) { this.#cut(goal, wish, e); return; }
@@ -294,7 +296,7 @@ export class Character {
       || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.evenFor && this.wanted < 0.05 && gait.unready;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
     if (input.jump) gait.settle = 0;                                    // (no leisure now: straight to the middle of both feet)
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
-    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed || input.jump && gait.ways.stalk.jumps();        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();
@@ -314,6 +316,7 @@ export class Character {
       // …and after a crouch they stand wider for a moment, until he has taken the easy step that brings them together
       this.spread = this.crouch > 0.3 || this.spread && (wide > 0.42 || apart > STAND.ahead + 0.14);
       const awkward = wide < 0.13 || wide > (this.spread ? STAND.most[1] : 0.42) || apart > (this.spread ? STAND.most[0] : STAND.ahead + 0.14), twisted = gait.footTwist() > (gait.apart > 0 ? 0.8 : 0.45);
+      if (gait.ways.stalk.sets()) return;                  // off into a sneak (stalk.js)
       // deep in a crouch there is no room to swing a leg: come up a little first, then go
       if (this.crouch > 0.5 && balance.margin > 0.012 && gait.apart === 0 && (gait.leaving() || this.pelvisY < CROUCH.walkH - CROUCH.goFrom)) { this.speed = min(this.speed, 0.08); return; }
       if (this.speed > 0.08 || balance.margin < (this.rest.step?.state === 'swing' ? -STAND.wide * (this.rest.step.deep ? 1.2 : 0.8) : gait.dropped > 0 ? -CROUCH.swayDrop : gait.apart > 0 && (this.standTime < 0.4 || this.pelvisY > CROUCH.h + 0.1) ? -CROUCH.sway : gait.settle > 0 ? -0.005 : 0.012) || (this.standTime > 0.5 && awkward) || gait.stepOut || (this.standTime > 0.1 && twisted && !(gait.settle > 0 && this.speed < 0.05))) {

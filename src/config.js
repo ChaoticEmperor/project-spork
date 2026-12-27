@@ -604,6 +604,65 @@ export const CROUCH = {
   slow: 1.5, rushLean: 0.55, rushStep: 0.44,   // moving faster than this (m/s) he first brakes, with this lean (rad) and this many seconds per step
 };
 
+// Sneaking with long slow steps (stalk.js): both feet down while the weight moves over, then one sole carries him while the other foot travels
+export const SNEAK = {
+  on: true, from: 0.85, turnTill: 3.2,         // not before he is this far down (0 to 1), and not with further than this to turn (rad): that takes the quick steps
+  // for each speed: time per step, and how much of it both feet are down (s), foot clearance and hip height (m)
+  table: [
+    { v: 0.0, step: 1.1, both: 0.40, lift: 0.07, h: 0.60 },
+    { v: 0.55, step: 1.0, both: 0.34, lift: 0.08, h: 0.61 },
+    { v: 0.95, step: 0.70, both: 0.22, lift: 0.08, h: 0.71 },
+  ],
+  trust: 0.08,                                 // a foot that has just landed may carry him fully after this time (s)
+  press: [0.0, 0.14], inside: 0.015,            // the pressure goes from here to here along the standing sole, seen from the ankle (m), this far inside its middle
+  heel: -0.045, toe: 0.15, side: 0.035, half: 0.038,        // …and never further than this (m)
+  pull: 4,                                     // how quickly a fall that is off comes back (1/s)
+  wide: 0.18, closest: 0.11, across: -0.04, widest: 0.42, least: 0.08, start: 0.42, longest: 0.72, rest: [0.26, 0.24, 0.48],     // feet this far apart; the closest and widest a foothold may be, and the closest well ahead of the other foot; shortest step, longest first step and longest step; stopping, how far ahead or behind and how far aside the last foot lands, and up to how far apart his feet may stay as they are (m)
+  ready: [-0.03, 0.05, 0.03, 0.015], patience: 0.9, ease: 0.15, outFor: 0.05, outBy: 0.02,   // the rear foot leaves once his fall is no further than this behind, ahead, to the inside and to the outside of where it should be (m). He waits at most so long (s). Waiting for longer than outFor (s) while his fall is more than outBy (m) past the outer edge, he goes too: waiting on, he only tipped over that edge and backwards
+  stance: 0.56,                                // he sets off into a sneak with his feet no further apart than this, sideways (m)
+  lost: [0.02, 0.10, 0.30, 0.45, 0.25],        // …gives up when his fall is this far outside both feet, past the outer edge, past the inner edge, when the foothold would have to move this far, or when a shove puts him this far off at once (m)
+  again: [0.01, 1.0, 0.0, 0.1],                     // …and takes over again at once when his fall is this far inside his soles (m), he goes no faster than this (m/s) and leans no further than this to the outside of the front foot (m), and he does not go back faster than this (m/s)
+  stopRush: 0.35,                              // told to stop, the free foot comes down this much quicker
+  turnFrom: [0, 0.5, 1.0],                     // turning by this much he begins to go slower, by so much more he is down to `turnPace` (rad); the fastest he plans at all (m/s)
+  // shoved out of a long step, both feet down, his fall still this far behind the front one, [1] (m), and the feet this far apart, [2] (m)? Then the rear foot stays and pushes for at most [3] s, until his fall is
+  // [6] m ahead of the front ankle, unless it is more than [5] m to the rear foot's outside. Past the front foot's outer edge by more than [0] m that foot steps again at once, if the rear one is nearer than [4] m to his fall
+  outAgain: [0.06, -0.07, 0.2, 0.25, 0.7, 0.04, 0.05],
+  crossFrom: 0.03,                             // …and with his fall this far outside the standing foot the other one may cross over it (m), a little sooner than in a walk
+  shaky: [0.8, 0.15, 1.4],                     // after he has given up, for so long (s) he plans no more than this above the speed he has (m/s); and for so long after a shove (s)
+  calm: [0.12, 0.3, 0.5, 0.4],                      // quick steps go over into long ones when he is this close to the wanted speed sideways and ahead (m/s, averaged over the last number, s) for so long (s)
+  speedUp: 1.2, brake: 1.5, still: [0.03, 0.12],       // how fast the plan changes its speed (m/s²); he has come to rest with his fall this far inside his feet (m), slower than this (m/s)
+  turn: 0.8, twist: 0.6, turnRate: 1.4, turnPace: 0.5, turnStep: 0.7, drop: 0.9,      // a foothold is turned by at most this much further than he faces, hips and chest go no further than this past the standing foot (rad), and this fast (rad/s). While he turns he plans no faster than this (m/s), and his steps take only this share of their time. Let go, he drops the rest of a turn if it is no more than this (rad)
+  push: 3, lean: 1.25, tilt: 3, yaw: 0.5, hipK: 60,     // chest lean (rad), how much a steady trunk matters, how briskly the hips change their height
+  arm: 0.3, elbow: 0.7, swing: 0.06,           // arm swing, resting bend of the elbow (rad), and how far the chest turns with each step (rad)
+  ankle: 0.9, ankleBack: 0.8, heelUp: 0.35, footDown: 0.2,     // beyond this bend of the ankle the heel comes up (rad): the foot that carries, and the one behind that is about to leave. The joint itself stops at 0.95; how high it is when the foot leaves (rad); time to roll down from the heel (s)
+  footAcc: 40, top: 0.45, land: 0.08, strike: -0.12, toeOut: 0.12,   // free foot: strongest push (m/s²), highest at this share of its way, its speed when it touches (m/s), heel first by this angle, turned out by this (rad)
+  passes: 16,                                  // extra solver passes, as in CROUCH: with none the one sole that carries him creeps round by 30° in half a second, although it never slides
+  hold: 40,                                    // how firmly the ankle keeps a flat sole level (N·m/rad). As firmly as in a walk (300) it moves the pressure by up to 2 cm all by itself, and that is all the room there is
+  grip: 0.5,                                   // on one foot he counts on no more grip than this
+  follow: 0, slowest: 0.25, quickest: 1.4,    // both feet down, the timetable waits for him if he is behind it, and hurries if he is ahead: by this much per metre, within these limits
+  knee: [60, 8],                               // resting, the knees are kept pointing forward this firmly (N·m/rad, N·m·s/rad)
+  lies: 0, restH: 0.60, stay: 0.6,                        // at rest his weight lies this far ahead of the middle between his feet, and his hips are this high (m). Told to face another way by more than `stay` (rad) he steps round
+  rush: [0.03, 15, 0.8],                       // falling to the side of the free foot by more than this (m), that foot hurries: this much per metre, at most this much faster
+  answer: 1,                                   // how fully the foothold answers for what the sole could not put right
+  goWait: [0.4, 0.2],                          // told to go while his feet do not stand right yet, he waits at most this long (s), and with a foot still in the air as long as his fall is no further outside the other sole than this (m)
+  upAhead: 0.25, upH: 0.80,                    // told to come up, he finishes the step. Meanwhile he asks for no more than this above the speed he has (m/s), with the hips already this high (m)
+  hop: [0.0, 0.35, 0.5, 2.7, 0.5, 0.7, 0.6, 0.25],   // told to jump, he does so once his fall is this far inside his feet (m) and he goes no faster than this (m/s). The free foot comes down this much quicker. Take-off speed, and the most of it that goes forward (m/s); how far he straightens up for it (rad); feet no further apart than this (m); and he waits at most so long for his back to be straight (s)
+  rise: [0.25, 0.75],                          // told to jump, he first straightens his back: in so long (s), to this lean (rad)
+  late: 0.08,                                  // a foot may come down so much later than planned (s) and the timetable goes on from there
+  sideFirst: 3,                                // both feet down: sideways counts so much more than ahead
+};
+// Walking quietly: the same way of stepping with the hips higher and the back up. It takes over when Crouch is on and the stick is pushed all the way
+export const QUIET = { ...SNEAK,
+  push: 2, fastest: 1.0,                       // the stick has to ask for more than this (m/s), and he goes this fast (m/s)
+  low: 0.45, from: 0.35,                       // how far down he goes for it (0 = standing, 1 = deep crouch), and how far down he must be to begin
+  table: [
+    { v: 0.0, step: 0.95, both: 0.30, lift: 0.08, h: 0.82 },
+    { v: 0.7, step: 0.82, both: 0.24, lift: 0.09, h: 0.81 },
+    { v: 1.0, step: 0.75, both: 0.20, lift: 0.10, h: 0.80 },
+  ],
+  lean: 0.95, arm: 0.35, elbow: 0.75, armFwd: -0.42, armOut: 0.32, start: 0.5, speedUp: 1.8, turnPace: 0.65,
+};
+
 // Falling and getting up
 export const FALL = {
   tilt: 1.137, leaning: 0.75, upAgain: 1.5,                   // tipped over further than this (rad) he gives up and goes limp. Leaning forward on purpose (more than 0.3 rad) adds this share of the lean, or a deep crouch counts as half a fall

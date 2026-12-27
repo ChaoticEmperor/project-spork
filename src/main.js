@@ -95,7 +95,7 @@ export async function boot(saved = {}) {
     if (hero.mode === 'fall') s = { brace: 'Falling', roll: 'Rolling', limp: 'Down', rise: 'Getting up' }[hero.skills.fall.phase] ?? s;
     else if (hero.skills.shove.other) s = 'Shoving';
     else if (hero.mode === 'stand' && hero.crouch > 0.5) s = 'Crouching';
-    else if (hero.mode === 'walk') s = hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : hero.gait.climb.active && hero.gait.climb.dir ? 'Climbing' : 'Walking';
+    else if (hero.mode === 'walk') s = hero.quiet ? 'Quiet walk' : hero.crouch > 0.5 ? 'Sneaking' : hero.speed < 0.08 ? 'Catching a step' : hero.gait.running ? (v > 3.9 ? 'Sprinting' : 'Running') : hero.aim ? 'Aiming' : hero.gait.climb.active && hero.gait.climb.dir ? 'Climbing' : 'Walking';
     if (hero.aim && hero.mode === 'stand') s = 'Aiming';
     if (hero.actions.on && !hero.actions.leaving && (hero.mode === 'stand' || hero.mode === 'walk')) s = DOES[hero.actions.name][1];
     if (s !== shown) { $('state').textContent = shown = s; }
@@ -181,7 +181,7 @@ export async function boot(saved = {}) {
       if (input.fire) { const s = shooter.fire(); if (s) { view.shot(s.from, s.to); if (s.solid) view.kick(s.to, 3, 0.035, 0.7); sound.shot(); if (s.target) sound.ding(); } }
     }
     for (const e of hero.events) {
-      if (e.type === 'step') { sound.step(e.v); if (e.v > 2.4) view.kick(e.p.setY(e.p.y - 0.09), 2, 0.035, 0.35); }
+      if (e.type === 'step') { sound.step(e.v, e.soft ? 0.25 : 1); if (e.v > 2.4) view.kick(e.p.setY(e.p.y - 0.09), 2, 0.035, 0.35); }
       if (e.type === 'land') { sound.thud(Math.min(1, e.v / 4)); view.kick(hero.pelvis.p.clone().setY(hero.groundY), 7, 0.07, 1.1); }
       if (e.type === 'clap') sound.clap(); if (e.type === 'throw') sound.whoosh();
       if (e.type === 'fall' || e.type === 'roll') sound.thud(0.8);
