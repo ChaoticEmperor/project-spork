@@ -626,6 +626,11 @@ export class Gait {
     L.peel = max(th, clamp(back / (this.running ? 0.36 : this.G.peelAt), 0.05, 1) * this.G.peel);
   }
 
+  // (halt.js: jump pressed while he stops. The foot that has just come down in front of him throws him up, the other one swings through, exactly as in a jump out of a run)
+  leapOff(L) {
+    const { b, legs } = this, O = legs[1 - L.i]; this.running = true; this.low = 0; this.#liftOff(O);
+    this.leap = { v: HALT.leapUp, armed: false }; b.speed = max(0, b.balance.vel.dot(b.fwd)); b.vDes.copy(b.fwd).multiplyScalar(b.speed); this.pick(); this.#clockTo(L.i, 1e-4);
+  }
   letGo(L) { this.#liftOff(L); L.phase = this.now.duty; }          // (halt.js: the foot behind comes along now)
 
   #liftOff(L) {
@@ -1077,7 +1082,7 @@ export class Gait {
     }
     // Braking or turning hard he lands lower than planned. Coming up again at once would throw him into the air: take the whole stance for it.
     // And running straight on, his leg reaches the floor while the hips are still a little higher than planned. That is no mistake: told to come down first, he gave way and lost the push
-    if (!leap && L.y0) { const off = L.y0 - y0, k = min(1, max(this.halt, abs(this.side))) * (1 - smooth(u)); y0 += off * k + clamp(off, 0, 0.04) * (1 - this.brisk) * (1 - k); }
+    if (!leap && L.y0) { const off = L.y0 - y0, k = min(1, max(this.halt, abs(this.side))) * (1 - (this.firm && off > 0 ? HALT.sinks : 1) * smooth(u)); y0 += off * k + clamp(off, 0, 0.04) * (1 - this.brisk) * (1 - k); }
     // a = how the push is spread over the stance (its mean is 1), v and y = its sums. Even for a run. Braking, most of it comes early, while the foot is still far out in front:
     // how hard he can brake is weight on the foot × how far ahead the foot is. More than that and he pitches over it
     const k0 = !leap && this.firm ? min(1, this.halt) * G.stopEarlyPush : 0, mix = (x, y) => x + (y - x) * k0;

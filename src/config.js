@@ -382,8 +382,8 @@ export const HALT = {
   low: 0.94, give: 14, rise: 1.1,             // the hips give down to this height (m), with at most this much extra push (m/s²)
   riseFrom: 1.5, riseOver: 1,
   soonest: 0.02,
-  toWalk: true,
-  ready: 0.28, reach: 0.4, waits: 0.4,
+  toWalk: true, sinks: 0.75,
+  ready: 0.27, reach: 0.4, waits: 0.4,
   past: 0.06, brief: 0.45, jumpStop: 0.1,
   duckFrom: 0.05,                              // crouch pressed after a stop: he gets down once his hips are no lower than this below a normal stand (m)
   riseGo: 0.8,                                 // …and this fast if he wants to be off another way: with deep knees he has no legs left to turn with. (Straight on that fast is a hop, and he loses the floor)
@@ -393,6 +393,8 @@ export const HALT = {
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
   jumpOn: 0.06, jumpDone: 0.25,                // jump pressed while he stops: he comes to rest at least this much further ahead (m), over his feet instead of behind them, and may crouch for it as soon as he is slower than this (m/s)
+  springIn: 0.35, springOver: 0.02, springFast: 1.4, springAside: 0.3, springGap: 0.12, springLow: 0.7,
+  leapFrom: 0.9, leapAhead: 0.1, leapUp: 2.35,
   jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   goOn: 0.3,                                   // the stick is back and says straight on: he comes to rest this much further ahead (m), so he brakes less

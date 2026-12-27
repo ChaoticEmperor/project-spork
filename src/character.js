@@ -294,10 +294,12 @@ export class Character {
       || this.mode === 'stand' && !this.rest.busy && this.standTime < JUMP.evenFor && this.wanted < 0.05 && gait.unready;    // …and just landed, he first catches himself: a foot without weight on it slides away as he drops
     if (input.jump) gait.settle = 0;                                    // (no leisure now: straight to the middle of both feet)
     this.jumpIn = input.jump && landing ? this.jumpIn + this.dt : 0;
-    const wait = this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed;        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
+    const springs = input.jump && this.halt.springs;
+    const wait = !springs && (this.jumpIn > 0 && this.jumpIn < JUMP.patience || this.pivot.on && !this.pivot.square || this.halt.back || this.gait.committed);        // half-way through a turn on the spot his feet point apart: he brings the other one round first, then he jumps
     if (input.jump && !wait && (this.mode === 'stand' || this.mode === 'walk')) {
       if (skills.vault.pending || skills.vault.gather) ; // already on it
       else if (skills.vault.wants()) skills.vault.start();
+      else if (springs) { this.halt.stop(); skills.jump.start(); }
       else if (this.mode === 'stand' || (this.speed < 0.3 && gait.canStop())) skills.jump.start();
       else skills.jump.leap();
     }

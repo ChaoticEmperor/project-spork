@@ -59,6 +59,13 @@ export class Halt {
     if (b.input.jump) b.gait.settle = 0;
     return !this.over;
   }
+  // Both feet down beside each other and he still rolls on over them? That is the best moment to jump, off both feet, as a volleyball player does after his run-up:
+  // by the time the legs have pushed, his weight is over the toes. Waiting until he stood still took half a second longer
+  get springs() {
+    const { b, S, N } = this; if (!this.on || !(T.springIn > 0) || N.state === 'swing' || !S.touch || !N.touch || abs(v1.copy(N.ankle).sub(S.ankle).dot(b.fwd)) > T.springGap) return false;
+    const { com, vel } = b.balance, go = vel.dot(b.fwd), end = v1.copy(com).sub(S.ankle).dot(b.fwd) / 2 + v1.copy(com).sub(N.ankle).dot(b.fwd) / 2 + go * T.springIn;
+    return go < T.springFast && abs(vel.dot(b.left)) < T.springAside && end > T.springOver && b.pelvisY > T.springLow;
+  }
   get over() { const { b } = this, [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) <= T.jumpFrom; }
 
   // The stick is back: how much of the wanted way is straight on (1 = all, 0 = to the side or back)
@@ -75,9 +82,11 @@ export class Halt {
   tick() {
     const { b, S, N } = this, { com, vel, icp, omega } = b.balance, { fwd, left } = b, both = N.state !== 'swing', go = vel.dot(fwd);
     this.time += b.dt;
+    if (!both) this.fell = this.time;
     if (!both) this.#place(max(0.03, (1 - N.s) * this.swing));
     const F = both && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > 0 ? N : S, R = both ? (F === S ? N : S) : S, past = v1.copy(icp).sub(F.ankle).dot(fwd) - SIZE.SOLE.toe;
     if (both) {
+      if (b.input.jump && this.time - this.fell < 0.02 && F === N && go > T.leapFrom && v1.copy(N.ankle).sub(com).dot(fwd) > T.leapAhead) { b.input.jump = false; this.stop(); b.gait.leapOff(N); return false; }
       if (vel.length() < (b.input.jump && this.over ? T.jumpDone : T.done) && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
