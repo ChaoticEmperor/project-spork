@@ -496,6 +496,7 @@ export const CLIMB = {
   // where the feet go
   wide: 0.17, stand: 0.21, beside: 0.06, narrowest: 0.1, widest: 0.42,     // feet apart sideways: usual, when he stops (and then at least this far outside of where his weight will be), and the limits
   heelRoom: 0.085, heelOver: 0.015, toeRoom: 0.25, ball: 0.13, onUp: 0.065, onDown: 0.13,   // an ankle stays this far off the stair behind it (going down), off its own front edge (going up), off the next stair, and off an edge it may hang its toes over; best spot going up and down
+  reach: 0.5, reachStair: 0.56, twoAtOnce: 0.24,             // longest step on the level and to a stair; two low stairs at once only when his weight is already this far ahead
   steepest: 0.63,                              // met at more of an angle than this (0.58 = 30°) he crosses them walking
   askew: [0.2, 0.5, 0.12, 0.62],               // stairs going up at an angle: from this slant to this one (sideways per metre ahead, 0.58 = 30°) he brings his feet this close together and reaches this far to a stair
   // the eyes, and what counts as a stair
@@ -544,6 +545,7 @@ export const JUMP = {
   rear: { out: -0.13, down: 0.70, knee: 0.75 },
   apart: 0.32,                                 // the feet land this far apart, front to back (m)…
   under: -0.1, stop: 0.3,                      // …with their middle this far ahead of where his fall ends (m), which is `stop` seconds of travel after touch-down
+  reach: 0.22,                                 // seconds before the landing in which the legs reach for the floor
   soft: 0.55, brake: 24, wait: 0.05,           // the landing gives until the hips are this low (m), with at most this much force (m/s²), stays down for a moment (s)
   even: 0.11, behind: 0.04, evenFor: 1.2,                    // so soon after a stop (s) he also waits until his weight is this close to the middle between his feet (share of their distance)
   patience: 0.45, still: 0.25,                 // asked to jump in the last step before he stands, he waits at most this long for that foot (s), and until he moves slower than this (m/s)
@@ -677,6 +679,7 @@ export const FALL = {
 // Shoving the other character. He only gets pushed while a hand really touches him
 export const SHOVE = {
   force: 520, time: 0.26,                      // most push per hand (N). It swells and fades while the hand has been on his chest for this long (s)
+  reach: 0.75,                                 // "Shove him" is offered when his chest is nearer than this (m). Further off a shove has little force left…
   soon: 0.3,                                   // … and he must still be that near after this long, if he is just walking or stumbling away (s)
   facing: 0.7,                                 // … and his chest must point at him: at least this much (cosine, 1 = straight at him, 0.7 = 45° off)
   wind: 0.08, throw: 0.16,                     // elbows go back until here (s), then the arms fly out within this time (s)
