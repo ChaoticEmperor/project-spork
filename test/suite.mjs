@@ -1,4 +1,4 @@
-import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js';
+import { scenario as play, go } from './scen.mjs'; import { makeSim, run, RAPIER, Vector3, GROUPS } from './harness.mjs'; import { Character } from '../src/character.js'; import { Partner } from '../src/partner.js'; import { playStick } from './stick.mjs';
 const which = process.argv[2] ?? 'all'; const P = Math.PI;
 const scenario = (...a) => { const r = play(...a); if (r.fell !== null) process.exitCode = 1; return r; }, check = (ok, name, note) => { console.log((ok ? 'ok  ' : 'FAIL') + ` ${name.padEnd(26)} ${note}`); if (!ok) process.exitCode = 1; };
 const push = (s, x, z) => s.brain.push({ x, y: 0, z });
@@ -28,6 +28,9 @@ if (/all|freeze/.test(which)) {
   }
   check(!bad, 'no freeze after leaving a run', `${n - bad}/${n}`);
 }
+if (/all|run|stop/.test(which)) { // (the stick is let go at another moment every time: over which foot he stops decides whether he falls)
+  for (const name of ['stop at a run', 'stop, stick back']) { const fell = Array.from({ length: 8 }, (_, k) => playStick(name, 101 + k)).filter((r) => r.fell !== null).length; check(!fell, name, `${8 - fell}/8`); }
+}
 if (/all|crouch/.test(which)) {
   scenario('crouch idle', 5, (t, i) => { go(i, 0, 0); i.crouch = t > 1 && t < 4; }); for (const v of [0.5, 0.9]) scenario('crouch walk ' + v, 9, (t, i) => { go(i, v, 0); i.crouch = t > 2 && t < 7; });
 }
@@ -37,14 +40,14 @@ if (/all|touch/.test(which)) {
   const two = (gap) => { const s = makeSim(), o = new Character(RAPIER, s.world, new Vector3(0, 0.002, gap), P, GROUPS.partner), S = s.brain.skills.shove; const go2 = (sec, each) => run(s, sec, { onTick: () => { o.tick(); o.events.length = 0; each?.(); } }); go2(0.5); return { s, o, S, go2 }; };
   { const { s, o, S, go2 } = two(1.0), can = S.canReach(o); S.start(o); go2(1); check(!can && S.pushed === 0 && o.mode === 'stand', 'shove: out of reach', `no button, ${S.pushed.toFixed(0)} N·s, he ${o.mode}s`); s.world.free(); }
   { const { s, o, S, go2 } = two(0.6), can = S.canReach(o); let down = false; S.start(o); go2(1.6, () => { down ||= o.mode === 'fall'; }); check(can && S.pushed > 40 && down, 'shove: near by', `${S.pushed.toFixed(0)} N·s, he ${down ? 'falls' : 'stays up'}`); s.world.free(); }
-  { // walk up to him, bump into him, let go of the stick, wait a second, press. When the button offers it, he must really feel it
+  { // walk up to him, bump into him, let go of the stick, wait a second, press (never in the last second of the run, or the shove is cut off before it lands). When the button offers it, he must really feel it
     let offered = 0, weak = 0, down = 0;
     for (let k = 0; k < 8; k++) {
       const s = makeSim(), b = s.brain, him = new Partner(RAPIER, s.world, [0.04 * (k % 5 - 2), 0, 3 + 0.05 * (k % 6)], P), S = b.skills.shove; let stop = 0, pressed = false, fell = false;
       run(s, 7, { onTick: (t) => {
         if (!stop && him.body.chest.p.distanceTo(b.chest.p) < 0.9) stop = t;
         go(b.input, !stop && t > 0.4 ? 1.35 : 0, 0);
-        if (!pressed && stop && t >= stop + 1 && S.canReach(him.body)) { pressed = true; offered++; S.start(him.body); }
+        if (!pressed && stop && t >= stop + 1 && t < 6 && S.canReach(him.body)) { pressed = true; offered++; S.start(him.body); }
         him.tick(b); him.body.events.length = b.events.length = 0; if (pressed) fell ||= him.body.mode === 'fall';
       } });
       if (pressed && S.pushed < 15) weak++; if (fell) down++;

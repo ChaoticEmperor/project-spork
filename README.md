@@ -40,6 +40,8 @@ There is no build step. `index.html` loads Three.js and Rapier from a CDN throug
 | `rest.js` | how he stands about: one foot ahead, weight on one leg, a look around |
 | `pivot.js` | turning round on the spot: eyes, chest, hips, then the outer foot swings round and the other follows |
 | `ways.js` | walking backwards and sideways while he faces ahead, and what a sneak needs besides: which foot goes first, toes that land first, steps that open and close |
+| `halt.js` | the end of a stop out of a run: one foot stays planted well ahead, the other closes up beside it, the knees give, he stands |
+| `launch.js` | the first steps out of a stand: which foot pushes, where he presses, how far he leans, where the first feet land |
 | `actions.js` | wave, punch, throw, kick …: turns a short list of goals (`ACTIONS` in `config.js`) into movement |
 | `skin.js`, `skin-data.js` | the smooth body stretched over the 14 parts (made by `tools/bake_skin.py`) |
 | `skills.js` | jump, vault, shove, fall, get up |
@@ -165,7 +167,7 @@ More rules that paid off here:
 ## Tests and tuner
 
 ```bash
-npm test                                # 33 checks, headless
+npm test                                # 35 checks, headless
 node test/compare.mjs run all 12        # success rate over random situations
 node test/stick.mjs                     # a player who works the stick: circles, zigzags, jumps in a turn
 node test/sprint.mjs                    # 8 seconds flat out, 24 times
@@ -176,6 +178,8 @@ node test/gate.mjs --quick              # worse than the last commit? A few minu
 node test/gate.mjs main . --film        # the full answer against any version, with film strips
 node test/gate-odds.mjs                 # how often is the gate itself wrong? Rolls dice with the last gate's fall rates
 node test/ways.mjs                      # backwards, sideways, sneaking: how steady is he?
+node test/stop.mjs                      # stopping and setting off: seconds, metres, extra steps
+node test/start.mjs                     # setting off out of a stand: how quick, where the feet land, falls
 node test/crouch.mjs 24                  # into, out of and around the crouch: falls and sideways lurches
 node test/look.mjs all 4                # how human he moves: 0 = a person, 100 = hopeless
 npm run yard                            # bots play every station of the yard

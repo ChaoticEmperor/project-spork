@@ -36,7 +36,7 @@ export class Pivot {
     const { b } = this, far = abs(this.left);
     if (this.go ? far < (b.wish > RUN_FROM ? T.runFrom : T.goFrom) || far > T.goTill : far < T.from) return false;
     return b.mode === 'stand' && b.time > 0.3 && !b.aim && !b.input.strafe && !(b.rough > 0) && !(b.alert > 0) && b.crouch < 0.05 && !b.input.crouch && !b.actions.odd
-      && b.trouble < 0.25 && (b.rest.busy || b.balance.margin > 0 && b.gait.legs.every((L) => L.touch));
+      && b.trouble < 0.25 && (this.on || b.balance.vel.length() < T.calm) && (b.rest.busy || b.balance.margin > 0 && b.gait.legs.every((L) => L.touch));
   }
 
   start() {
@@ -131,7 +131,7 @@ export class Pivot {
   get square() { const { N, S } = this; return N.state !== 'swing' && abs(wrap(yawOf(N.foot.q) - yawOf(S.foot.q))) < T.square; }
 
   // lost it? Then the walking clock has to catch him
-  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && !this.hasty && b.balance.margin < -T.slip) || b.trouble > 0.6; }
+  get lost() { const { b, S, N } = this, i = b.balance.icp; return Math.hypot(i.x - S.ankle.x, i.z - S.ankle.z) > T.lost || (N.state === 'swing' ? N.s > 1.6 : !this.off && !this.hasty && b.balance.margin < -T.slip) || this.off && b.balance.margin < -T.offLost || b.trouble > 0.6; }
 
   // How fast the hips should turn (rad/s): a moment after head and chest, and never further than the standing foot lets them
   rate(now) {

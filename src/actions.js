@@ -87,7 +87,11 @@ export class Actions {
   can(name) {
     const A = ACTIONS[name], { b } = this; if (!A || b.aim || b.crouch > 0.05 || b.input.crouch || b.alert > 0 || b.skills.shove.other || b.skills.vault.pending || b.skills.vault.gather) return false;
     if (b.mode === 'walk') return !!A.walking && !b.gait.running && !b.gait.leap;
-    return b.mode === 'stand' && !b.rest.busy && !b.pivot.on && b.trouble < 0.25 && (A.walking || !(b.rough > 0) && this.steady && b.wish < 0.05);
+    if (b.mode !== 'stand' || b.rest.busy || b.pivot.on || b.trouble > 0.25 || !A.walking && (b.rough > 0 || !this.steady || b.wish > 0.05)) return false;
+    // Kneeling or kicking he stands on the front foot alone. After a stop his feet are level: one easy step first, or he has nothing behind him and tips over
+    if (b.rest.asked || this.sorted && b.rest.step) return false;
+    const [L, R] = b.gait.legs; if (this.sorted || abs(v1.copy(L.ankle).sub(R.ankle).dot(b.fwd)) > ACT.level || !A.goals.some((g) => g.foot === 'rear')) return true;
+    this.sorted = b.rest.asked = true; return false;
   }
 
   // still enough on his feet to hand the legs over? (Not in the middle of the one easy step he takes after a stop)
@@ -138,7 +142,7 @@ export class Actions {
     const { b } = this, I = b.input;
     this.#settle();
     // asked for, but he is busy? He does it as soon as he can, or forgets about it
-    if (I.act) { if (this.can(I.act) && this.start(I.act) || (this.wait += dt) > ACT.patience) { I.act = null; this.wait = 0; } } else this.wait = 0;
+    if (I.act) { if (this.can(I.act) && this.start(I.act) || (this.wait += dt) > ACT.patience) { I.act = null; this.wait = 0; } } else { this.wait = 0; this.sorted = b.rest.asked = false; }
     if (!this.name) return;
     if (!this.leaving && this.#broken()) this.leave();
     if (this.stance && b.mode !== 'stand') this.#giveLegs();
