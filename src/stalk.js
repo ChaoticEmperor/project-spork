@@ -79,7 +79,7 @@ export class Stalk {
     const { b, g } = this; this.on = true; this.stop = 0; this.halt = this.rests = false; this.first = stood; this.why = '';
     this.hip = b.pelvisY; this.hipRate = b.pelvis.v.y; this.v = max(0, b.balance.vel.dot(b.fwd)); this.S = S;
     for (const L of g.legs) { L.state = 'stance'; this.#mark(L); if (!stood) L.pitch = 0; }
-    this.#take(S); this.#turn();
+    this.#take(S); this.face = b.heading; this.#turn();
   }
   #mark(L) { this.at[L.i].copy(L.ankle); this.way[L.i] = yawOf(L.foot.q); this.at[L.i].y = this.b.groundY + ANKLE_H; if (L.peel > 0.05) this.at[L.i].addScaledVector(v1.set(sin(this.way[L.i]), 0, cos(this.way[L.i])), -TOE * (1 - cos(L.peel)) - ANKLE_H * sin(L.peel)); }
 
@@ -144,7 +144,9 @@ export class Stalk {
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
     this.#turn(); this.v += clamp(min(b.speed, lerp(C.turnFrom[2], C.turnPace, smooth((abs(wrap(this.to - b.heading)) - C.turnFrom[0]) / C.turnFrom[1]))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
-    if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
+    const was = this.stop; if (N.state !== 'swing' || N.s < 0.5) this.stop = !halts ? 0 : this.stop || (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > -0.15 || v1.copy(icp).sub(S.ankle).dot(b.fwd) > 0.08 ? C.rest[0] : -C.rest[0]);
+    // …but not out of a brisk step half-way through: a foot called back that late stood 40 cm short of his fall. He finishes this step, slowing down, and stops on the next
+    if (this.stop && !was && N.state === 'swing' && this.#fall(this.t, v5).sub(icp).setY(0).length() > C.stopMiss) this.stop = 0;
     let rate = 1;
     this.#fall(this.t, this.fall); const e = this.off.copy(icp).sub(this.fall).setY(0), f = e.dot(b.fwd), l = e.dot(b.left) * N.side;   // l: + = too far towards the free foot's side
     if (N.state !== 'swing' && this.rocks) { this.off.copy(icp).sub(this.#middle(v5)).setY(0); // rocking back to the middle, and then off again
@@ -190,8 +192,16 @@ export class Stalk {
 
   // Next foothold: turned by no more than a leg can follow
   #turn() {
-    const { b, N } = this, C = this.style; if (N.state !== 'swing' || N.s < 0.5) this.face = b.heading + clamp(wrap(this.to - b.heading), -C.turn, C.turn);
-    this.fwd.set(sin(this.face), 0, cos(this.face)); this.left.set(cos(this.face), 0, -sin(this.face));
+    const { b, N } = this, C = this.style, goal = b.heading + clamp(wrap(this.to - b.heading), -C.turn, C.turn);
+    if (N.state !== 'swing' || N.s < 0.5) {
+      // …and no further than his weight can follow. It still goes the old way: told at a brisk pace to go off to the side, he planned the next step there at once, his weight never came over, and he had to catch himself
+      const was = this.face, more = wrap(goal - was), miss = (x) => { this.#look(was + more * x); return this.#fall(this.t, v5).sub(b.balance.icp).setY(0).length(); };
+      if (this.on && abs(more) > 0.03) { const most = max(C.turnMiss[N.state === 'swing' ? 1 : 0], miss(0)); let x = 1; while (x > 0.1 && miss(x) > most) x -= 0.25; this.face = was + more * max(0, x); } else this.face = goal;
+    }
+    this.#look(this.face);
+  }
+  #look(face) {
+    this.face = face; this.fwd.set(sin(this.face), 0, cos(this.face)); this.left.set(cos(this.face), 0, -sin(this.face));
   }
   get to() { const M = this.b.input.move; return M.lengthSq() > 0.01 ? atan2(M.x, M.z) : this.b.input.heading; }
   // …and how fast hips and chest may turn meanwhile (rad/s): never far beyond the foot that carries him
@@ -224,9 +234,12 @@ export class Stalk {
 
   // Over to the quick steps, in the middle of whatever he is doing
   #leave(why) {
-    const { g, b, S, N, K } = this; this.held = 0; this.quit(); this.why = why; this.pushed = b.alert > 0; this.shaky = this.now.shaky[this.pushed ? 2 : 0];
+    const { g, b, K } = this; let { S, N } = this;
+    // Both feet down: the foot he falls nearest to has to carry him, whichever the plan had meant to go
+    const from = (L) => v1.copy(b.balance.icp).sub(L.ankle).addScaledVector(b.fwd, -0.05).setY(0).length(), swap = N.state !== 'swing' && N.touch && from(N) < from(S) - this.now.nearer; if (swap) [S, N] = [N, S];
+    this.held = 0; this.quit(); this.why = why; this.pushed = b.alert > 0; this.shaky = this.now.shaky[this.pushed ? 2 : 0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
-    const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
+    const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : swap ? now.duty + 1e-4 : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
     g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
     if (!up) { S.state = 'stance'; N.state = 'stance'; }
     return this.pushed && this.#caught();
