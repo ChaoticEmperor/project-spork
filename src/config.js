@@ -387,6 +387,7 @@ export const HALT = {
   heightKp: 90, heightKd: 19,
   swing: 1.5, tilt: 1.2,                       // extra braking the chest pays for by swinging forward (m/s²), and how much an upright trunk matters meanwhile
   lean: -0.2, rest: 0.06, hips: 0.5, trunkKp: 170, trunkKd: 26,     // trunk back while he is fast, upright at the end (rad)
+  jumpOn: 0.06, jumpDone: 0.25,                // jump pressed while he stops: he comes to rest at least this much further ahead (m), over his feet instead of behind them, and may crouch for it as soon as he is slower than this (m/s)
   jumpFrom: -0.02,                             // asked to jump, he first gets his weight this far behind the middle of his ankles, − = in front (m). Any further back and he turns over backwards in the air
   arms: 0.45,                                  // arms come forward this far (rad)
   goOn: 0.3,                                   // the stick is back and says straight on: he comes to rest this much further ahead (m), so he brakes less

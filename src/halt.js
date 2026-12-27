@@ -57,8 +57,9 @@ export class Halt {
     const { b } = this; if (this.on) return true;
     if (b.mode !== 'stand' || abs(b.time - this.last) > 0.6) return false;
     if (b.input.jump) b.gait.settle = 0;
-    const [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) > T.jumpFrom;
+    return !this.over;
   }
+  get over() { const { b } = this, [A, B] = b.gait.legs; return v1.copy(A.ankle).add(B.ankle).multiplyScalar(0.5).sub(b.balance.com).dot(b.fwd) <= T.jumpFrom; }
 
   // The stick is back: how much of the wanted way is straight on (1 = all, 0 = to the side or back)
   get onward() { const m = this.b.input.move, l = m.length(); return l > 0.3 ? max(0, m.dot(this.b.fwd) / l) : 0; }
@@ -77,7 +78,7 @@ export class Halt {
     if (!both) this.#place(max(0.03, (1 - N.s) * this.swing));
     const F = both && v1.copy(N.ankle).sub(S.ankle).dot(fwd) > 0 ? N : S, R = both ? (F === S ? N : S) : S, past = v1.copy(icp).sub(F.ankle).dot(fwd) - SIZE.SOLE.toe;
     if (both) {
-      if (vel.length() < T.done && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
+      if (vel.length() < (b.input.jump && this.over ? T.jumpDone : T.done) && b.balance.margin > 0.01) { this.stop(); b.speed = 0; b.setMode('stand'); b.gait.plantBoth(); b.gait.settle = 0; return false; }
       // Came down far ahead of the other one, and he is still quick? The foot behind can neither brake nor hold him then, and on the one in front alone he
       // slowly tips over sideways, back to where the other one stands. So it comes along at once and closes up
       // The same if his fall goes past his toes at some speed: another long quick step ahead of him. (He used to give up there and walk on, and his weight ran away for another metre and a half)
@@ -90,7 +91,7 @@ export class Halt {
     const rest = v1.copy(S.ankle); const O = both ? N.ankle : this.spot, gap = v2.copy(O).sub(S.ankle).dot(fwd), aside = v2.dot(left);
     // (feet not level? Then most of his weight ends over the one in front: that is the only one whose toes can still brake him)
     rest.addScaledVector(left, aside * (both ? clamp(0.5 + gap * T.front, 0.3, 0.75) : T.toward)); if (both) rest.addScaledVector(fwd, gap * 0.5);
-    rest.addScaledVector(fwd, T.middle + T.goOn * this.onward);
+    rest.addScaledVector(fwd, T.middle + max(T.goOn * this.onward, b.input.jump ? T.jumpOn : 0));
     const p = this.press.copy(icp).addScaledVector(v2.copy(icp).sub(rest), T.firm);
     // the knees: one even brake down to the lowest point, then hold. Coming up at once would take the weight off the feet just when they need it
     const y = b.pelvisY, vy = b.pelvis.v.y;
@@ -100,7 +101,7 @@ export class Halt {
     const k = (g + up) / max(0.5, com.y - b.groundY);
     // The pendulum law alone creeps up to its goal, and that looks as if he could not stop. So brake: stop just over the feet, or, that far already, within T.stop seconds.
     // (How hard a spot ahead of him brakes depends on his weight on it: catching himself with deep knees he presses twice as hard. Not counted, he stopped dead behind his feet and fell back)
-    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - T.short, brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
+    const here = v2.copy(com).sub(S.ankle).dot(fwd), room = v2.copy(rest).sub(com).dot(fwd) - (b.input.jump ? 0 : T.short), brake = room > go * T.stop ? go * go / (2 * room) : go / T.stop;
     const l = v2.copy(p).sub(S.ankle).dot(left), near = v2.dot(fwd), far = max(near, here + brake / k), f = lerp(far, near, clamp(abs(v2.copy(icp).sub(rest).dot(left)) / T.astray, 0, 1));
     const a = v2.copy(R.ankle).sub(S.ankle).dot(fwd) - SIZE.SOLE.heel, z = v2.copy(F.ankle).sub(S.ankle).dot(fwd) + SIZE.SOLE.toe, w = both ? v2.copy(N.ankle).sub(S.ankle).dot(left) : 0, h = SIZE.SOLE.half;
     p.copy(S.ankle).addScaledVector(fwd, clamp(f, a, z)).addScaledVector(left, clamp(l, min(0, w) - h, max(0, w) + h));
