@@ -137,10 +137,10 @@ export class Stalk {
     if (!this.on) {
       // Just handed over: he plans no faster than he really goes. Told to go ahead while he was sinking back, the quick steps carried the rear foot past him to the front, and he fell backwards over it, faster and faster. (Not over broken ground: there he needs the push)
       if (this.shaky > 0 && !(b.rough > 0)) { this.shaky -= dt; b.speed = min(b.speed, max(0, b.balance.vel.dot(b.fwd)) + this.now.shaky[1]); }
-      this.rests = false; this.#wants(); if (!this.on) return false;
+      this.rests = false; this.#wants(); if (!this.on) return this.shaky > 0 && this.#caught();
     }
     if (!this.may) return this.#leave('fits');
-    const { S, N, K } = this, C = this.style, { icp } = b.balance, halts = b.wish < 0.05 || this.hop;
+    const { S, N, K } = this, C = this.style, { icp } = b.balance, aside = (!!b.aim || b.input.strafe) && b.wanted > 0.05, halts = b.wish < 0.05 && !aside || this.hop;      // (aiming, b.wish says nothing: he goes another way than he faces)
     if (this.done) { b.speed = min(b.speed, max(b.balance.vel.dot(b.fwd), 0) + C.upAhead); K.h = max(K.h, C.upH); }
     this.#turn(); this.v += clamp(min(b.speed, lerp(9, C.turnPace, smooth(abs(wrap(this.to - b.heading)) / 0.15))) - this.v, -C.brake * dt, N.state === 'swing' ? 0 : C.speedUp * dt);      // (on one foot he cannot push himself on: asked for more speed there, his weight only fell behind the plan)
     // Told to stop: the free foot comes down half a step ahead, or, if it is still far behind, it only closes up. As far apart as he strides he could not rest
@@ -153,7 +153,7 @@ export class Stalk {
       if (this.halt) { if (this.hop && b.balance.margin > C.hop[0] && b.balance.vel.length() < C.hop[1] && (this.#straight || this.rising > C.hop[7])) { this.#jump(true); return true; } if (v1.copy(N.ankle).sub(S.ankle).dot(b.fwd) > 0) { this.S = N; this.N = S; } if (b.balance.margin > C.still[0] && b.balance.vel.length() < C.still[1]) { this.#rest(); return true; } if (b.balance.margin < -0.05) return this.#leave('stop'); this.t = min(this.t + dt, K.both); return true; }
       rate = clamp(1 + f * C.follow, C.slowest, C.quickest);              // his weight is behind the plan? Then the rear foot goes on pushing. Carried on by the clock the weight came to rest over the front heel, and he fell back
       // Much too far ahead, as when he comes out of a brisk walk? Waiting would only make it worse: the free foot is needed in front of him now
-      if (this.done && !halts && this.t >= K.both && f > C.ready[0]) return this.#leave('up');
+      if (this.done && !halts && this.t >= K.both && f > C.ready[0]) { this.#leave('up'); if (aside) this.shaky = 0; return false; }
       if (f > C.ready[1] && this.t > K.both * 0.4 && l > -C.ready[3] - 0.02 && S.touch) this.#lift(N);
       else if (this.t >= K.both) {
         const ease = this.held * C.ease;                            // …the longer he waits, the less he insists: standing on the outer edge he would only drift on
@@ -208,12 +208,20 @@ export class Stalk {
 
   // Over to the quick steps, in the middle of whatever he is doing
   #leave(why) {
-    const { g, b, S, N, K } = this; this.quit(); this.why = why; this.shaky = this.now.shaky[0];
+    const { g, b, S, N, K } = this; this.held = 0; this.quit(); this.why = why; this.shaky = this.now.shaky[0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
     const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
     g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
     if (!up) { S.state = 'stance'; N.state = 'stance'; }
-    return false;
+    return this.#caught();
+  }
+  // Just handed over, both feet are down, and his fall is still well behind the front one? That foot can only push him back: with the rear foot gone he ran backwards until he fell.
+  // Falling past its outer edge, the front foot goes again, for his weight is still on the other one, and lands further out. If not, the rear foot stays and pushes until he is over the front one. → true: the clock stands still
+  #caught() {
+    const { g, b } = this, C = this.style, [A, B] = g.legs, S = A.phase < B.phase ? A : B, N = g.legs[1 - S.i]; if (!S.touch || !N.touch || S.state !== 'stance' || N.state === 'swing' || S.phase > 0.3) { this.held = 0; return false; }
+    const e = v1.copy(b.balance.icp).sub(S.ankle), out = e.dot(b.left) * S.side; if (e.dot(b.fwd) > C.outAgain[1] || v2.copy(S.ankle).sub(N.ankle).dot(b.fwd) < C.outAgain[2]) return false;
+    if (out > C.outAgain[0]) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
+    return (this.held += dt) < C.outAgain[3] && N.phase > 0.5;
   }
   // At rest after a sneak he goes on standing the way he came to a stop, on both soles, only a little lower. (The ordinary crouch stands on the toes of
   // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
