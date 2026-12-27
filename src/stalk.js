@@ -261,7 +261,9 @@ export class Stalk {
     if (this.held < dt * 1.5) { this.S = S; this.N = N; this.#mark(S); this.#mark(N); }
     N.state = 'stance'; this.waits = true; return true;
   }
-  falls(S) { const { b } = this, C = this.now; return !this.on && this.shaky > 0 && b.low && v1.copy(b.balance.icp).sub(S.ankle).addScaledVector(b.fwd, -0.05).setY(0).length() > C.catchFrom; }
+  // Just given up: these steps have to catch him
+  get catches() { return !this.on && this.shaky > 0 && this.b.low; }
+  falls(S) { const { b } = this, C = this.now; return this.catches && v1.copy(b.balance.icp).sub(S.ankle).addScaledVector(b.fwd, -0.05).setY(0).length() > C.catchFrom; }
   // (shoved out of a long step, the front foot is close under him: the other one crosses over it a little sooner than in a walk)
   get crosses() { return this.pushed && this.shaky > 0 && !this.on ? this.now.crossFrom : undefined; }
   // …and where both soles press while the clock stands still: anywhere between the two, so that his fall gets over the front foot. The walk only knows the line from one foot to the other, and there sideways wins:
