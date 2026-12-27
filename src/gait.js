@@ -1006,7 +1006,7 @@ export class Gait {
       const lat = v4.copy(p).sub(other.ankle).dot(b.left) * L.side, apart = abs(v4.dot(b.fwd));
       let least = lerp(G.crossShort, G.crossLong, smooth((apart - 0.15) / 0.25));
       // Shoved over the standing foot? Then cross in front of it, as far as he is falling past it: the only way to catch himself at once
-      if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - G.crossFrom) * G.crossGain, 0, G.crossMax);
+      if (!this.running) least -= clamp((v5.copy(b.balance.icp).sub(other.ankle).dot(b.left) * -L.side - (this.ways.stalk.crosses ?? G.crossFrom)) * G.crossGain, 0, G.crossMax);
       else least -= clamp((-L.side * vel.dot(b.left) - G.crossFrom) * G.crossGain, 0, G.crossMax);   // sliding over it at a run: the same
       if (this.apart > 0 && !this.running) least = max(least, CROUCH.wide);
       if (lat < least) p.addScaledVector(b.left, L.side * (least - lat));

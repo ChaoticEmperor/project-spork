@@ -16,7 +16,7 @@ import { PHYSICS, SIZE, CROUCH, SNEAK, QUIET, ANKLE } from './config.js';
 import { clamp, lerp, smooth, frac, wrap, min, max, abs, sin, cos, exp, asin, atan2, sqrt, UP, X, yawOf, twoBone, glide, row } from './util.js';
 
 const { THIGH, SHIN, ANKLE_H, SOLE, TOE, HIP_DROP } = SIZE, dt = PHYSICS.dt;
-const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3();
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3();
 const q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), q4 = new Quaternion();
 
 export class Stalk {
@@ -28,7 +28,7 @@ export class Stalk {
     this.at = [new Vector3(), new Vector3()]; this.way = [0, 0];   // where each foot stands, and which way it points. The ankle itself moves as the heel comes up
     this.fall = new Vector3(); this.off = new Vector3(); this.miss = new Vector3(); this.want = new Vector3(); this.mean = new Vector3();
     this.face = 0; this.fwd = new Vector3(); this.left = new Vector3();      // which way he will go from the next foothold on. A foot that stands cannot turn with him, so that is settled step by step
-    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waited = this.shaky = this.rising = 0;
+    this.v = 0; this.pace = 1; this.hip = 0; this.hipRate = 0; this.lean = 0; this.stop = this.halt = this.rests = false; this.first = false; this.why = ''; this.waits = false; this.waited = this.shaky = this.rising = 0;
   }
 
   get wanted() { return this.b.quiet || this.on && !this.b.low ? QUIET : SNEAK; }      // (told to come up, he does it over the next step: with the hips as high as for a quiet walk)
@@ -208,12 +208,12 @@ export class Stalk {
 
   // Over to the quick steps, in the middle of whatever he is doing
   #leave(why) {
-    const { g, b, S, N, K } = this; this.held = 0; this.quit(); this.why = why; this.shaky = this.now.shaky[0];
+    const { g, b, S, N, K } = this; this.held = 0; this.quit(); this.why = why; this.pushed = b.alert > 0; this.shaky = this.now.shaky[this.pushed ? 2 : 0];
     g.hSmooth = b.pelvisY; g.hRate = b.pelvis.v.y; g.low = 0; g.bias.set(0, 0, 0); g.sum.set(0, 0, 0); g.count = 0; g.hold = 0; g.rate = 1; g.lead = S.side;
     const now = g.now, up = N.state === 'swing', ph = up ? now.duty + N.s * (1 - now.duty) : 0.5 + (now.duty - 0.5) * clamp(this.t / K.both, 0, 0.99);
     g.phase = frac(ph - (N.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0));
     if (!up) { S.state = 'stance'; N.state = 'stance'; }
-    this.pushed = b.alert > 0; return this.pushed && this.#caught();
+    return this.pushed && this.#caught();
   }
   // Just handed over, both feet are down, and his fall is still well behind the front one? That foot can only push him back: with the rear foot gone he ran backwards until he fell.
   // Falling past its outer edge, the front foot goes again, for his weight is still on the other one, and lands further out. If not, the rear foot stays and pushes until he is over the front one. → true: the clock stands still
@@ -222,7 +222,17 @@ export class Stalk {
     const e = v1.copy(b.balance.icp).sub(S.ankle), out = e.dot(b.left) * S.side; if (e.dot(b.fwd) > C.outAgain[1] || v2.copy(S.ankle).sub(N.ankle).dot(b.fwd) < C.outAgain[2]) return false;
     const back = v2.copy(b.balance.icp).sub(N.ankle); if (out > C.outAgain[0] && back.dot(b.fwd) < C.outAgain[4]) { N.state = 'stance'; g.phase = frac(g.now.duty + 0.01 - (S.i ? 0.5 : 0)); for (const L of g.legs) L.phase = frac(g.phase + (L.i ? 0.5 : 0)); return false; }
     if (back.dot(b.left) * N.side > C.outAgain[5] || out > C.outAgain[0] || (this.held += dt) > C.outAgain[3] || N.phase < 0.5) return false;
-    N.state = 'stance'; return true;
+    if (this.held < dt * 1.5) { this.S = S; this.N = N; this.#mark(S); this.#mark(N); }
+    N.state = 'stance'; this.waits = true; return true;
+  }
+  // (shoved out of a long step, the front foot is close under him: the other one crosses over it a little sooner than in a walk)
+  get crosses() { return this.pushed && this.shaky > 0 && !this.on ? this.now.crossFrom : undefined; }
+  // …and where both soles press while the clock stands still: anywhere between the two, so that his fall gets over the front foot. The walk only knows the line from one foot to the other, and there sideways wins:
+  // it put all his weight on the front foot, which braked him from 0.8 to 0.2 m/s just when the rear one should have pushed
+  press(want) {
+    if (!this.waits) return; this.waits = false;
+    const { b, S } = this, C = this.style, goal = v5.copy(this.at[S.i]).addScaledVector(b.fwd, C.outAgain[6]).setY(0);
+    want.copy(goal).addScaledVector(v4.copy(b.balance.icp).sub(goal).setY(0), 1 + C.pull / b.balance.omega); this.#between(want, 0);
   }
   // At rest after a sneak he goes on standing the way he came to a stop, on both soles, only a little lower. (The ordinary crouch stands on the toes of
   // the rear foot and holds it with stiff springs. With his feet as close together as they are now, that let him drift off within a second)
@@ -285,8 +295,8 @@ export class Stalk {
   get leaving() { return this.halt ? 0 : smooth((this.t / this.K.both - 0.65) / 0.35) * (1 - clamp(this.held / 0.06, 0, 1)); }
 
   // Both feet down: the spot nearest to p that lies between the two soles. A foot up on its toes has only its toes to give, and one that is about to leave counts less and less
-  #between(p) {
-    const { S, N, K, b } = this, C = this.style, gone = this.leaving, w = sqrt(C.sideFirst), pts = [], put = (L, x, y) => { this.#on(L, x, y, v1); pts.push([v1.dot(b.fwd), v1.dot(b.left) * w]); };
+  #between(p, gone = this.leaving) {
+    const { S, N, K, b } = this, C = this.style, w = sqrt(C.sideFirst), pts = [], put = (L, x, y) => { this.#on(L, x, y, v1); pts.push([v1.dot(b.fwd), v1.dot(b.left) * w]); };
     for (const x of [C.heel, C.toe]) for (const y of [-C.side, C.side]) put(S, x, y);
     const only = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w), up = smooth(N.peel / 0.06);
     if (gone < 1) { for (const x of [lerp(C.heel, 0.13, up), lerp(C.toe, 0.17, up)]) for (const y of [-C.side, C.side]) put(N, x, y); const both = this.#nearest(pts, p.dot(b.fwd), p.dot(b.left) * w); only[0] = lerp(both[0], only[0], gone); only[1] = lerp(both[1], only[1], gone); }

@@ -49,7 +49,7 @@ export class Ways {
   }
   // …and where both feet have to press to send it there: on the far side of it. The pressure can be anywhere between the two soles
   press(want) {
-    if (!this.off) return;
+    this.stalk.press(want); if (!this.off) return;
     const N = this.off, S = this.g.legs[1 - N.i], { icp } = this.g.b.balance;
     // (about to tip over the standing foot? Then forward and back can wait. Pressing further inside for their sake tipped him right over it)
     const e = this.#short(v1), w = STRAFE.longFirst * clamp(1.5 - e.dot(this.g.b.left) * N.side / STRAFE.inside, 0, 1);
